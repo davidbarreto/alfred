@@ -1,14 +1,16 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.features.finance.transactions.schemas import TransactionType
+from app.shared.utils.tags import normalize_tag_name
 
 RuleMode = Literal["auto", "suggest"]
 RuleSort = Literal["recent", "precedence"]
+RuleDirection = Literal["expense", "income"]
 SuggestionSource = Literal["rule_auto", "rule_suggest", "knn", "llm"]
 RowStatus = Literal["new", "duplicate"]
 DuplicateReason = Literal["already_imported", "repeated_in_file"]
@@ -23,34 +25,119 @@ ReviewReason = Literal[
 ]
 
 
-class ImportRuleCreate(BaseModel):
-    pattern: str
+class ImportRuleConditions(BaseModel):
+    """What a rule matches, all ANDed; None means any. Empty pattern is stored as None (matches every description)."""
+    pattern: str | None = None
     amount: Decimal | None = None
+    account_id: int | None = None
+    date_from: date | None = None
+    """Inclusive, compared with the row's posted date."""
+    date_to: date | None = None
+    direction: RuleDirection | None = None
+    """expense: amount < 0; income: amount > 0 (the statement's signed amount)."""
+
+    @field_validator("pattern")
+    @classmethod
+    def _blank_pattern_is_none(cls, v: str | None) -> str | None:
+        return v.strip() or None if v is not None else None
+
+
+class ImportRuleCreate(ImportRuleConditions):
     mode: RuleMode = "auto"
     description: str | None = None
     merchant: str | None = None
     category_id: int | None = None
     transfer_account_id: int | None = None
     installment_plan_id: int | None = None
+    tag_names: list[str] = Field(default_factory=list)
+    """Added to every matching row, on top of the tags of every other matching rule."""
+
+    @field_validator("tag_names")
+    @classmethod
+    def _normalize_tags(cls, v: list[str]) -> list[str]:
+        return _normalized_tag_names(v)
+
+    @model_validator(mode="after")
+    def _check_conditions(self) -> "ImportRuleCreate":
+        check_rule_conditions(self.pattern, self.amount, self.account_id, self.date_from, self.date_to)
+        return self
 
 
 class ImportRuleUpdate(BaseModel):
+    """Partial update; the service re-checks the merged rule with check_rule_conditions."""
     pattern: str | None = None
     amount: Decimal | None = None
+    account_id: int | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+    direction: RuleDirection | None = None
     mode: RuleMode | None = None
     description: str | None = None
     merchant: str | None = None
     category_id: int | None = None
     transfer_account_id: int | None = None
     installment_plan_id: int | None = None
+    tag_names: list[str] | None = None
+
+    @field_validator("pattern")
+    @classmethod
+    def _blank_pattern_is_none(cls, v: str | None) -> str | None:
+        return v.strip() or None if v is not None else None
+
+    @field_validator("tag_names")
+    @classmethod
+    def _normalize_tags(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else _normalized_tag_names(v)
 
 
-class ImportRuleRead(ImportRuleCreate):
+class ImportRuleRead(ImportRuleConditions):
     id: int
     position: int
     created_at: datetime
+    mode: RuleMode
+    description: str | None = None
+    merchant: str | None = None
+    category_id: int | None = None
+    transfer_account_id: int | None = None
+    installment_plan_id: int | None = None
+    tag_names: list[str] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _tag_names_from_relationship(cls, data: Any) -> Any:
+        if isinstance(data, dict) or not hasattr(data, "tags"):
+            return data
+        values = {name: getattr(data, name, None) for name in cls.model_fields if name != "tag_names"}
+        values["tag_names"] = sorted(tag.name for tag in data.tags)
+        return values
+
+
+def _normalized_tag_names(names: list[str]) -> list[str]:
+    result: list[str] = []
+    for name in (normalize_tag_name(n) for n in names):
+        if name and name not in result:
+            result.append(name)
+    return result
+
+
+class InvalidImportRuleError(ValueError):
+    """A rule left without any condition, or with date_from after date_to."""
+
+
+def check_rule_conditions(
+    pattern: str | None,
+    amount: Decimal | None,
+    account_id: int | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> None:
+    """A rule must narrow the match somehow (direction alone would catch half of every statement)."""
+    if pattern is None and amount is None and account_id is None and date_from is None and date_to is None:
+        raise InvalidImportRuleError("A rule needs a pattern, an amount, an account or a date range")
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise InvalidImportRuleError("date_from must be on or before date_to")
 
 
 class ImportRuleFilters:
@@ -61,6 +148,8 @@ class ImportRuleFilters:
         pattern: Annotated[str | None, Query()] = None,
         mode: Annotated[RuleMode | None, Query()] = None,
         category_id: Annotated[int | None, Query()] = None,
+        account_id: Annotated[int | None, Query()] = None,
+        tag: Annotated[str | None, Query()] = None,
         sort: Annotated[RuleSort, Query()] = "recent",
     ) -> None:
         self.limit = limit
@@ -68,6 +157,9 @@ class ImportRuleFilters:
         self.pattern = pattern
         self.mode = mode
         self.category_id = category_id
+        self.account_id = account_id
+        self.tag = tag
+        """Rules adding this tag (case-insensitive)."""
         self.sort = sort
 
 
@@ -116,6 +208,9 @@ class ImportPreviewRow(BaseModel):
     confidence: float | None = None
     needs_review: bool = False
     review_reasons: list[ReviewReason] = Field(default_factory=list)
+    tag_names: list[str] = Field(default_factory=list)
+    """Tags from every matching rule (see ImportService._apply_rule_tags), shown editable in the review form and sent
+    back as ImportCommitRow.tag_names."""
     installment_plan_id: int | None = None
     """Set by a matching ImportRule (see _apply_rules) -- links this row's eventual
     transaction to an installment plan (a real captured installment, inserted at its

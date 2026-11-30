@@ -1,6 +1,12 @@
 import pytest
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import patch
+
+from pydantic import ValidationError
+
+from app.features.finance.imports.schemas import ImportRuleCreate, ImportRuleRead, ImportRuleUpdate
+from app.features.finance.imports.tables import ImportRule
+from app.features.finance.tags.tables import FinanceTag
 from app.features.finance.transactions.schemas import resolve_period
 
 FIXED_TODAY = date(2026, 6, 12)  # Friday
@@ -195,3 +201,32 @@ class TestResolvePeriodCustomCycle:
             start, end = resolve_period("this month", None, None, cycle_start_day=1)
         assert start == date(2026, 6, 1)
         assert end == date(2026, 6, 30)
+
+
+class TestImportRuleSchemas:
+    def test_pattern_alone_is_enough(self):
+        assert ImportRuleCreate(pattern="UBER").pattern == "UBER"
+
+    def test_account_alone_is_enough_and_blank_pattern_becomes_none(self):
+        rule = ImportRuleCreate(pattern="   ", account_id=3)
+        assert rule.pattern is None
+
+    def test_direction_alone_is_not_a_condition(self):
+        with pytest.raises(ValidationError):
+            ImportRuleCreate(direction="expense", tag_names=["work"])
+
+    def test_dates_must_be_in_order(self):
+        with pytest.raises(ValidationError):
+            ImportRuleCreate(date_from=date(2026, 12, 23), date_to=date(2026, 12, 17))
+        assert ImportRuleCreate(date_from=date(2026, 12, 17), date_to=date(2026, 12, 17)).date_to
+
+    def test_tag_names_are_normalized_and_deduped(self):
+        assert ImportRuleCreate(pattern="X", tag_names=["Travel", " travel", "", "Work"]).tag_names == ["travel", "work"]
+        assert ImportRuleUpdate().tag_names is None
+
+    def test_read_takes_tag_names_from_the_relationship(self):
+        rule = ImportRule(id=1, pattern=None, account_id=3, mode="auto", position=0, created_at=datetime(2026, 11, 30))
+        rule.tags = [FinanceTag(name="work"), FinanceTag(name="travel")]
+        read = ImportRuleRead.model_validate(rule)
+        assert read.tag_names == ["travel", "work"]
+        assert read.account_id == 3

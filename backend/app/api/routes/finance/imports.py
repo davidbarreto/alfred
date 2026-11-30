@@ -19,6 +19,7 @@ from app.features.finance.imports.schemas import (
     ImportRuleRead,
     ImportRuleReorderRequest,
     ImportRuleUpdate,
+    InvalidImportRuleError,
 )
 from app.features.finance.imports.service import InvalidGroupedImportError
 from app.features.finance.installment_plans.schemas import InstallmentPlanRead
@@ -138,7 +139,10 @@ async def reorder_rules(request: ImportRuleReorderRequest, service: ImportServic
 
 @router.patch("/rules/{rule_id}", response_model=ImportRuleRead)
 async def update_rule(rule_id: int, request: ImportRuleUpdate, service: ImportServiceDep):
-    rule = await service.update_rule(rule_id, request)
+    try:
+        rule = await service.update_rule(rule_id, request)
+    except InvalidImportRuleError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     if rule is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
     return rule

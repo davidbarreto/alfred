@@ -5907,6 +5907,391 @@
           }
         },
         {
+          "name": "13a - Create Tag Rule With Account, Dates And Direction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Rule keeps its conditions and normalized tags', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.pattern).to.eql(null);",
+                  "    pm.expect(json.account_id).to.eql(parseInt(pm.environment.get('finance_account_id')));",
+                  "    pm.expect(json.date_from).to.eql('2026-12-17');",
+                  "    pm.expect(json.date_to).to.eql('2026-12-23');",
+                  "    pm.expect(json.direction).to.eql('expense');",
+                  "    pm.expect(json.tag_names).to.eql(['postmanruletag']);",
+                  "    pm.environment.set('import_tag_rule_id', json.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": \"{{finance_account_id}}\",\n  \"date_from\": \"2026-12-17\",\n  \"date_to\": \"2026-12-23\",\n  \"direction\": \"expense\",\n  \"mode\": \"suggest\",\n  \"tag_names\": [\n    \"PostmanRuleTag\",\n    \" postmanruletag \"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "13b - Create Rule Without Any Condition Is 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pattern\": \"  \",\n  \"direction\": \"expense\",\n  \"tag_names\": [\n    \"PostmanRuleTag\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "13c - Create Rule With Reversed Dates Is 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": \"{{finance_account_id}}\",\n  \"date_from\": \"2026-12-23\",\n  \"date_to\": \"2026-12-17\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "13d - List Rules Filtered By Tag And Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Only rules adding the tag on that account', () => {",
+                  "    const json = pm.response.json();",
+                  "    const id = parseInt(pm.environment.get('import_tag_rule_id'));",
+                  "    pm.expect(json.map(r => r.id)).to.include(id);",
+                  "    json.forEach(r => pm.expect(r.tag_names).to.include('postmanruletag'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules?tag=PostmanRuleTag&account_id={{finance_account_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules"
+              ],
+              "query": [
+                {
+                  "key": "tag",
+                  "value": "PostmanRuleTag"
+                },
+                {
+                  "key": "account_id",
+                  "value": "{{finance_account_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "13e - Update Tag Rule Replaces Tags",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Tags replaced, conditions kept', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.tag_names).to.eql(['postmanruletag', 'postmanruletag2']);",
+                  "    pm.expect(json.direction).to.eql('income');",
+                  "    pm.expect(json.date_from).to.eql('2026-12-17');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules/{{import_tag_rule_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules",
+                "{{import_tag_rule_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"direction\": \"income\",\n  \"tag_names\": [\n    \"PostmanRuleTag\",\n    \"PostmanRuleTag2\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "13f - Update Clearing Every Condition Is 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Says what is missing', () => pm.expect(pm.response.json().detail).to.include('needs a pattern'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules/{{import_tag_rule_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules",
+                "{{import_tag_rule_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": null,\n  \"date_from\": null,\n  \"date_to\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "13g - Delete Tag Rule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/imports/rules/{{import_tag_rule_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "imports",
+                "rules",
+                "{{import_tag_rule_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "13h - Find The Rule Tags",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Rule tags were created', () => {",
+                  "    const ids = pm.response.json().filter(t => t.name.startsWith('postmanruletag')).map(t => t.id);",
+                  "    pm.expect(ids.length).to.eql(2);",
+                  "    pm.environment.set('import_rule_tag_ids', JSON.stringify(ids));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/tags/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "tags",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "13i - Cleanup - Delete Rule Tags",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));",
+                  "const left = JSON.parse(pm.environment.get('import_rule_tag_ids') || '[]');",
+                  "if (left.length) pm.execution.setNextRequest(pm.info.requestName);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const ids = JSON.parse(pm.environment.get('import_rule_tag_ids') || '[]');",
+                  "pm.environment.set('import_rule_tag_id', ids.shift());",
+                  "pm.environment.set('import_rule_tag_ids', JSON.stringify(ids));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/tags/{{import_rule_tag_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "tags",
+                "{{import_rule_tag_id}}"
+              ]
+            }
+          }
+        },
+        {
           "name": "14 - List Grouped Providers",
           "event": [
             {

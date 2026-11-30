@@ -17,6 +17,7 @@ from app.features.finance.imports.schemas import (
     ImportPreviewResponse,
     ImportPreviewRow,
     ImportRuleRead,
+    InvalidImportRuleError,
 )
 from app.features.finance.imports.service import InvalidGroupedImportError
 
@@ -259,6 +260,57 @@ class TestRules:
         assert response.json()["pattern"] == "PINGO DOCE UPDATED"
         request = mock_service.update_rule.call_args[0][1]
         assert request.pattern == "PINGO DOCE UPDATED"
+
+    def test_create_rule_with_tags_and_conditions(self, client, mock_service):
+        payload = {
+            "account_id": 3, "date_from": "2026-12-17", "date_to": "2026-12-23",
+            "direction": "expense", "tag_names": ["Travel", " travel "],
+        }
+        response = client.post("/finance/imports/rules", headers=AUTH, json=payload)
+        assert response.status_code == 201
+        data = mock_service.create_rule.call_args[0][0]
+        assert data.pattern is None
+        assert data.account_id == 3
+        assert data.date_to == date(2026, 12, 23)
+        assert data.direction == "expense"
+        assert data.tag_names == ["travel"]
+
+    def test_create_rule_without_any_condition_is_422(self, client, mock_service):
+        payload = {"pattern": "  ", "direction": "expense", "tag_names": ["work"]}
+        response = client.post("/finance/imports/rules", headers=AUTH, json=payload)
+        assert response.status_code == 422
+        mock_service.create_rule.assert_not_awaited()
+
+    def test_create_rule_with_reversed_dates_is_422(self, client):
+        payload = {"account_id": 3, "date_from": "2026-12-23", "date_to": "2026-12-17"}
+        assert client.post("/finance/imports/rules", headers=AUTH, json=payload).status_code == 422
+
+    def test_create_rule_with_unknown_direction_is_422(self, client):
+        payload = {"pattern": "UBER", "direction": "sideways"}
+        assert client.post("/finance/imports/rules", headers=AUTH, json=payload).status_code == 422
+
+    def test_update_rule_invalid_merge_is_422(self, client, mock_service):
+        mock_service.update_rule.side_effect = InvalidImportRuleError("A rule needs a pattern")
+        response = client.patch("/finance/imports/rules/1", headers=AUTH, json={"pattern": ""})
+        assert response.status_code == 422
+        assert response.json()["detail"] == "A rule needs a pattern"
+
+    def test_list_rules_filters_by_tag_and_account(self, client, mock_service):
+        response = client.get("/finance/imports/rules", headers=AUTH, params={"tag": "travel", "account_id": 3})
+        assert response.status_code == 200
+        filters = mock_service.list_rules_page.call_args[0][0]
+        assert filters.tag == "travel"
+        assert filters.account_id == 3
+
+    def test_rule_read_includes_new_fields(self, client, mock_service):
+        mock_service.list_rules_page.return_value = [
+            _rule_read(pattern=None, account_id=3, direction="income", tag_names=["travel"])
+        ]
+        body = client.get("/finance/imports/rules", headers=AUTH).json()[0]
+        assert body["pattern"] is None
+        assert body["account_id"] == 3
+        assert body["direction"] == "income"
+        assert body["tag_names"] == ["travel"]
 
     def test_update_missing_rule_404(self, client, mock_service):
         mock_service.update_rule.return_value = None

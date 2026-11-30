@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 from app.features.core.embeddings.schemas import EmbeddingSearchResult
 from app.features.finance.settings.schemas import FinanceSettingsRead
 from app.features.finance.imports.schemas import (
+    InvalidImportRuleError,
     ImportCommitGroupedRequest,
     ImportCommitGroupedRow,
     ImportCommitRequest,
@@ -25,6 +26,7 @@ from app.features.finance.imports.service import (
     _rule_matches,
 )
 from app.features.finance.imports.tables import ImportBatch, ImportRule
+from app.features.finance.tags.tables import FinanceTag
 from app.shared.protocols.llm import LlmResponse
 from app.shared.protocols.statement import ParsedInstallmentPlanSignal, ParsedRow, ParsedStatement
 
@@ -218,17 +220,152 @@ class TestDedupHash:
         assert _compute_dedup_hash(1, row_a, 1) == _compute_dedup_hash(1, row_b, 1)
 
 
+def _match_row(description="COMPRA 8597 PINGO DOCE", amount="-5", day=date(2026, 6, 1)):
+    row = MagicMock()
+    row.bank_description = description
+    row.amount = Decimal(amount)
+    row.date_posted = day
+    return row
+
+
+def _tagged(rule: ImportRule, *names: str) -> ImportRule:
+    rule.tags = [FinanceTag(name=name) for name in names]
+    return rule
+
+
+def _tag_rule(**kwargs) -> ImportRule:
+    """A rule that only adds tags."""
+    tags = kwargs.pop("tags", ["work"])
+    defaults = dict(description=None, merchant=None, category_id=None)
+    defaults.update(kwargs)
+    return _tagged(_rule(**defaults), *tags)
+
+
 class TestRuleMatches:
     def test_case_insensitive_substring(self):
-        assert _rule_matches(_rule(), "compra 8597 pingo doce sao mamede", Decimal("-5")) is True
+        assert _rule_matches(_rule(), _match_row("compra 8597 pingo doce sao mamede"), 1) is True
 
     def test_no_match(self):
-        assert _rule_matches(_rule(), "CONTINENTE BOM DIA", Decimal("-5")) is False
+        assert _rule_matches(_rule(), _match_row("CONTINENTE BOM DIA"), 1) is False
 
     def test_amount_constrained_rule(self):
         rule = _rule(pattern="PAYSHOP", amount=Decimal("-10.00"))
-        assert _rule_matches(rule, "COMPRA 8597 PAYSHOP PORTUGAL", Decimal("-10.00")) is True
-        assert _rule_matches(rule, "COMPRA 8597 PAYSHOP PORTUGAL", Decimal("-25.00")) is False
+        assert _rule_matches(rule, _match_row("COMPRA 8597 PAYSHOP PORTUGAL", "-10.00"), 1) is True
+        assert _rule_matches(rule, _match_row("COMPRA 8597 PAYSHOP PORTUGAL", "-25.00"), 1) is False
+
+    def test_account_condition(self):
+        rule = _rule(account_id=3)
+        assert _rule_matches(rule, _match_row(), 3) is True
+        assert _rule_matches(rule, _match_row(), 4) is False
+
+    def test_date_range_is_inclusive(self):
+        rule = _rule(date_from=date(2026, 12, 17), date_to=date(2026, 12, 23))
+        assert _rule_matches(rule, _match_row(day=date(2026, 12, 17)), 1) is True
+        assert _rule_matches(rule, _match_row(day=date(2026, 12, 23)), 1) is True
+        assert _rule_matches(rule, _match_row(day=date(2026, 12, 16)), 1) is False
+        assert _rule_matches(rule, _match_row(day=date(2026, 12, 24)), 1) is False
+
+    def test_open_ended_dates(self):
+        assert _rule_matches(_rule(date_from=date(2026, 6, 1)), _match_row(day=date(2027, 1, 1)), 1) is True
+        assert _rule_matches(_rule(date_to=date(2026, 5, 31)), _match_row(day=date(2026, 6, 1)), 1) is False
+
+    def test_direction(self):
+        expense = _rule(direction="expense")
+        income = _rule(direction="income")
+        assert _rule_matches(expense, _match_row(amount="-5"), 1) is True
+        assert _rule_matches(expense, _match_row(amount="5"), 1) is False
+        assert _rule_matches(income, _match_row(amount="5"), 1) is True
+        assert _rule_matches(income, _match_row(amount="-5"), 1) is False
+
+    def test_no_pattern_matches_every_description(self):
+        rule = _rule(pattern=None, account_id=3)
+        assert _rule_matches(rule, _match_row("ANYTHING AT ALL"), 3) is True
+
+
+class TestRuleTags:
+    @pytest.mark.asyncio
+    async def test_tag_only_rule_does_not_hide_a_category_rule_below_it(self):
+        service = _service(_statement([_row()]))
+        service._repo.list_rules.return_value = [_tag_rule(pattern="PINGO", position=0), _rule(position=1)]
+        service._category_repo.list.return_value = [_category(10, "Groceries")]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        row = preview.rows[0]
+        assert row.category_id == 10
+        assert row.suggestion_source == "rule_auto"
+        assert row.tag_names == ["work"]
+
+    @pytest.mark.asyncio
+    async def test_tags_from_every_matching_rule_are_added(self):
+        service = _service(_statement([_row()]))
+        service._repo.list_rules.return_value = [
+            _tagged(_rule(position=0), "groceries"),
+            _tag_rule(pattern=None, account_id=1, tags=["travel", "Groceries"]),
+            _tag_rule(pattern="CONTINENTE", tags=["never"]),
+        ]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].tag_names == ["groceries", "travel"]
+
+    @pytest.mark.asyncio
+    async def test_category_rule_tags_apply_with_its_category(self):
+        service = _service(_statement([_row()]))
+        service._repo.list_rules.return_value = [_tagged(_rule(), "home")]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].category_id == 10
+        assert preview.rows[0].tag_names == ["home"]
+        assert preview.rows[0].needs_review is False
+
+    @pytest.mark.asyncio
+    async def test_suggest_tag_rule_flags_the_row_for_review(self):
+        service = _service(_statement([_row()]))
+        service._repo.list_rules.return_value = [_rule(), _tag_rule(pattern="PINGO", mode="suggest")]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].tag_names == ["work"]
+        assert preview.rows[0].review_reasons == ["rule_suggested"]
+        assert preview.rows[0].needs_review is True
+        assert preview.needs_review_count == 1
+
+    @pytest.mark.asyncio
+    async def test_account_condition_uses_the_import_account(self):
+        service = _service(_statement([_row()]))
+        service._repo.list_rules.return_value = [_tag_rule(pattern=None, account_id=2)]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].tag_names == []
+
+    @pytest.mark.asyncio
+    async def test_duplicate_rows_get_no_tags(self):
+        service = _service(_statement([_row()]))
+        service._repo.list_rules.return_value = [_tag_rule(pattern="PINGO")]
+        service._txn_repo.get_existing_dedup_hashes.return_value = {
+            _compute_dedup_hash(1, _row(), 1)
+        }
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].status == "duplicate"
+        assert preview.rows[0].tag_names == []
+
+    @pytest.mark.asyncio
+    async def test_grouped_preview_matches_each_group_against_its_own_account(self):
+        rows = [_row(currency="EUR"), _row(currency="PLN", balance_after=Decimal("10"))]
+        service = _service(_statement(rows))
+        service._account_repo.list.return_value = [_account(1, "EUR Acc", "EUR"), _account(2, "PLN Acc", "PLN")]
+        service._repo.list_rules.return_value = [_tag_rule(pattern=None, account_id=2, tags=["travel"])]
+
+        result = await service.preview_grouped({"EUR": 1, "PLN": 2}, "x.csv", b"", provider="fakebank")
+
+        by_currency = {g.currency: g for g in result.groups}
+        assert by_currency["EUR"].rows[0].tag_names == []
+        assert by_currency["PLN"].rows[0].tag_names == ["travel"]
 
 
 class TestExtractJson:
@@ -1146,20 +1283,52 @@ class TestRulesManagement:
     @pytest.mark.asyncio
     async def test_update_rule_returns_updated_read_model(self):
         service = _service()
-        service._repo.update_rule.return_value = _rule(
-            pattern="PINGO DOCE UPDATED", created_at=datetime(2026, 7, 20, 10, 0)
+        service._repo.get_rule.return_value = _rule()
+        service._repo.update_rule.return_value = _tagged(
+            _rule(pattern="PINGO DOCE UPDATED", created_at=datetime(2026, 7, 20, 10, 0)), "work"
         )
 
-        result = await service.update_rule(1, ImportRuleUpdate(pattern="PINGO DOCE UPDATED"))
+        result = await service.update_rule(1, ImportRuleUpdate(pattern="PINGO DOCE UPDATED", tag_names=["Work"]))
 
         assert result.pattern == "PINGO DOCE UPDATED"
+        assert result.tag_names == ["work"]
+        update = service._repo.update_rule.call_args.args[1]
+        assert update.tag_names == ["work"]
 
     @pytest.mark.asyncio
     async def test_update_missing_rule_returns_none(self):
         service = _service()
-        service._repo.update_rule.return_value = None
+        service._repo.get_rule.return_value = None
 
         assert await service.update_rule(99, ImportRuleUpdate(pattern="X")) is None
+        service._repo.update_rule.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_update_clearing_the_only_condition_is_refused(self):
+        service = _service()
+        service._repo.get_rule.return_value = _rule()
+
+        with pytest.raises(InvalidImportRuleError):
+            await service.update_rule(1, ImportRuleUpdate(pattern=""))
+        service._repo.update_rule.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_update_can_drop_the_pattern_when_another_condition_stays(self):
+        service = _service()
+        service._repo.get_rule.return_value = _rule(account_id=3)
+        service._repo.update_rule.return_value = _rule(pattern=None, account_id=3, created_at=datetime(2026, 7, 20))
+
+        result = await service.update_rule(1, ImportRuleUpdate(pattern=""))
+
+        assert result.pattern is None
+
+    @pytest.mark.asyncio
+    async def test_update_with_reversed_dates_against_stored_ones_is_refused(self):
+        service = _service()
+        service._repo.get_rule.return_value = _rule(date_from=date(2026, 12, 17))
+
+        with pytest.raises(InvalidImportRuleError):
+            await service.update_rule(1, ImportRuleUpdate(date_to=date(2026, 12, 1)))
 
     @pytest.mark.asyncio
     async def test_reorder_reassigns_existing_slots_to_the_new_order(self):

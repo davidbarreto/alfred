@@ -4,8 +4,9 @@ import logging
 import re
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Protocol
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +41,7 @@ from app.features.finance.imports.schemas import (
     ImportRuleRead,
     ImportRuleUpdate,
     InstallmentPlanActionPreview,
+    check_rule_conditions,
 )
 from app.features.finance.imports.tables import ImportBatch, ImportRule
 from app.features.finance.installment_plans.repository import InstallmentPlanRepository
@@ -137,12 +139,40 @@ def _compute_dedup_hash(account_id: int, row: ParsedRow, occurrence: int) -> str
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _rule_matches(rule: ImportRule, raw_description: str, amount: Decimal) -> bool:
-    if rule.pattern.lower() not in raw_description.lower():
+class _RuleRow(Protocol):
+    date_posted: date
+    bank_description: str
+    amount: Decimal
+
+
+def _rule_matches(rule: ImportRule, row: _RuleRow, account_id: int) -> bool:
+    """Every condition the rule sets must hold (None means any)."""
+    if rule.account_id is not None and rule.account_id != account_id:
         return False
-    if rule.amount is not None and rule.amount != amount:
+    if rule.date_from is not None and row.date_posted < rule.date_from:
+        return False
+    if rule.date_to is not None and row.date_posted > rule.date_to:
+        return False
+    if rule.direction == "expense" and row.amount >= 0:
+        return False
+    if rule.direction == "income" and row.amount <= 0:
+        return False
+    if rule.amount is not None and rule.amount != row.amount:
+        return False
+    if rule.pattern and rule.pattern.lower() not in row.bank_description.lower():
         return False
     return True
+
+
+def _is_tag_only(rule: ImportRule) -> bool:
+    """A rule that only adds tags never takes part in the first-match choice, so it can't hide a category rule."""
+    return (
+        not rule.description
+        and not rule.merchant
+        and rule.category_id is None
+        and rule.transfer_account_id is None
+        and rule.installment_plan_id is None
+    )
 
 
 def _auto_match_account(matching: list[Account], provider: str) -> int | None:
@@ -244,15 +274,16 @@ class ImportService:
         stored_file = await self._store_file(parser.provider, filename, content)
         rows = self._build_rows(account_id, statement.rows)
         rules = await self._repo.list_rules()
-        self._apply_rule_types(rows, rules)
+        self._apply_rule_types(rows, rules, account_id)
         await self._mark_duplicates(account_id, rows)
         categories = {c.id: c.name for c in await self._category_repo.list()}
-        self._apply_rules(rows, rules, categories)
+        self._apply_rules(rows, rules, categories, account_id)
         await self._offer_linking_unlinked_duplicates(account_id, rows, rules)
         await self._apply_knn(rows, categories)
         await self._apply_llm(rows, categories)
 
         self._apply_review_reasons(rows, statement.rows)
+        self._apply_rule_tags(rows, rules, account_id)
 
         installment_plan_actions = await self._build_installment_plan_actions(
             account_id, statement.installment_plans_opened
@@ -519,7 +550,7 @@ class ImportService:
         for row in rows:
             if row.status != "duplicate" or row.duplicate_reason != "already_imported":
                 continue
-            rule = next((r for r in plan_rules if _rule_matches(r, row.bank_description, row.amount)), None)
+            rule = next((r for r in plan_rules if _rule_matches(r, row, account_id)), None)
             if rule is None:
                 continue
             existing = await self._txn_repo.find_unlinked_by_key(
@@ -532,7 +563,7 @@ class ImportService:
                 row.existing_transaction_id = existing.id
                 row.installment_plan_id = rule.installment_plan_id
 
-    def _apply_rule_types(self, rows: list[ImportPreviewRow], rules: list[ImportRule]) -> None:
+    def _apply_rule_types(self, rows: list[ImportPreviewRow], rules: list[ImportRule], account_id: int) -> None:
         """Classify transfer rows before _mark_duplicates runs, so the dedup key's
         amount-sign convention (row.type == "transfer" -> signed, else abs -- see
         _mark_duplicates) already matches what commit() will persist. Without this,
@@ -543,7 +574,7 @@ class ImportService:
         """
         for row in rows:
             for rule in rules:
-                if not _rule_matches(rule, row.bank_description, row.amount):
+                if _is_tag_only(rule) or not _rule_matches(rule, row, account_id):
                     continue
                 if rule.transfer_account_id is not None:
                     row.type = "transfer"
@@ -555,12 +586,13 @@ class ImportService:
         rows: list[ImportPreviewRow],
         rules: list[ImportRule],
         categories: dict[int, str],
+        account_id: int,
     ) -> None:
         for row in rows:
             if row.status != "new":
                 continue
             for rule in rules:
-                if not _rule_matches(rule, row.bank_description, row.amount):
+                if _is_tag_only(rule) or not _rule_matches(rule, row, account_id):
                     continue
                 if rule.transfer_account_id is not None:
                     row.type = "transfer"
@@ -578,9 +610,26 @@ class ImportService:
                 # First match wins above, so a generic rule (e.g. a merchant's category)
                 # listed before the plan's own rule would otherwise hide the plan link.
                 for rule in rules:
-                    if rule.installment_plan_id is not None and _rule_matches(rule, row.bank_description, row.amount):
+                    if rule.installment_plan_id is not None and _rule_matches(rule, row, account_id):
                         row.installment_plan_id = rule.installment_plan_id
                         break
+
+    def _apply_rule_tags(self, rows: list[ImportPreviewRow], rules: list[ImportRule], account_id: int) -> None:
+        """Tags are additive: every matching rule adds its own (in precedence order, deduped), unlike the
+        first-match-wins fields above. A suggest-mode rule that adds a tag flags the row for review."""
+        tag_rules = [r for r in rules if r.tags]
+        if not tag_rules:
+            return
+        for row in rows:
+            if row.status != "new":
+                continue
+            matching = [r for r in tag_rules if _rule_matches(r, row, account_id)]
+            if not matching:
+                continue
+            row.tag_names = merge_tag_names(row.tag_names, *[[tag.name for tag in r.tags] for r in matching])
+            if any(r.mode == "suggest" for r in matching) and "rule_suggested" not in row.review_reasons:
+                row.review_reasons.append("rule_suggested")
+                row.needs_review = True
 
     async def _apply_knn(
         self, rows: list[ImportPreviewRow], categories: dict[int, str]
@@ -917,7 +966,7 @@ class ImportService:
             if row.installment_plan_id is not None or row.supersedes_installment_plan_id is not None:
                 continue
             for rule in plan_rules:
-                if _rule_matches(rule, row.bank_description, row.amount):
+                if _rule_matches(rule, row, request.account_id):
                     row.installment_plan_id = rule.installment_plan_id
                     break
 
@@ -1126,17 +1175,25 @@ class ImportService:
 
     async def create_rule(self, data: ImportRuleCreate) -> ImportRuleRead:
         rule = await self._repo.create_rule(data)
-        logger.info("Import rule created: id=%d pattern=%r mode=%s", rule.id, rule.pattern, rule.mode)
+        logger.info(
+            "Import rule created: id=%d pattern=%r mode=%s tags=%s", rule.id, rule.pattern, rule.mode, data.tag_names
+        )
         return ImportRuleRead.model_validate(rule)
 
     async def update_rule(self, rule_id: int, data: ImportRuleUpdate) -> ImportRuleRead | None:
-        rule = await self._repo.update_rule(rule_id, data)
+        """Raises InvalidImportRuleError when the merged rule would be left without a condition or with reversed dates."""
+        rule = await self._repo.get_rule(rule_id)
         if rule is None:
             logger.debug("Import rule update: id=%d not found", rule_id)
             return None
-        logger.info(
-            "Import rule updated: id=%d fields=%s", rule_id, list(data.model_dump(exclude_unset=True).keys())
-        )
+        changes = data.model_dump(exclude_unset=True)
+        merged = {
+            name: changes.get(name, getattr(rule, name))
+            for name in ("pattern", "amount", "account_id", "date_from", "date_to")
+        }
+        check_rule_conditions(**merged)
+        rule = await self._repo.update_rule(rule, data)
+        logger.info("Import rule updated: id=%d fields=%s tags=%s", rule_id, list(changes), changes.get("tag_names"))
         return ImportRuleRead.model_validate(rule)
 
     async def reorder_rules(self, rule_ids: list[int]) -> list[ImportRuleRead]:
@@ -1254,10 +1311,11 @@ class ImportService:
             account_id = account_map[currency]
             rows = self._build_rows(account_id, parsed_rows)
             await self._mark_duplicates(account_id, rows)
-            self._apply_rules(rows, rules, categories)
+            self._apply_rules(rows, rules, categories, account_id)
             await self._apply_knn(rows, categories)
             await self._apply_llm(rows, categories)
             self._apply_review_reasons(rows, parsed_rows)
+            self._apply_rule_tags(rows, rules, account_id)
             for parsed_row, built_row in zip(parsed_rows, rows):
                 if parsed_row.transfer_pair_key:
                     pair_candidates[parsed_row.transfer_pair_key].append((built_row, account_id))

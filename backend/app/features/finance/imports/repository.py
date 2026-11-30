@@ -10,12 +10,15 @@ from app.features.finance.imports.schemas import (
     ImportRuleUpdate,
 )
 from app.features.finance.imports.tables import ImportBatch, ImportRule
+from app.features.finance.tags.repository import TagRepository
+from app.features.finance.tags.tables import FinanceTag
 
 
 class ImportRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+        self._tag_repo = TagRepository(session)
 
     async def list_rules(self) -> list[ImportRule]:
         """All rules in match precedence order -- this is what categorization uses,
@@ -37,13 +40,17 @@ class ImportRepository:
             query = query.where(ImportRule.mode == filters.mode)
         if filters.category_id is not None:
             query = query.where(ImportRule.category_id == filters.category_id)
+        if filters.account_id is not None:
+            query = query.where(ImportRule.account_id == filters.account_id)
+        if filters.tag:
+            query = query.where(ImportRule.tags.any(func.lower(FinanceTag.name) == filters.tag.strip().lower()))
         query = query.offset(filters.offset).limit(filters.limit)
         result = await self._session.execute(query)
         return list(result.scalars().all())
 
     async def get_rule(self, rule_id: int) -> ImportRule | None:
         result = await self._session.execute(
-            select(ImportRule).where(ImportRule.id == rule_id)
+            select(ImportRule).where(ImportRule.id == rule_id).execution_options(populate_existing=True)
         )
         return result.scalars().first()
 
@@ -61,22 +68,23 @@ class ImportRepository:
         return 0 if current_max is None else current_max + 1
 
     async def create_rule(self, data: ImportRuleCreate) -> ImportRule:
-        rule = ImportRule(**data.model_dump())
+        rule = ImportRule(**data.model_dump(exclude={"tag_names"}))
+        rule.tags = await self._tag_repo.resolve_tags(data.tag_names)
         rule.position = await self.next_position()
         self._session.add(rule)
         await self._session.commit()
-        await self._session.refresh(rule)
-        return rule
+        return await self.get_rule(rule.id)
 
-    async def update_rule(self, rule_id: int, data: ImportRuleUpdate) -> ImportRule | None:
-        rule = await self.get_rule(rule_id)
-        if rule is None:
-            return None
-        for field, value in data.model_dump(exclude_unset=True).items():
+    async def update_rule(self, rule: ImportRule, data: ImportRuleUpdate) -> ImportRule:
+        """Apply the set fields to an already-loaded rule (the service checks the merged conditions first)."""
+        changes = data.model_dump(exclude_unset=True)
+        tag_names = changes.pop("tag_names", None)
+        for field, value in changes.items():
             setattr(rule, field, value)
+        if tag_names is not None:
+            rule.tags = await self._tag_repo.resolve_tags(tag_names)
         await self._session.commit()
-        await self._session.refresh(rule)
-        return rule
+        return await self.get_rule(rule.id)
 
     async def delete_rules_by_installment_plan(self, installment_plan_id: int) -> int:
         result = await self._session.execute(

@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -48,25 +48,57 @@ def _int_param(raw: str | None, default: int = 0) -> int:
         return default
 
 
-def _filters(request: Request) -> dict:
+# The trip list filters are remembered in a cookie, so /travel opens with the last ones used.
+_FILTER_COOKIE = "travel_trip_filters"
+_FILTER_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+_FILTER_KEYS = ("status", "tag", "tags", "q", "date_from", "date_to", "city", "country")
+
+
+def _filter_source(request: Request) -> dict[str, list[str]]:
+    """The query's filters; without any, the remembered ones."""
     params = request.query_params
-    status = params.get("status", "current")
+    if any(key in params for key in _FILTER_KEYS):
+        return {key: params.getlist(key) for key in _FILTER_KEYS}
+    return parse_qs(request.cookies.get(_FILTER_COOKIE) or "")
+
+
+def _filters(request: Request) -> dict:
+    source = _filter_source(request)
+
+    def first(key: str) -> str:
+        return ((source.get(key) or [""])[0] or "").strip()
+
+    # The chip input sends one comma-separated "tags"; pagination links repeat "tag".
+    tags = [t for t in source.get("tag", []) if t]
+    for raw in source.get("tags", []):
+        tags += [t.strip() for t in raw.split(",") if t.strip()]
+    status = first("status") or "current"
     return {
         "status": status if status in _STATUSES else "current",
-        "tags": [t for t in params.getlist("tag") if t],
-        "q": (params.get("q") or "").strip(),
-        "date_from": params.get("date_from") or "",
-        "date_to": params.get("date_to") or "",
-        "city": (params.get("city") or "").strip(),
-        "country": (params.get("country") or "").strip(),
+        "tags": list(dict.fromkeys(tags)),
+        "q": first("q"),
+        "date_from": first("date_from"),
+        "date_to": first("date_to"),
+        "city": first("city"),
+        "country": first("country"),
     }
+
+
+def _filter_query(filters: dict) -> str:
+    query = [("status", filters["status"]), ("q", filters["q"]), ("date_from", filters["date_from"]),
+             ("date_to", filters["date_to"]), ("city", filters["city"]), ("country", filters["country"]),
+             *[("tag", t) for t in filters["tags"]]]
+    return urlencode([(k, v) for k, v in query if v])
+
+
+def _remember_filters(response: HTMLResponse, filters: dict) -> HTMLResponse:
+    response.set_cookie(_FILTER_COOKIE, _filter_query(filters), max_age=_FILTER_COOKIE_MAX_AGE,
+                        httponly=True, samesite="lax")
+    return response
 
 
 def _list_context(request: Request, trips: list | None, offset: int, filters: dict) -> dict:
     page, has_next, has_prev = _pagination(trips or [], offset)
-    query = [("status", filters["status"]), ("q", filters["q"]), ("date_from", filters["date_from"]),
-             ("date_to", filters["date_to"]), ("city", filters["city"]), ("country", filters["country"]),
-             *[("tag", t) for t in filters["tags"]]]
     return {
         "trips": page,
         "available": trips is not None,
@@ -74,7 +106,7 @@ def _list_context(request: Request, trips: list | None, offset: int, filters: di
         "has_next": has_next,
         "has_prev": has_prev,
         "page_size": _PAGE_SIZE,
-        "query": urlencode([(k, v) for k, v in query if v]),
+        "query": _filter_query(filters),
     }
 
 
@@ -95,10 +127,11 @@ async def trips_page(request: Request):
     settings = await safe_get("/travel/settings")
     locations = await safe_get("/travel/trips/locations", default={"cities": [], "countries": []})
     context = _list_context(request, trips, 0, filters)
-    return templates.TemplateResponse(request, "travel.html", {
+    response = templates.TemplateResponse(request, "travel.html", {
         **context, "filters": filters, "statuses": _STATUSES, "all_tags": [t["name"] for t in tags or []],
         "settings": settings, "locations": locations,
     })
+    return _remember_filters(response, filters)
 
 
 @router.get("/list", response_class=HTMLResponse)
@@ -106,7 +139,8 @@ async def trips_list(request: Request):
     filters = _filters(request)
     offset = _int_param(request.query_params.get("offset"))
     trips = await _fetch_trips(filters, offset)
-    return templates.TemplateResponse(request, "_travel_trips_list.html", _list_context(request, trips, offset, filters))
+    response = templates.TemplateResponse(request, "_travel_trips_list.html", _list_context(request, trips, offset, filters))
+    return _remember_filters(response, filters)
 
 
 # Writes proxy to the backend and relay its error message. Static paths come before "/{trip_id}".

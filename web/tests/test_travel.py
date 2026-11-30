@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -139,6 +140,43 @@ class TestTripsPage:
         params = mock_api["get"].await_args_list[0].kwargs["params"]
         assert ("status", "past") in params and ("tag", "Family") in params and ("tag", "Work") in params
         assert ("q", "ex") in params and ("date_from", "2026-01-01") in params
+
+    def test_tag_filter_is_a_chip_input_not_checkboxes(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": [], "/travel/tags": [{"id": 1, "name": "Family"}, {"id": 2, "name": "Work"}],
+                          "/travel/settings": None})
+        html = client.get("/travel?tag=Family").text
+        assert 'type="checkbox" name="tag"' not in html
+        assert 'name="tags" value="Family"' in html and "data-known-only" in html
+        assert "data-known='[\"Family\", \"Work\"]'" in html
+
+    def test_comma_separated_tags_are_forwarded_as_repeated_tags(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": []})
+        client.get("/travel/list?tags=Family, Work,&tag=Family")
+        params = mock_api["get"].await_args_list[0].kwargs["params"]
+        assert [v for k, v in params if k == "tag"] == ["Family", "Work"]
+
+    def test_list_remembers_the_filters_in_a_cookie(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": []})
+        resp = client.get("/travel/list?status=past&tags=Family&city=Lisbon&offset=20")
+        cookie = resp.cookies.get("travel_trip_filters")
+        assert cookie and "offset" not in cookie
+        assert parse_qs(cookie.strip('"')) == {"status": ["past"], "city": ["Lisbon"], "tag": ["Family"]}
+
+    def test_page_without_filters_uses_the_remembered_ones(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": [], "/travel/tags": [{"id": 1, "name": "Family"}], "/travel/settings": None})
+        client.cookies.set("travel_trip_filters", "status=past&tag=Family&city=Lisbon")
+        html = client.get("/travel").text
+        params = mock_api["get"].await_args_list[0].kwargs["params"]
+        assert ("status", "past") in params and ("tag", "Family") in params and ("city", "Lisbon") in params
+        assert 'name="city" value="Lisbon"' in html and 'name="tags" value="Family"' in html
+        assert '<option value="past" selected>' in html
+
+    def test_explicit_filters_win_over_the_remembered_ones(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": [], "/travel/tags": [], "/travel/settings": None})
+        client.cookies.set("travel_trip_filters", "status=past&tag=Family")
+        client.get("/travel?status=all")
+        params = mock_api["get"].await_args_list[0].kwargs["params"]
+        assert ("status", "all") in params and ("tag", "Family") not in params
 
     def test_unknown_status_falls_back_to_current(self, client, mock_api):
         _route(mock_api, {"/travel/trips": []})

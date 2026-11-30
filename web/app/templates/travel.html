@@ -71,15 +71,11 @@
     <label class="space-y-1"><span class="block text-xs text-gray-500">To</span>
       <input name="date_to" type="date" value="{{ filters.date_to }}" class="input input-sm input-bordered"></label>
     {% if all_tags %}
-    <div class="flex flex-wrap items-center gap-2 pb-1">
-      {% for tag in all_tags %}
-      <label class="inline-flex items-center gap-1 text-xs text-gray-600">
-        <input type="checkbox" name="tag" value="{{ tag }}" class="checkbox checkbox-xs" {{ 'checked' if tag in filters.tags }}>{{ tag }}
-      </label>
-      {% endfor %}
-    </div>
+    <label class="space-y-1 w-56"><span class="block text-xs text-gray-500">Tags</span>
+      <input name="tags" value="{{ filters.tags | join(', ') }}" placeholder="Any tag" data-tag-input data-known-only
+             data-known='{{ all_tags | tojson }}'></label>
     {% endif %}
-    <button type="button" class="btn btn-xs btn-ghost" onclick="this.form.reset(); this.form.querySelectorAll('input[type=checkbox]').forEach(c => c.checked = false); this.form.querySelector('[name=q]').value=''; this.form.querySelectorAll('input[type=date]').forEach(d => d.value=''); this.form.querySelectorAll('[name=city],[name=country]').forEach(i => i.value=''); this.form.querySelector('[name=status]').value='current'; htmx.trigger(this.form, 'change');">Clear filters</button>
+    <button type="button" class="btn btn-xs btn-ghost" onclick="clearTripFilters(this.form)">Clear filters</button>
   </form>
 
   <div id="trips-list">
@@ -88,6 +84,12 @@
 </div>
 
 <script>
+function clearTripFilters(form) {
+  form.querySelectorAll('input[name]').forEach(i => { i.value = ''; });
+  form.querySelector('[name=status]').value = 'current';
+  htmx.trigger(form, 'change');
+}
+
 document.getElementById('new-trip-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);

@@ -5,6 +5,10 @@
  * code is unchanged. Existing names autocomplete per chip; a name that is not a known tag is
  * shown as a "new" chip, with a "Did you mean ...?" suggestion when it is close to a known
  * one, so a typo is visible before it silently becomes a new tag.
+ *
+ * data-known-only (filters): only existing tags can be picked, typed text resolves to the first
+ * matching tag, and every change fires a bubbling "change" on the original input so an
+ * hx-trigger="change" form refreshes.
  */
 (function () {
   const CHIP = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs";
@@ -52,6 +56,7 @@
   function enhance(input) {
     if (input.dataset.tagInputReady) return;
     input.dataset.tagInputReady = "1";
+    const knownOnly = "knownOnly" in input.dataset;
 
     // Read lazily: refreshKnown() rewrites data-known after a save creates new tags.
     let knownRaw = null;
@@ -99,12 +104,16 @@
     input.style.display = "none";
 
     let budgeted = [];
-    if (!("noBudgetWarning" in input.dataset)) {
+    if (!knownOnly && !("noBudgetWarning" in input.dataset)) {
       budgetedTags().then((names) => { budgeted = names; render(); });
     }
 
     function sync() {
+      const before = valueDesc.get.call(input);
       valueDesc.set.call(input, tags.join(", "));
+      if (knownOnly && before !== valueDesc.get.call(input)) {
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
     }
 
     function updateWarning() {
@@ -146,7 +155,12 @@
     function add(raw) {
       const name = raw.trim();
       if (!name) return;
-      const final = canonical(name) || name;
+      let final = canonical(name);
+      if (!final && knownOnly) {
+        final = getKnown().find((k) => k.toLowerCase().includes(name.toLowerCase()) && !tags.some((t) => t.toLowerCase() === k.toLowerCase()));
+        if (!final) { typed.value = ""; hideMenu(); return; }
+      }
+      final = final || name;
       if (!tags.some((t) => t.toLowerCase() === final.toLowerCase())) tags.push(final);
       typed.value = "";
       sync();
@@ -182,7 +196,7 @@
       getKnown()
         .filter((k) => !taken.has(k.toLowerCase()) && (!lower || k.toLowerCase().includes(lower)))
         .forEach((k) => menu.append(option(k, "", () => add(k))));
-      if (query && !canonical(query)) {
+      if (query && !canonical(query) && !knownOnly) {
         const near = closest(query);
         if (near && !taken.has(near.toLowerCase())) {
           menu.append(option("Did you mean " + near + "?", "", () => add(near)));
@@ -213,6 +227,8 @@
       }
     });
     wrap.addEventListener("click", () => typed.focus());
+    // The visible text box has no name; its own change events would only refresh a filter twice.
+    if (knownOnly) typed.addEventListener("change", (e) => e.stopPropagation());
 
     // Programmatic `input.value = "a, b"` (the edit-transaction form) re-renders the chips.
     Object.defineProperty(input, "value", {

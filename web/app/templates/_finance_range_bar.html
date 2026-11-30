@@ -2,7 +2,7 @@
    custom_from, custom_to, currency, range_qs, account_currencies. #}
 <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-3 min-w-0">
     <div class="scroll-row">
-      {% for p, label in [("this month", "This month"), ("last month", "Last month"), ("this quarter", "This quarter"), ("this semester", "This semester"), ("this year", "This year")] %}
+      {% for p, label in [("this month", "This month"), ("last month", "Last month"), ("this quarter", "This quarter"), ("this semester", "This semester"), ("this year", "This year"), ("all time", "All time")] %}
       <a
         href="{{ base_path }}?period={{ p }}&currency={{ currency }}"
         class="px-3 py-1 rounded-full text-xs font-medium transition-colors

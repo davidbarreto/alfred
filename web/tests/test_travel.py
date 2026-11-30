@@ -211,6 +211,103 @@ class TestTripsPage:
         assert 'href="/travel"' in client.get("/travel").text
 
 
+class TestTripListSpend:
+    def test_spend_chip_links_to_the_trips_charges(self, client, mock_api):
+        trip = {**_trip(), "spend_eur": "1240.40", "spend_unconverted": 2}
+        _route(mock_api, {"/travel/trips": [trip]})
+        html = client.get("/travel/list").text
+        assert "data-trip-spend" in html and "1,240 €" in html and "2 unconverted" in html
+        assert "/travel/charges?scope=trip&id=1&part=overall" in html
+        # The card opens through its title, so the chip is not a link nested inside another link.
+        assert 'href="/travel/1" class="after:absolute after:inset-0"' in html and '<a href="/travel/1" class="card' not in html
+
+    def test_no_chip_without_spend(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": [{**_trip(), "spend_eur": "0.00", "spend_unconverted": 0}, _trip(id=2)]})
+        assert "data-trip-spend" not in client.get("/travel/list").text
+
+    def test_trips_page_links_to_insights(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": [], "/travel/tags": [], "/travel/settings": None})
+        assert 'href="/travel/insights"' in client.get("/travel").text
+
+
+def _year(year, **kw):
+    base = {
+        "year": year, "trips": 2, "days": 10, "nights": 8, "cities": 3, "countries": 2, "new_cities": 1,
+        "new_countries": 0, "places_visited": 5, "legs": 4,
+        "legs_by_mode": {"flight": 2, "train": 1, "bus": 0, "ferry": 0, "car": 1, "other": 0},
+        "spend": {"total_eur": "1500.00", "linked_eur": "1200.00", "tagged_eur": "300.00",
+                  "by_kind": {"flight": "700.00", "lodging": "500.00"}, "unconverted_count": 1},
+    }
+    base.update(kw)
+    return base
+
+
+def _insights(years):
+    totals = {k: v for k, v in _year(0).items() if k != "year"}
+    return {"include_upcoming": False, "tags": [], "years": years, "totals": {**totals, "trips": 7, "legs": 9}}
+
+
+class TestInsightsPage:
+    def _get(self, client, mock_api, insights, url="/travel/insights"):
+        _route(mock_api, {"/travel/trips/insights": insights, "/travel/tags": [{"id": 1, "name": "family"}]})
+        return client.get(url)
+
+    def _params(self, mock_api):
+        call = next(c for c in mock_api["get"].await_args_list if c.args[0] == "/travel/trips/insights")
+        return call.kwargs["params"]
+
+    def test_tiles_link_to_their_sources(self, client, mock_api):
+        html = self._get(client, mock_api, _insights([_year(2024), _year(2025)])).text
+        assert 'id="stat-trips"' in html and 'href="/travel?status=all"' in html
+        assert 'href="/places/countries"' in html and 'href="/places/cities"' in html
+        assert 'href="/places?view=visited"' in html and "1,500 €" in html and "of 9 legs" in html
+
+    def test_chart_data_per_year(self, client, mock_api):
+        html = self._get(client, mock_api, _insights([_year(2024), _year(2025, trips=5)])).text
+        assert '"years": [2024, 2025]' in html and '"trips": [2, 5]' in html
+        assert '"legs": [["flight", [2, 2]], ["train", [1, 1]], ["car", [1, 1]]]' in html
+        assert '"spend": [["flight", [700.0, 700.0]], ["lodging", [500.0, 500.0]]]' in html
+        assert '"tagged": [300.0, 300.0]' in html and "chart-spend" in html
+
+    def test_table_lists_years_newest_first_with_links_to_their_trips(self, client, mock_api):
+        html = self._get(client, mock_api, _insights([_year(2024), _year(2025)])).text
+        assert html.index('data-year="2025"') < html.index('data-year="2024"')
+        assert 'href="/travel?status=all&date_from=2025-01-01&date_to=2025-12-31"' in html
+        assert "(1 new)" in html
+
+    def test_empty_state(self, client, mock_api):
+        html = self._get(client, mock_api, _insights([])).text
+        assert 'id="insights-empty"' in html and "chart-trips" not in html
+
+    def test_backend_down(self, client, mock_api):
+        html = self._get(client, mock_api, _status_error(500, "x")).text
+        assert "unavailable right now" in html
+
+    def test_filters_are_sent_and_remembered(self, client, mock_api):
+        resp = self._get(client, mock_api, _insights([]), "/travel/insights?upcoming=1&upcoming=0&tags=Family, work")
+        params = self._params(mock_api)
+        assert ("include_upcoming", "true") in params and ("tag", "Family") in params and ("tag", "work") in params
+        cookie = resp.cookies.get("travel_insights_filters")
+        assert parse_qs(cookie.strip('"')) == {"upcoming": ["1"], "tag": ["Family", "work"]}
+
+    def test_unchecked_upcoming_overrides_the_cookie(self, client, mock_api):
+        client.cookies.set("travel_insights_filters", "upcoming=1&tag=family")
+        self._get(client, mock_api, _insights([]), "/travel/insights?upcoming=0&tags=")
+        params = self._params(mock_api)
+        assert ("include_upcoming", "false") in params and not [p for p in params if p[0] == "tag"]
+
+    def test_page_without_filters_uses_the_remembered_ones(self, client, mock_api):
+        client.cookies.set("travel_insights_filters", "upcoming=1&tag=family")
+        html = self._get(client, mock_api, _insights([])).text
+        params = self._params(mock_api)
+        assert ("include_upcoming", "true") in params and ("tag", "family") in params
+        assert 'value="1" class="checkbox checkbox-sm" checked' in html and 'name="tags" value="family"' in html
+
+    def test_tag_filter_carries_to_the_trip_links(self, client, mock_api):
+        html = self._get(client, mock_api, _insights([_year(2025)]), "/travel/insights?tags=family").text
+        assert 'href="/travel?status=all&amp;tag=family"' in html
+
+
 class TestTripPage:
     def test_renders_timeline_warnings_legs_and_stays(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": _detail(), "/travel/places": [_place()]})

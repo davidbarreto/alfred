@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% set active_page = "travel" %}
+{% block title %}Travel insights{% endblock %}
+
+{% macro tile(id, label, value, href, note='') %}
+<a href="{{ href }}" class="card bg-white hover:shadow-md transition-shadow" id="{{ id }}"><div class="card-body p-4">
+  <p class="text-xs text-gray-400">{{ label }}</p>
+  <p class="text-2xl font-semibold text-gray-900 mt-1">{{ value }}{% if note %}<span class="text-sm font-normal text-gray-400"> {{ note }}</span>{% endif %}</p>
+</div></a>
+{% endmacro %}
+
+{% block content %}
+<div class="page space-y-4">
+
+  <div class="page-head">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="/travel" class="text-gray-400 hover:text-gray-600" aria-label="Back to Travel"><i class="ti ti-arrow-left text-sm"></i></a>
+      <h1 class="text-base font-semibold text-gray-900">Travel insights</h1>
+    </div>
+  </div>
+
+  <form id="insights-filters" method="get" action="/travel/insights" class="filter-bar" onchange="this.submit()">
+    <label class="flex items-center gap-2 text-xs text-gray-600 self-center">
+      <input type="checkbox" name="upcoming" value="1" class="checkbox checkbox-sm" {{ 'checked' if filters.upcoming }}>
+      Include upcoming trips</label>
+    <input type="hidden" name="upcoming" value="0">
+    {% if all_tags %}
+    <label class="space-y-1 w-56"><span class="block text-xs text-gray-500">Trip tags</span>
+      <input name="tags" value="{{ filters.tags | join(', ') }}" placeholder="All trips" data-tag-input data-known-only
+             data-known='{{ all_tags | tojson }}'></label>
+    {% else %}
+    <input type="hidden" name="tags" value="">
+    {% endif %}
+  </form>
+
+  {% if insights is none %}
+  <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Travel insights are unavailable right now.</p></div></div>
+  {% elif not years %}
+  <div class="card bg-white" id="insights-empty"><div class="card-body p-5"><p class="text-sm text-gray-400">No trips to chart{% if filters.tags %} with these tags{% endif %}{% if not filters.upcoming %} yet (upcoming trips are left out){% endif %}.</p></div></div>
+  {% else %}
+
+  {# All-time tiles; every number links to the list it was counted from (docs/portal.md). #}
+  <div class="stat-row" id="insights-totals">
+    {{ tile("stat-trips", "Trips", totals.trips, "/travel?" ~ trips_query) }}
+    {{ tile("stat-countries", "Countries", totals.countries, "/places/countries") }}
+    {{ tile("stat-cities", "Cities", totals.cities, "/places/cities") }}
+    {{ tile("stat-places", "Places visited", totals.places_visited, "/places?view=visited") }}
+    {{ tile("stat-flights", "Flights", totals.legs_by_mode.flight or 0, "#insights-years", "of " ~ totals.legs ~ " legs") }}
+    {{ tile("stat-spend", "Spend", (totals.spend.total_eur | money(0)) ~ " €", "#insights-years",
+            (totals.spend.unconverted_count ~ " unconverted") if totals.spend.unconverted_count else '') }}
+  </div>
+
+  <div class="card-row" style="--card-min: 20rem">
+    <div class="card bg-white"><div class="card-body p-4">
+      <p class="text-xs font-medium text-gray-500 mb-2">Trips and days</p>
+      <div class="chart-box chart-box-lg"><canvas id="chart-trips"></canvas></div>
+    </div></div>
+    <div class="card bg-white"><div class="card-body p-4">
+      <p class="text-xs font-medium text-gray-500 mb-2">Cities and countries <span class="text-gray-400">(lighter: first time)</span></p>
+      <div class="chart-box chart-box-lg"><canvas id="chart-places-geo"></canvas></div>
+    </div></div>
+    <div class="card bg-white"><div class="card-body p-4">
+      <p class="text-xs font-medium text-gray-500 mb-2">Places visited</p>
+      <div class="chart-box chart-box-lg"><canvas id="chart-places"></canvas></div>
+    </div></div>
+    <div class="card bg-white"><div class="card-body p-4">
+      <p class="text-xs font-medium text-gray-500 mb-2">Legs by mode</p>
+      <div class="chart-box chart-box-lg"><canvas id="chart-legs"></canvas></div>
+    </div></div>
+    <div class="card bg-white"><div class="card-body p-4">
+      <p class="text-xs font-medium text-gray-500 mb-2">Spend (EUR)</p>
+      <div class="chart-box chart-box-lg"><canvas id="chart-spend"></canvas></div>
+    </div></div>
+  </div>
+  <p class="text-xs text-gray-400">A trip counts in the year it starts. Click a year's bar for its trips.</p>
+
+  <div class="card bg-white" id="insights-years">
+    <div class="card-body p-4">
+      <p class="text-xs font-medium text-gray-500 mb-2">Per year</p>
+      <div class="table-scroll">
+        <table class="table table-sm min-w-[40rem]">
+          <thead><tr class="text-xs text-gray-400">
+            <th>Year</th><th class="text-right">Trips</th><th class="text-right">Days</th><th class="text-right">Nights</th>
+            <th class="text-right">Cities</th><th class="text-right">Countries</th><th class="text-right">Places</th>
+            <th class="text-right">Legs</th><th class="text-right">Spend</th>
+          </tr></thead>
+          <tbody>
+            {% for y in years | reverse %}
+            <tr class="text-sm" data-year="{{ y.year }}">
+              <td><a class="text-[#378ADD] hover:underline" href="/travel?{{ trips_query }}&date_from={{ y.year }}-01-01&date_to={{ y.year }}-12-31">{{ y.year }}</a></td>
+              <td class="text-right">{{ y.trips }}</td>
+              <td class="text-right">{{ y.days }}</td>
+              <td class="text-right">{{ y.nights }}</td>
+              <td class="text-right">{{ y.cities }}{% if y.new_cities %} <span class="text-xs text-gray-400">({{ y.new_cities }} new)</span>{% endif %}</td>
+              <td class="text-right">{{ y.countries }}{% if y.new_countries %} <span class="text-xs text-gray-400">({{ y.new_countries }} new)</span>{% endif %}</td>
+              <td class="text-right">{{ y.places_visited }}</td>
+              <td class="text-right">{{ y.legs }}</td>
+              <td class="text-right whitespace-nowrap">{{ y.spend.total_eur | money(0) }} €{% if y.spend.unconverted_count %} <span class="text-xs text-gray-400" title="Charges with no EUR amount, not counted">+{{ y.spend.unconverted_count }}?</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if years %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const data = {{ charts | tojson }};
+  const tripsQuery = {{ trips_query | tojson }};
+  const css = getComputedStyle(document.documentElement);
+  const token = (name, fallback) => (css.getPropertyValue(name) || "").trim() || fallback;
+  const tick = token("--gray-400", "#9CA3AF");
+  const grid = token("--gray-100", "#F3F4F6");
+  Chart.defaults.font.size = 11;
+  Chart.defaults.color = tick;
+  const palette = ["#378ADD", "#639922", "#BA7517", "#7F77DD", "#1D9E75", "#D4537E", "#E24B4A", "#888780", "#5DCAA5", "#EF9F27"];
+  const light = (hex) => hex + "66";
+  const labels = data.years.map(String);
+
+  function openYear(_event, elements) {
+    if (!elements.length) return;
+    const year = data.years[elements[0].index];
+    window.location.href = "/travel?" + tripsQuery + "&date_from=" + year + "-01-01&date_to=" + year + "-12-31";
+  }
+
+  function options(extra) {
+    return Object.assign({
+      maintainAspectRatio: false,
+      onClick: openYear,
+      onHover: (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: grid }, ticks: { precision: 0 }, beginAtZero: true },
+      },
+    }, extra || {});
+  }
+
+  function stacked(extra) {
+    const o = options(extra);
+    o.scales.x.stacked = true;
+    o.scales.y.stacked = true;
+    return o;
+  }
+
+  new Chart(document.getElementById("chart-trips"), {
+    data: {
+      labels,
+      datasets: [
+        { type: "bar", label: "Trips", data: data.trips, backgroundColor: palette[0], borderRadius: 3, yAxisID: "y" },
+        { type: "line", label: "Days", data: data.days, borderColor: palette[2], backgroundColor: palette[2], tension: 0.3, yAxisID: "y1" },
+      ],
+    },
+    options: (() => {
+      const o = options();
+      o.scales.y1 = { position: "right", grid: { display: false }, ticks: { precision: 0 }, beginAtZero: true };
+      return o;
+    })(),
+  });
+
+  const minus = (a, b) => a.map((v, i) => v - b[i]);
+  new Chart(document.getElementById("chart-places-geo"), {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        { label: "Cities", data: minus(data.cities, data.new_cities), backgroundColor: palette[0], stack: "cities" },
+        { label: "New cities", data: data.new_cities, backgroundColor: light(palette[0]), stack: "cities" },
+        { label: "Countries", data: minus(data.countries, data.new_countries), backgroundColor: palette[1], stack: "countries" },
+        { label: "New countries", data: data.new_countries, backgroundColor: light(palette[1]), stack: "countries" },
+      ],
+    },
+    options: stacked(),
+  });
+
+  new Chart(document.getElementById("chart-places"), {
+    type: "bar",
+    data: { labels, datasets: [{ label: "Places visited", data: data.places, backgroundColor: palette[4], borderRadius: 3 }] },
+    options: options({ plugins: { legend: { display: false } } }),
+  });
+
+  new Chart(document.getElementById("chart-legs"), {
+    type: "bar",
+    data: {
+      labels,
+      datasets: data.legs.map(([mode, values], i) => ({
+        label: mode.charAt(0).toUpperCase() + mode.slice(1), data: values, backgroundColor: palette[i % palette.length],
+      })),
+    },
+    options: stacked(),
+  });
+
+  const euro = (v) => Math.round(v).toLocaleString() + " €";
+  const spendSets = data.spend.map(([kind, values], i) => ({
+    label: kind.charAt(0).toUpperCase() + kind.slice(1), data: values, backgroundColor: palette[i % palette.length],
+  }));
+  spendSets.push({ label: "Tagged", data: data.tagged, backgroundColor: token("--gray-300", "#D1D5DB") });
+  const spendOptions = stacked({
+    plugins: {
+      legend: { position: "bottom", labels: { boxWidth: 10 } },
+      tooltip: {
+        callbacks: {
+          label: (ctx) => ctx.dataset.label + ": " + euro(ctx.parsed.y),
+          footer: (items) => items.length ? "Total: " + euro(data.spend_total[items[0].dataIndex]) : "",
+        },
+      },
+    },
+  });
+  spendOptions.scales.y.ticks = { callback: (v) => euro(v) };
+  new Chart(document.getElementById("chart-spend"), { type: "bar", data: { labels, datasets: spendSets }, options: spendOptions });
+})();
+</script>
+{% endif %}
+{% endblock %}

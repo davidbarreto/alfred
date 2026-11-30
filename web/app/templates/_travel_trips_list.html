@@ -1,3 +1,4 @@
+{% from "_travel_macros.html" import charges_url %}
 {% if not available %}
 <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Travel is unavailable right now.</p></div></div>
 {% elif not trips %}
@@ -5,12 +6,18 @@
 {% else %}
 <div class="space-y-3">
   {% for t in trips %}
-  <a href="/travel/{{ t.id }}" class="card bg-white hover:shadow-md transition-shadow" id="trip-{{ t.id }}">
+  {# The card is a link through its title (docs/portal.md: no nested links), so the spend chip can link to its charges. #}
+  <div class="card bg-white hover:shadow-md transition-shadow relative" id="trip-{{ t.id }}">
     <div class="card-body p-4 flex flex-row items-start justify-between gap-3">
       <div class="space-y-1">
-        <p class="text-sm font-semibold text-gray-900">{{ t.name }}{% if t.photo_album_url %} <i class="ti ti-photo text-gray-400 text-xs" title="Has a photo album ({{ t.photo_album_label }})"></i>{% endif %}</p>
+        <p class="text-sm font-semibold text-gray-900"><a href="/travel/{{ t.id }}" class="after:absolute after:inset-0">{{ t.name }}</a>{% if t.photo_album_url %} <i class="ti ti-photo text-gray-400 text-xs" title="Has a photo album ({{ t.photo_album_label }})"></i>{% endif %}</p>
         {% if t.cities or t.countries %}<p class="text-xs text-gray-500" data-trip-places><i class="ti ti-map-pin"></i> {{ t.cities | join(', ') }}{% if t.cities and t.countries %} · {% endif %}{{ t.countries | join(', ') }}</p>{% endif %}
         <p class="text-xs text-gray-500">{{ t.start_date | short_date }} → {{ t.end_date | short_date }}{% if t.travelers %} · {{ t.travelers }}{% endif %}</p>
+        {% if (t.spend_eur and t.spend_eur | float != 0) or t.spend_unconverted %}
+        <p data-trip-spend><a href="{{ charges_url('trip', t.id, part='overall', name=t.name, back='/travel') | trim }}"
+           class="relative z-10 px-1.5 py-0.5 rounded-full text-[11px] text-gray-700 bg-gray-100 hover:bg-gray-200"
+           title="What the trip cost: linked and tagged charges">{{ t.spend_eur | money(0) }} €{% if t.spend_unconverted %} · {{ t.spend_unconverted }} unconverted{% endif %}</a></p>
+        {% endif %}
         {% if t.tags %}
         <div class="flex flex-wrap gap-1">
           {% for tag in t.tags %}<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600">{{ tag }}</span>{% endfor %}
@@ -20,7 +27,7 @@
       <span class="px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap
         {% if t.status == 'ongoing' %}text-green-700 bg-green-50{% elif t.status == 'upcoming' %}text-blue-700 bg-blue-50{% else %}text-gray-500 bg-gray-100{% endif %}">{{ t.status }}</span>
     </div>
-  </a>
+  </div>
   {% endfor %}
 </div>
 {% if has_prev or has_next %}

@@ -143,6 +143,78 @@ async def trips_list(request: Request):
     return _remember_filters(response, filters)
 
 
+# The insights page remembers its filters (include upcoming, tags) the same way as the trip list.
+_INSIGHTS_COOKIE = "travel_insights_filters"
+_INSIGHTS_KEYS = ("upcoming", "tag", "tags")
+# Legs by mode and spend by kind keep this order in the charts; other spend kinds follow, by name.
+_SPEND_KIND_ORDER = ["flight", "train", "bus", "ferry", "car", "lodging"]
+
+
+def _insights_filters(request: Request) -> dict:
+    params = request.query_params
+    if any(key in params for key in _INSIGHTS_KEYS):
+        source = {key: params.getlist(key) for key in _INSIGHTS_KEYS}
+    else:
+        source = parse_qs(request.cookies.get(_INSIGHTS_COOKIE) or "")
+    tags = [t for t in source.get("tag", []) if t]
+    for raw in source.get("tags", []):
+        tags += [t.strip() for t in raw.split(",") if t.strip()]
+    upcoming = (source.get("upcoming") or [""])[0].strip().lower() in ("1", "true", "on", "yes")
+    return {"upcoming": upcoming, "tags": list(dict.fromkeys(tags))}
+
+
+def _insights_query(filters: dict) -> str:
+    query = ([("upcoming", "1")] if filters["upcoming"] else []) + [("tag", t) for t in filters["tags"]]
+    return urlencode(query)
+
+
+def _insights_charts(years: list[dict]) -> dict:
+    """Chart.js series per year, from the backend's per-year figures (spend as floats in EUR)."""
+    modes = _LEG_MODES
+    kinds = {k for y in years for k in (y["spend"]["by_kind"] or {})}
+    ordered = [k for k in _SPEND_KIND_ORDER if k in kinds] + sorted(kinds - set(_SPEND_KIND_ORDER))
+    return {
+        "years": [y["year"] for y in years],
+        "trips": [y["trips"] for y in years],
+        "days": [y["days"] for y in years],
+        "cities": [y["cities"] for y in years],
+        "new_cities": [y["new_cities"] for y in years],
+        "countries": [y["countries"] for y in years],
+        "new_countries": [y["new_countries"] for y in years],
+        "places": [y["places_visited"] for y in years],
+        # Lists of [name, values], not dicts: tojson sorts dict keys and the order matters here.
+        "legs": [[m, [y["legs_by_mode"].get(m, 0) for y in years]] for m in modes
+                 if any(y["legs_by_mode"].get(m, 0) for y in years)],
+        "spend": [[k, [float(y["spend"]["by_kind"].get(k, 0)) for y in years]] for k in ordered],
+        "tagged": [float(y["spend"]["tagged_eur"]) for y in years],
+        "spend_total": [float(y["spend"]["total_eur"]) for y in years],
+    }
+
+
+@router.get("/insights", response_class=HTMLResponse)
+async def insights_page(request: Request):
+    """Travel history as charts per year (trips, cities, countries, places, legs, spend) and all-time tiles."""
+    filters = _insights_filters(request)
+    params: list[tuple[str, object]] = [("include_upcoming", "true" if filters["upcoming"] else "false")]
+    params += [("tag", t) for t in filters["tags"]]
+    insights = await safe_get("/travel/trips/insights", params=params)
+    tags = await safe_get("/travel/tags", default=[])
+    years = (insights or {}).get("years") or []
+    tag_query = urlencode([("tag", t) for t in filters["tags"]])
+    response = templates.TemplateResponse(request, "travel_insights.html", {
+        "insights": insights,
+        "years": years,
+        "totals": (insights or {}).get("totals"),
+        "charts": _insights_charts(years),
+        "filters": filters,
+        "all_tags": [t["name"] for t in tags or []],
+        "trips_query": "status=all" + (f"&{tag_query}" if tag_query else ""),
+    })
+    response.set_cookie(_INSIGHTS_COOKIE, _insights_query(filters), max_age=_FILTER_COOKIE_MAX_AGE,
+                        httponly=True, samesite="lax")
+    return response
+
+
 # Writes proxy to the backend and relay its error message. Static paths come before "/{trip_id}".
 
 @router.get("/transactions/{transaction_id}/detail", response_class=HTMLResponse)

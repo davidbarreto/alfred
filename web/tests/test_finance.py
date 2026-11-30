@@ -839,6 +839,15 @@ class TestFinanceDashboardPeriods:
         assert "period=this quarter" in resp.text
         assert "period=this semester" in resp.text
 
+    def test_all_time_chip_present(self, client, mock_api):
+        mock_api["get"].side_effect = self._fake_get(
+            [], [{"id": 1, "name": "Checking", "currency": "EUR"}]
+        )
+
+        resp = client.get("/finance/insights?period=all time")
+
+        assert "All time" in resp.text and "period=all time" in resp.text
+
     def test_quarter_period_passed_to_api(self, client, mock_api):
         calls = []
         mock_api["get"].side_effect = self._fake_get(

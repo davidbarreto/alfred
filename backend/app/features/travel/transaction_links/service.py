@@ -21,6 +21,7 @@ from app.features.travel.transaction_links.schemas import (
     TaggedTransaction,
     TaggedTransactions,
     TripCosts,
+    TripSpend,
 )
 from app.features.travel.settings_service import TravelSettingsService
 from app.features.travel.trips.repository import TripRepository
@@ -133,9 +134,31 @@ class TransactionLinkService:
             visits=await per_entity("visits", visits),
         )
 
-    async def _tagged(self, trip) -> TaggedTransactions:
-        # Tagged charges count from some days before the trip until some days after it (prepaid bookings).
+    async def get_trip_spends(self, trips: list) -> dict[int, TripSpend]:
+        """Trip id -> its spend, for many trips at once: the linked parts in two grouped queries, the tagged part
+        per trip (only trips with default tags query it). Same numbers as each trip's Cost card."""
+        if not trips:
+            return {}
+        ids = [t.id for t in trips]
+        totals = await self._repo.get_trips_totals(ids)
+        kinds = await self._repo.get_trips_costs_by_kind(ids)
         settings = await self._settings.get()
+        spends = {}
+        for trip in trips:
+            linked = _cost(totals.get(trip.id, _NO_COST))
+            tagged = (await self._tagged(trip, settings)).cost if trip.default_tag_names else Cost()
+            spends[trip.id] = TripSpend(
+                linked=linked,
+                tagged=tagged,
+                overall=_add_costs(linked, tagged),
+                by_kind=[KindCost(kind=kind, **_cost(row).model_dump()) for kind, row in kinds.get(trip.id, {}).items()],
+            )
+        logger.debug("Trip spends: trips=%d", len(spends))
+        return spends
+
+    async def _tagged(self, trip, settings=None) -> TaggedTransactions:
+        # Tagged charges count from some days before the trip until some days after it (prepaid bookings).
+        settings = settings or await self._settings.get()
         found = await self._repo.get_tagged(
             parse_default_tag_names(trip.default_tag_names),
             datetime.combine(trip.start_date - timedelta(days=settings.charge_link_lead_days), time.min),

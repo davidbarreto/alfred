@@ -17,6 +17,7 @@ from app.features.travel.errors import TravelNotFoundError
 from app.features.travel.stays.schemas import StayRead
 from app.features.travel.tags.repository import TravelTagRepository
 from app.features.travel.transaction_links.repository import TransactionLinkRepository
+from app.features.travel.transaction_links.service import TransactionLinkService
 from app.features.travel.trips.repository import TripRepository
 from app.features.travel.trips.schemas import (
     TripCreate, TripDetail, TripFilters, TripHome, TripListItem, TripLocations, TripRead, TripUpdate,
@@ -52,6 +53,7 @@ class TripService:
         self._stay_repo = StayRepository(session)
         self._visit_repo = VisitRepository(session)
         self._link_repo = TransactionLinkRepository(session)
+        self._costs = TransactionLinkService(session)
         self._web_link_repo = WebLinkRepository(session)
         self._checklist = ChecklistService(session)
         self.settings_service = TravelSettingsService(session)
@@ -62,10 +64,16 @@ class TripService:
         trips = await self._repo.get_trips(filters, local_today())
         logger.debug("Trips listed: count=%d status=%s", len(trips), filters.status)
         locations = await self._repo.get_trip_locations([t.id for t in trips]) if trips else {}
+        spends = await self._costs.get_trip_spends(trips)
         items = []
         for trip in trips:
             cities, countries = locations.get(trip.id, ([], []))
-            items.append(TripListItem.model_validate(trip).model_copy(update={"cities": cities, "countries": countries}))
+            spend = spends.get(trip.id)
+            items.append(TripListItem.model_validate(trip).model_copy(update={
+                "cities": cities, "countries": countries,
+                "spend_eur": spend.overall.total_eur if spend else None,
+                "spend_unconverted": spend.overall.unconverted_count if spend else 0,
+            }))
         return items
 
     async def get_locations(self) -> TripLocations:

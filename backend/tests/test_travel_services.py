@@ -80,6 +80,8 @@ def trips():
     svc._visit_repo.get_trip_visits.return_value = []
     svc._link_repo = AsyncMock()
     svc._link_repo.get_linked_ids.return_value = set()
+    svc._costs = AsyncMock()
+    svc._costs.get_trip_spends.return_value = {}
     svc._web_link_repo = AsyncMock()
     svc._web_link_repo.get_link_ids.return_value = []
     svc._checklist = AsyncMock()
@@ -142,6 +144,18 @@ class TestTripService:
         found = await trips.get_trips(TripFilters())
         assert (found[0].cities, found[0].countries) == (["Alpha", "Beta"], ["Examplia"])
         assert (found[1].cities, found[1].countries) == ([], [])
+
+    async def test_list_carries_each_trips_overall_spend(self, trips):
+        from decimal import Decimal
+        from app.features.travel.transaction_links.schemas import Cost, TripSpend
+
+        trips._repo.get_trips.return_value = [_trip(id=1), _trip(id=2)]
+        trips._repo.get_trip_locations.return_value = {}
+        overall = Cost(total_eur=Decimal("1240.50"), transaction_count=4, unconverted_count=1)
+        trips._costs.get_trip_spends.return_value = {1: TripSpend(linked=Cost(), tagged=Cost(), overall=overall)}
+        found = await trips.get_trips(TripFilters())
+        assert (found[0].spend_eur, found[0].spend_unconverted) == (Decimal("1240.50"), 1)
+        assert (found[1].spend_eur, found[1].spend_unconverted) == (None, 0)
 
     async def test_empty_list_skips_the_locations_query(self, trips):
         trips._repo.get_trips.return_value = []

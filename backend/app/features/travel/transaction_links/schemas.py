@@ -99,3 +99,13 @@ class ApplyDefaultTagsResult(BaseModel):
     tags: list[str]
     # Transaction-tag rows added; expenses that already carried a tag are not counted for it.
     added: int
+
+
+class TripSpend(BaseModel):
+    """What one trip cost, by the trip `Cost` card's rule: `linked` (each charge once), `tagged` (tagged, not
+    linked), `overall` (both) and the linked part by kind."""
+
+    linked: Cost
+    tagged: Cost
+    overall: Cost
+    by_kind: list[KindCost] = []

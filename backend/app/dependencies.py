@@ -150,6 +150,7 @@ from app.features.location.map.service import MapService
 from app.features.location.residences.service import ResidenceService
 from app.features.travel.cities.hooks import TravelLocationHooks
 from app.features.travel.cities.service import TravelCityService
+from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.legs.service import LegService
 from app.features.travel.transaction_links.service import TransactionLinkService
 from app.features.travel.places.hooks import TravelPlaceHooks
@@ -863,6 +864,10 @@ def get_while_away_service(session: AsyncSession = Depends(get_session)) -> Whil
 def get_trip_recap_service(session: AsyncSession = Depends(get_session)) -> TripRecapService:
     return TripRecapService(session)
 
+
+def get_travel_insights_service(session: AsyncSession = Depends(get_session)) -> TravelInsightsService:
+    return TravelInsightsService(session)
+
 def get_codeforces_sync_service(session: AsyncSession = Depends(get_session)) -> CodeforcesSyncService:
     return CodeforcesSyncService(session, CodeforcesClient())
 
@@ -1024,5 +1029,6 @@ TripSnoozeServiceDep = Annotated[TripSnoozeService, Depends(get_trip_snooze_serv
 TripForecastServiceDep = Annotated[TripForecastService, Depends(get_trip_forecast_service)]
 WhileAwayServiceDep = Annotated[WhileAwayService, Depends(get_while_away_service)]
 TripRecapServiceDep = Annotated[TripRecapService, Depends(get_trip_recap_service)]
+TravelInsightsServiceDep = Annotated[TravelInsightsService, Depends(get_travel_insights_service)]
 WebLinkServiceDep = Annotated[WebLinkService, Depends(get_web_link_service)]
 TravelTagServiceDep = Annotated[TravelTagService, Depends(get_travel_tag_service)]

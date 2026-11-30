@@ -316,6 +316,30 @@ class TestTransactionLinkService:
         assert (costs.tagged.total_eur, costs.tagged.transaction_count, costs.tagged.unconverted_count) == (Decimal("25.00"), 3, 1)
         assert (costs.overall.total_eur, costs.overall.transaction_count, costs.overall.unconverted_count) == (Decimal("125.00"), 4, 1)
 
+    async def test_trip_spends_batch_linked_parts_and_add_each_trips_tagged_part(self, links):
+        tagged_trip = SimpleNamespace(id=1, start_date=date(2026, 12, 17), end_date=date(2026, 12, 29), default_tag_names="Travel")
+        plain_trip = SimpleNamespace(id=2, start_date=date(2025, 5, 1), end_date=date(2025, 5, 3), default_tag_names=None)
+        links._repo.get_trips_totals.return_value = {1: (Decimal("100.00"), 1, 0)}
+        links._repo.get_trips_costs_by_kind.return_value = {1: {"flight": (Decimal("100.00"), 1, 0)}}
+        links._repo.get_tagged.return_value = [
+            (_txn(id=1, amount_eur=Decimal("-100.00")), True),
+            (_txn(id=2, amount_eur=Decimal("-30.00")), False),
+            (_txn(id=4, amount_eur=None), False),
+        ]
+        spends = await links.get_trip_spends([tagged_trip, plain_trip])
+        assert links._repo.get_trips_totals.await_args.args[0] == [1, 2]
+        assert links._repo.get_tagged.await_count == 1  # a trip without default tags never queries tagged charges
+        assert links._settings.get.await_count == 1
+        one = spends[1]
+        assert (one.overall.total_eur, one.overall.transaction_count, one.overall.unconverted_count) == (Decimal("130.00"), 3, 1)
+        assert [(k.kind, k.total_eur) for k in one.by_kind] == [("flight", Decimal("100.00"))]
+        two = spends[2]
+        assert (two.overall.total_eur, two.overall.transaction_count, two.by_kind) == (Decimal("0.00"), 0, [])
+
+    async def test_trip_spends_of_no_trips_query_nothing(self, links):
+        assert await links.get_trip_spends([]) == {}
+        links._repo.get_trips_totals.assert_not_awaited()
+
     async def test_trip_costs_unknown_trip(self, links):
         links._trip_repo.get_trip.return_value = None
         assert await links.get_trip_costs(9) is None
@@ -437,6 +461,23 @@ class TestCostSql:
     async def test_by_kind_groups_legs_stays_and_visits(self):
         sql = await _sql(lambda r: r.get_trip_costs_by_kind(1))
         assert "'lodging'" in sql and "travel.legs.mode" in sql and "location.places.kind" in sql and "GROUP BY" in sql
+
+    async def test_trips_totals_group_each_trips_distinct_charges(self):
+        sql = await _sql(lambda r: r.get_trips_totals([1, 2]))
+        assert "travel.legs.trip_id IN (1, 2)" in sql and "travel.stays.trip_id IN (1, 2)" in sql
+        assert "travel.visits.trip_id IN (1, 2)" in sql and "UNION" in sql and "GROUP BY anon_1.trip_id" in sql
+        assert "FILTER (WHERE finance.transactions.amount_eur IS NULL)" in sql
+
+    async def test_trips_costs_by_kind_group_by_trip_and_kind(self):
+        sql = await _sql(lambda r: r.get_trips_costs_by_kind([1, 2]))
+        assert "'lodging'" in sql and "travel.legs.mode" in sql and "location.places.kind" in sql
+        assert "GROUP BY anon_1.trip_id, anon_1.kind" in sql
+
+    async def test_trips_queries_without_trips_do_not_touch_the_db(self):
+        session = _Capture()
+        repo = TransactionLinkRepository(session)
+        assert await repo.get_trips_totals([]) == {} and await repo.get_trips_costs_by_kind([]) == {}
+        assert session.statements == []
 
     async def test_place_total_covers_visits_and_stays(self):
         sql = await _sql(lambda r: r.get_place_total(3))

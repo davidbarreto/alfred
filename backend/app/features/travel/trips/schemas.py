@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import Query
@@ -132,10 +133,13 @@ class TripRead(BaseModel):
 
 
 class TripListItem(TripRead):
-    """A trip in the list: also the cities and countries of the places it stays at or visits."""
+    """A trip in the list: also the cities and countries of the places it stays at or visits, and its overall spend
+    (the trip Cost card's `overall`, in EUR) with how many of its charges have no EUR amount yet."""
 
     cities: list[str] = []
     countries: list[str] = []
+    spend_eur: Decimal | None = None
+    spend_unconverted: int = 0
 
 
 class TripLocations(BaseModel):

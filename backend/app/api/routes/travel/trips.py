@@ -3,12 +3,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.api.auth import require_auth
-from app.dependencies import TripForecastServiceDep, VisitServiceDep, TripRecapServiceDep, TripServiceDep, TripSnoozeServiceDep, WhileAwayServiceDep
+from app.dependencies import TravelInsightsServiceDep, TripForecastServiceDep, VisitServiceDep, TripRecapServiceDep, TripServiceDep, TripSnoozeServiceDep, WhileAwayServiceDep
 from app.features.travel.other_events import OtherEvent
 from app.features.travel.errors import TravelNotFoundError
 from app.features.travel.visits.schemas import VisitMove, VisitMoveResult
 from app.features.travel.trips.forecast import TripForecast
 from app.features.travel.trips.while_away import WhileAway
+from app.features.travel.insights.schemas import TravelInsights
 from app.features.travel.recap.schemas import TripRecap
 from app.features.travel.trips.map_points import MapScope, TripMap
 from app.features.travel.trips.today import TripToday
@@ -28,6 +29,16 @@ async def get_trips(service: TripServiceDep, filters: Annotated[TripFilters, Dep
 async def get_trip_locations(service: TripServiceDep) -> TripLocations:
     """Cities and countries of the places trips stay at or visit, for the filters' autocomplete."""
     return await service.get_locations()
+
+
+@router.get("/insights", response_model=TravelInsights)
+async def get_travel_insights(
+    service: TravelInsightsServiceDep,
+    include_upcoming: Annotated[bool, Query(description="Count upcoming trips too (default: started trips only)")] = False,
+    tag: Annotated[list[str] | None, Query(description="Only trips carrying every given tag")] = None,
+) -> TravelInsights:
+    """Per-year travel figures (trips, days, nights, cities, countries, places, legs, spend) and all-time totals."""
+    return await service.get_insights(include_upcoming, tag)
 
 
 @router.post("", response_model=TripRead, status_code=status.HTTP_201_CREATED)

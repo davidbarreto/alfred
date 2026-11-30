@@ -100,33 +100,56 @@ class TransactionLinkRepository:
         stmt = select(table.c[column]).where(table.c[column].in_(entity_ids)).distinct()
         return set((await self._session.scalars(stmt)).all())
 
+    def _trips_transaction_ids(self, trip_ids: list[int]):
+        """(trip id, transaction id) for every transaction linked anywhere in the trips, each pair once."""
+        return union(
+            select(Leg.trip_id.label("trip_id"), legs_transactions.c.transaction_id.label("transaction_id"))
+            .join(Leg, Leg.id == legs_transactions.c.leg_id).where(Leg.trip_id.in_(trip_ids)),
+            select(Stay.trip_id.label("trip_id"), stays_transactions.c.transaction_id.label("transaction_id"))
+            .join(Stay, Stay.id == stays_transactions.c.stay_id).where(Stay.trip_id.in_(trip_ids)),
+            select(Visit.trip_id.label("trip_id"), visits_transactions.c.transaction_id.label("transaction_id"))
+            .join(Visit, Visit.id == visits_transactions.c.visit_id).where(Visit.trip_id.in_(trip_ids)),
+        ).subquery()
+
     def _trip_transaction_ids(self, trip_id: int) -> Select:
         """Distinct transactions linked anywhere in a trip."""
-        return union(
-            select(legs_transactions.c.transaction_id)
-            .join(Leg, Leg.id == legs_transactions.c.leg_id).where(Leg.trip_id == trip_id),
-            select(stays_transactions.c.transaction_id)
-            .join(Stay, Stay.id == stays_transactions.c.stay_id).where(Stay.trip_id == trip_id),
-            select(visits_transactions.c.transaction_id)
-            .join(Visit, Visit.id == visits_transactions.c.visit_id).where(Visit.trip_id == trip_id),
-        )
+        rows = self._trips_transaction_ids([trip_id])
+        return select(rows.c.transaction_id)
 
     async def get_trip_total(self, trip_id: int) -> tuple[Decimal, int, int]:
         ids = self._trip_transaction_ids(trip_id).subquery()
         stmt = select(*_sum_columns()).select_from(Transaction).where(Transaction.id.in_(select(ids.c.transaction_id)))
         return _row_to_cost(*(await self._session.execute(stmt)).one())
 
-    def _trip_kind_rows(self, trip_id: int):
-        """(kind, transaction_id) for every link in a trip: legs by mode, stays as lodging, visits by place kind."""
+    async def get_trips_totals(self, trip_ids: list[int]) -> dict[int, tuple[Decimal, int, int]]:
+        """Trip id -> its linked cost (each transaction once per trip); trips with no linked charge are left out."""
+        if not trip_ids:
+            return {}
+        rows = self._trips_transaction_ids(trip_ids)
+        stmt = (
+            select(rows.c.trip_id, *_sum_columns())
+            .select_from(rows.join(Transaction, Transaction.id == rows.c.transaction_id))
+            .group_by(rows.c.trip_id)
+        )
+        return {row[0]: _row_to_cost(*row[1:]) for row in (await self._session.execute(stmt)).all()}
+
+    def _trips_kind_rows(self, trip_ids: list[int]):
+        """(trip id, kind, transaction id) for every link in the trips: legs by mode, stays as lodging, visits by
+        place kind."""
         return union(
-            select(Leg.mode.label("kind"), legs_transactions.c.transaction_id.label("transaction_id"))
-            .join(Leg, Leg.id == legs_transactions.c.leg_id).where(Leg.trip_id == trip_id),
-            select(literal("lodging").label("kind"), stays_transactions.c.transaction_id.label("transaction_id"))
-            .join(Stay, Stay.id == stays_transactions.c.stay_id).where(Stay.trip_id == trip_id),
-            select(Place.kind.label("kind"), visits_transactions.c.transaction_id.label("transaction_id"))
+            select(Leg.trip_id.label("trip_id"), Leg.mode.label("kind"), legs_transactions.c.transaction_id.label("transaction_id"))
+            .join(Leg, Leg.id == legs_transactions.c.leg_id).where(Leg.trip_id.in_(trip_ids)),
+            select(Stay.trip_id.label("trip_id"), literal("lodging").label("kind"), stays_transactions.c.transaction_id.label("transaction_id"))
+            .join(Stay, Stay.id == stays_transactions.c.stay_id).where(Stay.trip_id.in_(trip_ids)),
+            select(Visit.trip_id.label("trip_id"), Place.kind.label("kind"), visits_transactions.c.transaction_id.label("transaction_id"))
             .join(Visit, Visit.id == visits_transactions.c.visit_id)
-            .join(Place, Place.id == Visit.place_id).where(Visit.trip_id == trip_id),
+            .join(Place, Place.id == Visit.place_id).where(Visit.trip_id.in_(trip_ids)),
         ).subquery()
+
+    def _trip_kind_rows(self, trip_id: int):
+        """(kind, transaction_id) for every link in a trip."""
+        rows = self._trips_kind_rows([trip_id])
+        return select(rows.c.kind, rows.c.transaction_id).subquery()
 
     async def get_trip_costs_by_kind(self, trip_id: int) -> dict[str, tuple[Decimal, int, int]]:
         kinds = self._trip_kind_rows(trip_id)
@@ -137,6 +160,22 @@ class TransactionLinkRepository:
             .order_by(kinds.c.kind)
         )
         return {row[0]: _row_to_cost(*row[1:]) for row in (await self._session.execute(stmt)).all()}
+
+    async def get_trips_costs_by_kind(self, trip_ids: list[int]) -> dict[int, dict[str, tuple[Decimal, int, int]]]:
+        """Trip id -> kind -> linked cost, by the same rule as `get_trip_costs_by_kind`."""
+        if not trip_ids:
+            return {}
+        kinds = self._trips_kind_rows(trip_ids)
+        stmt = (
+            select(kinds.c.trip_id, kinds.c.kind, *_sum_columns())
+            .select_from(kinds.join(Transaction, Transaction.id == kinds.c.transaction_id))
+            .group_by(kinds.c.trip_id, kinds.c.kind)
+            .order_by(kinds.c.trip_id, kinds.c.kind)
+        )
+        found: dict[int, dict[str, tuple[Decimal, int, int]]] = {}
+        for row in (await self._session.execute(stmt)).all():
+            found.setdefault(row[0], {})[row[1]] = _row_to_cost(*row[2:])
+        return found
 
     async def get_trip_linked_ids(self, trip_id: int, kind: str | None = None) -> set[int]:
         """Transactions linked anywhere in a trip, or only under one kind of the cost breakdown."""

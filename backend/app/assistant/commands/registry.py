@@ -118,7 +118,11 @@ EVENT_UPDATE_FLAGS = {
 }
 
 TXN_ADD_FLAGS = {**FLAG_AMOUNT, **FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYPE, **FLAG_DATE, **FLAG_ACCOUNT, **FLAG_CURRENCY, **FLAG_NOTES}
-TXN_LIST_FLAGS = {**FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYPE, **FLAG_ACCOUNT, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_PERIOD, **FLAG_LIMIT}
+TXN_LIST_FLAGS = {
+    **FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYPE, **FLAG_ACCOUNT, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_PERIOD,
+    **FLAG_LIMIT, **FLAG_CURRENCY, **FLAG_TAGS, "--tags-mode": "tags_mode",
+}
+TXN_TAG_FLAGS = {"--add": "add", "--remove": "remove"}
 TXN_UPDATE_FLAGS = {**FLAG_AMOUNT, **FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYPE, **FLAG_DATE, **FLAG_ACCOUNT, **FLAG_CURRENCY, **FLAG_NOTES}
 
 BUDGET_SET_FLAGS = {**FLAG_CATEGORY, **FLAG_AMOUNT}
@@ -860,6 +864,8 @@ COMMAND_DEFINITIONS = {
         },
         "transaction_list": {
             "description": "List transactions with optional filters by category, merchant, type, or period",
+            "details": "--currency is a code (PLN, EUR). --tags is a comma-separated list combined per --tags-mode: "
+                       "all (default, every tag), any (at least one) or none (none of them). Each result carries its tags.",
             "aliases": ["/transactionlist", "/trl", "/transactions"],
             "flags": TXN_LIST_FLAGS
         },
@@ -869,6 +875,16 @@ COMMAND_DEFINITIONS = {
             "flags": TXN_UPDATE_FLAGS,
             "requires_args": True,
             "arg_keys": ["id"]
+        },
+        "transaction_tag": {
+            "description": "Add or remove tags on transactions: comma-separated ids, then --add and/or --remove comma-separated tags",
+            "details": "Only the named tags change; a transaction's other tags stay. Check the charges first with transaction_list "
+                       "(--currency, --tags): for a trip, tag only charges in the trip's own currency. Returns each "
+                       "transaction's tags after the change; unknown ids are a 404 and nothing changes.",
+            "aliases": ["/transactiontag", "/trt"],
+            "flags": TXN_TAG_FLAGS,
+            "requires_args": True,
+            "arg_keys": ["ids"]
         },
         "transaction_delete": {
             "description": "Delete a transaction by ID",

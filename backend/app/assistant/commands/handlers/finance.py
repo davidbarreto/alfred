@@ -1,11 +1,11 @@
 import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, get_args
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import parse_dt
+from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_tags
 
 logger = logging.getLogger(__name__)
 from app.features.finance.accounts.schemas import AccountFilters
@@ -14,11 +14,15 @@ from app.features.finance.budgets.service import BudgetTargetService
 from app.features.finance.categories.service import CategoryService
 from app.features.finance.recurring_transactions.schemas import RecurringTransactionFilters
 from app.features.finance.recurring_transactions.service import RecurringTransactionService
+from app.features.finance.transactions.bulk_edit_service import InvalidBulkEditError, TransactionBulkEditService
 from app.features.finance.transactions.schemas import (
     AnalyticsFilters,
     BalanceForecastResponse,
     TransactionCreate,
+    TransactionBulkChanges,
+    TransactionBulkEditRequest,
     TransactionFilters,
+    TransactionTagsMode,
     TransactionUpdate,
 )
 from app.features.finance.transactions.service import TransactionService
@@ -61,6 +65,55 @@ async def _resolve_category_id(category_name: str | None, service: CategoryServi
     return match.id
 
 
+def _parse_ids(value: str | None) -> list[int]:
+    ids: list[int] = []
+    for part in (value or "").replace(" ", ",").split(","):
+        if not part:
+            continue
+        try:
+            number = int(part.lstrip("#"))
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Not a transaction id: {part!r}")
+        if number not in ids:
+            ids.append(number)
+    if not ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give the transaction ids, comma-separated")
+    return ids
+
+
+async def _tag_transactions(
+    arguments: dict[str, Any], transaction_service: TransactionService, bulk_edit_service: TransactionBulkEditService | None,
+) -> dict[str, Any]:
+    if bulk_edit_service is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Tagging is not available here")
+    ids = _parse_ids(arguments.get("ids"))
+    add, remove = parse_tags(arguments.get("add")), parse_tags(arguments.get("remove"))
+    if not add and not remove:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give --add and/or --remove tags")
+    changes = build_model(TransactionBulkChanges, add_tags=add, remove_tags=remove)
+    found = {txn_id: await transaction_service.get(txn_id) for txn_id in ids}
+    missing = [txn_id for txn_id, txn in found.items() if txn is None]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Transactions not found: {', '.join(str(i) for i in missing)}; nothing was changed",
+        )
+    request = build_model(TransactionBulkEditRequest, transaction_ids=ids, changes=changes)
+    try:
+        result = await bulk_edit_service.apply(request)
+    except InvalidBulkEditError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.message) from exc
+    after = [await transaction_service.get(txn_id) for txn_id in ids]
+    return {
+        "changed": result.changed_count,
+        "transactions": [
+            {"id": t.id, "date": t.date.date().isoformat(), "currency": t.currency,
+             "name": t.description or t.merchant or t.bank_description, "tags": t.tags}
+            for t in after if t is not None
+        ],
+    }
+
+
 def _resolve_year_month(period: str | None) -> date:
     if not period:
         return local_today().replace(day=1)
@@ -76,6 +129,7 @@ async def handle_finance(
     budget_service: BudgetTargetService,
     recurring_service: RecurringTransactionService,
     category_service: CategoryService,
+    bulk_edit_service: TransactionBulkEditService | None = None,
 ) -> Any:
     logger.debug("handle_finance: command=%s args_keys=%s", command, list(arguments.keys()))
 
@@ -98,6 +152,12 @@ async def handle_finance(
         return result.model_dump(mode='json')
 
     if command == "transaction_list":
+        tags_mode = arguments.get("tags_mode") or "all"
+        if tags_mode not in get_args(TransactionTagsMode):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"--tags-mode must be one of {', '.join(get_args(TransactionTagsMode))}",
+            )
         filters = TransactionFilters(
             limit=int(arguments.get("limit", 100)),
             type=arguments.get("type"),
@@ -105,9 +165,15 @@ async def handle_finance(
             from_date=_parse_date(arguments.get("from_date")),
             to_date=_parse_date(arguments.get("to_date")),
             period=arguments.get("period"),
+            currency=arguments.get("currency") or None,
+            tags=parse_tags(arguments.get("tags")) or None,
+            tags_mode=tags_mode,
         )
         results = await transaction_service.list(filters)
         return [r.model_dump(mode='json') for r in results]
+
+    if command == "transaction_tag":
+        return await _tag_transactions(arguments, transaction_service, bulk_edit_service)
 
     if command == "transaction_update":
         txn_id = int(arguments["id"])

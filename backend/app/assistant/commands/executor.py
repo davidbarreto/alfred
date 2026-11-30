@@ -41,6 +41,7 @@ from app.assistant.commands.handlers.watcher import handle_alert, handle_watcher
 from app.assistant.commands.handlers.weather import handle_weather
 from app.assistant.commands.handlers.working_memory import handle_working_memory
 from app.features.briefing.history_service import BriefingHistoryService
+from app.features.finance.transactions.bulk_edit_service import TransactionBulkEditService
 from app.features.core.embeddings.service import EmbeddingService
 from app.features.core.memories.service import MemoryService
 from app.features.core.working_memory.service import WorkingMemoryService
@@ -148,6 +149,7 @@ async def execute(
             budget_service=budget_service,
             recurring_service=recurring_service,
             category_service=category_service,
+            bulk_edit_service=TransactionBulkEditService(session) if session is not None else None,
         )
 
     if cmd_type in ("shopping", "wishlist"):

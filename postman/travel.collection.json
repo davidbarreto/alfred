@@ -2399,6 +2399,7 @@
           "listen": "test",
           "script": {
             "exec": [
+              "// Step 21 renamed the trip's tag to postman-final-<ts>.",
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const trip = pm.response.json().find(t => t.id === Number(pm.environment.get('travel_trip_id')));",
               "pm.test('Trip is listed', () => pm.expect(trip).to.be.an('object'));",
@@ -2418,7 +2419,7 @@
           }
         ],
         "url": {
-          "raw": "{{base_url}}/travel/trips?status=all&tag=postman-{{travel_ts}}",
+          "raw": "{{base_url}}/travel/trips?status=all&tag=postman-final-{{travel_ts}}",
           "host": [
             "{{base_url}}"
           ],
@@ -2433,7 +2434,7 @@
             },
             {
               "key": "tag",
-              "value": "postman-{{travel_ts}}"
+              "value": "postman-final-{{travel_ts}}"
             }
           ]
         }
@@ -2448,7 +2449,7 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const j = pm.response.json();",
-              "pm.test('Echoes the filters', () => { pm.expect(j.include_upcoming).to.eql(true); pm.expect(j.tags).to.eql([`postman-${pm.environment.get('travel_ts')}`]); });",
+              "pm.test('Echoes the filters', () => { pm.expect(j.include_upcoming).to.eql(true); pm.expect(j.tags).to.eql([`postman-final-${pm.environment.get('travel_ts')}`]); });",
               "pm.test('One trip, in the year it starts', () => { pm.expect(j.totals.trips).to.eql(1); pm.expect(j.years.map(y => y.year)).to.eql([2031]); });",
               "const year = j.years[0];",
               "pm.test('Days run start to end inclusive', () => pm.expect(year.days).to.eql(8));",
@@ -2470,7 +2471,7 @@
           }
         ],
         "url": {
-          "raw": "{{base_url}}/travel/trips/insights?include_upcoming=true&tag=postman-{{travel_ts}}",
+          "raw": "{{base_url}}/travel/trips/insights?include_upcoming=true&tag=postman-final-{{travel_ts}}",
           "host": [
             "{{base_url}}"
           ],
@@ -2486,7 +2487,7 @@
             },
             {
               "key": "tag",
-              "value": "postman-{{travel_ts}}"
+              "value": "postman-final-{{travel_ts}}"
             }
           ]
         }
@@ -2516,7 +2517,7 @@
           }
         ],
         "url": {
-          "raw": "{{base_url}}/travel/trips/insights?tag=postman-{{travel_ts}}",
+          "raw": "{{base_url}}/travel/trips/insights?tag=postman-final-{{travel_ts}}",
           "host": [
             "{{base_url}}"
           ],
@@ -2528,7 +2529,7 @@
           "query": [
             {
               "key": "tag",
-              "value": "postman-{{travel_ts}}"
+              "value": "postman-final-{{travel_ts}}"
             }
           ]
         }

@@ -201,6 +201,8 @@ async function submitRuleEdit(e, id, filtersQs) {
     if (!res.ok) throw new Error(html || `Error ${res.status}`);
     document.getElementById(`rule-group-${id}`).outerHTML = html;
     if (window.htmx) htmx.process(document.getElementById("import-rules"));
+    const group = document.getElementById(`rule-group-${id}`);
+    if (group && window.TagInput) TagInput.init(group);
   } catch (err) {
     alert(err.message || "Failed to update rule.");
     btn.disabled = false;

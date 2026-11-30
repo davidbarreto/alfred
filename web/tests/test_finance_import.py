@@ -9,6 +9,10 @@ def _category(id=10, name="Groceries"):
     return {"id": id, "name": name}
 
 
+def _tag(id=3, name="travel"):
+    return {"id": id, "name": name}
+
+
 def _batch(id=7):
     return {
         "id": id, "account_id": 1, "provider": "activobank",
@@ -89,6 +93,7 @@ class TestImportPage:
             [_rule()],             # rules
             [_category()],         # categories for rules context
             [_account()],          # accounts for rules context
+            [_tag()],              # tags for rules context
         ]
 
         resp = client.get("/finance/import")
@@ -126,6 +131,18 @@ class TestImportPreview:
         assert call.args[0] == "/finance/imports/preview"
         assert call.kwargs["data"]["account_id"] == "1"
         assert call.kwargs["data"]["provider"] == "activobank"
+
+    def test_row_tags_are_prefilled_from_rules(self, client, mock_api):
+        mock_api["post_multipart"].return_value = _preview([_preview_row(tag_names=["travel", "work"])])
+        mock_api["get"].side_effect = [[_account()], [_category()], [], _currencies()]
+
+        resp = client.post(
+            "/finance/import/preview",
+            data={"account_id": "1", "provider": "activobank"},
+            files={"file": ("mov.csv", b"csv-bytes", "text/csv")},
+        )
+
+        assert 'name="tag_names_0" value="travel, work"' in resp.text
 
     def test_renders_brl_symbol_for_non_eur_statement(self, client, mock_api):
         # Regression: the review screen used to hardcode a "€" glyph for every amount
@@ -593,6 +610,7 @@ class TestImportRules:
                             merchant=None, transfer_account_id=1)],
             [_category()],
             [_account()],
+            [_tag()],
         ]
 
         resp = client.get("/finance/import/rules")
@@ -603,7 +621,7 @@ class TestImportRules:
         assert "Transfer → Checking" in resp.text
 
     def test_create_rule_builds_payload(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         resp = client.post(
             "/finance/import/rules",
@@ -625,15 +643,69 @@ class TestImportRules:
         assert payload["transfer_account_id"] == 1
         assert "category_id" not in payload
 
-    def test_create_rule_failure_returns_422(self, client, mock_api):
-        mock_api["post"].side_effect = httpx.HTTPError("boom")
+    def test_create_rule_failure_reopens_the_form_with_the_reason(self, client, mock_api):
+        # htmx only swaps 2xx responses, so a refused rule comes back as the card with the add form open.
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
+        response = httpx.Response(
+            422,
+            json={"detail": [{"msg": "Value error, A rule needs a pattern, an amount, an account or a date range"}]},
+            request=httpx.Request("POST", "http://api/finance/imports/rules"),
+        )
+        mock_api["post"].side_effect = httpx.HTTPStatusError("422", request=response.request, response=response)
 
-        resp = client.post("/finance/import/rules", data={"pattern": "X", "mode": "auto"})
+        resp = client.post(
+            "/finance/import/rules", data={"pattern": "", "mode": "auto", "direction": "expense", "tag_names": "Work"}
+        )
 
-        assert resp.status_code == 422
+        assert resp.status_code == 200
+        assert "A rule needs a pattern, an amount, an account or a date range" in resp.text
+        assert '<details class="mb-3" open>' in resp.text
+        assert 'value="Work"' in resp.text
+        assert '<option value="expense" selected>' in resp.text
+
+    def test_create_rule_with_conditions_and_tags(self, client, mock_api):
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
+
+        client.post(
+            "/finance/import/rules",
+            data={
+                "pattern": "", "mode": "suggest", "account_id": "1", "date_from": "2026-12-17",
+                "date_to": "2026-12-23", "direction": "expense", "tag_names": "Travel, Work",
+            },
+        )
+
+        payload = mock_api["post"].call_args.kwargs["json"]
+        assert payload == {
+            "mode": "suggest", "account_id": 1, "date_from": "2026-12-17", "date_to": "2026-12-23",
+            "direction": "expense", "tag_names": ["Travel", "Work"],
+        }
+
+    def test_rule_row_shows_conditions_tags_and_apply_link(self, client, mock_api):
+        rule = _rule(
+            pattern=None, account_id=1, date_from="2026-12-17", date_to="2026-12-23", direction="expense",
+            amount="-10.00", tag_names=["travel", "work"],
+        )
+        mock_api["get"].side_effect = [[rule], [_category()], [_account()], [_tag()]]
+
+        resp = client.get("/finance/import/rules")
+
+        assert "any text" in resp.text
+        assert "Checking · 2026-12-17 → 2026-12-23 · money out" in resp.text
+        assert '<span class="badge badge-sm badge-ghost">work</span>' in resp.text
+        assert (
+            "/finance/transactions?account_id=1&amp;from_date=2026-12-17&amp;to_date=2026-12-23&amp;type=expense"
+            "&amp;min_amount=10.00&amp;max_amount=10.00&amp;bulk_add_tags=travel%2Cwork"
+        ) in resp.text
+
+    def test_rule_without_tags_has_no_apply_link(self, client, mock_api):
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
+
+        resp = client.get("/finance/import/rules")
+
+        assert "bulk_add_tags" not in resp.text
 
     def test_delete_rule_refreshes_list(self, client, mock_api):
-        mock_api["get"].side_effect = [[], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[], [_category()], [_account()], [_tag()]]
 
         resp = client.request("DELETE", "/finance/import/rules/1")
 
@@ -642,7 +714,7 @@ class TestImportRules:
         mock_api["delete"].assert_awaited_once_with("/finance/imports/rules/1")
 
     def test_card_has_no_reorder_controls(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         resp = client.get("/finance/import/rules")
 
@@ -651,7 +723,7 @@ class TestImportRules:
         assert "data-rule-id" not in resp.text
 
     def test_delete_rule_from_full_page_refreshes_full_list(self, client, mock_api):
-        mock_api["get"].side_effect = [[], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[], [_category()], [_account()], [_tag()]]
 
         resp = client.request("DELETE", "/finance/import/rules/1?offset=20&pattern=pingo")
 
@@ -659,7 +731,7 @@ class TestImportRules:
         assert "No rules match these filters" in resp.text
 
     def test_card_requests_only_the_latest_five(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         client.get("/finance/import/rules")
 
@@ -697,6 +769,36 @@ class TestUpdateRule:
         assert 'hx-target="#import-rules-full"' in resp.text
         assert "offset=20" in resp.text
 
+    def test_update_rule_sends_every_field_so_clearing_clears(self, client, mock_api):
+        mock_api["patch"].return_value = _rule(tag_names=["work"])
+
+        resp = client.request(
+            "PATCH",
+            "/finance/import/rules/1",
+            data={"pattern": "UBER", "mode": "auto", "account_id": "", "date_from": "", "direction": "income",
+                  "tag_names": "work"},
+        )
+
+        assert resp.status_code == 200
+        payload = mock_api["patch"].call_args.kwargs["json"]
+        assert payload["account_id"] is None
+        assert payload["date_from"] is None
+        assert payload["direction"] == "income"
+        assert payload["tag_names"] == ["work"]
+        assert "bulk_add_tags=work" in resp.text
+
+    def test_update_rule_refused_shows_the_backend_reason(self, client, mock_api):
+        response = httpx.Response(
+            422, json={"detail": "date_from must be on or before date_to"},
+            request=httpx.Request("PATCH", "http://api/finance/imports/rules/1"),
+        )
+        mock_api["patch"].side_effect = httpx.HTTPStatusError("422", request=response.request, response=response)
+
+        resp = client.request("PATCH", "/finance/import/rules/1", data={"pattern": "X", "mode": "auto"})
+
+        assert resp.status_code == 422
+        assert resp.text == "date_from must be on or before date_to"
+
     def test_update_rule_failure_returns_422(self, client, mock_api):
         mock_api["patch"].side_effect = httpx.HTTPError("boom")
 
@@ -707,7 +809,7 @@ class TestUpdateRule:
 
 class TestImportRulesPage:
     def test_renders_full_rules_page(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         resp = client.get("/finance/import/rules/all")
 
@@ -719,7 +821,7 @@ class TestImportRulesPage:
         assert params["offset"] == 0
 
     def test_applies_filters_and_pagination_to_list_fragment(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         resp = client.get(
             "/finance/import/rules/all/list",
@@ -736,15 +838,26 @@ class TestImportRulesPage:
 
     def test_more_rows_than_page_size_are_truncated(self, client, mock_api):
         rules = [_rule(id=i) for i in range(1, 22)]  # 21 rows from a limit=21 request
-        mock_api["get"].side_effect = [rules, [_category()], [_account()]]
+        mock_api["get"].side_effect = [rules, [_category()], [_account()], [_tag()]]
 
         resp = client.get("/finance/import/rules/all/list")
 
         assert resp.status_code == 200
         assert "20 rules shown" in resp.text
 
+    def test_filters_by_account_and_tag(self, client, mock_api):
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
+
+        resp = client.get("/finance/import/rules/all", params={"account_id": "1", "tag": "travel"})
+
+        params = mock_api["get"].call_args_list[0].kwargs["params"]
+        assert params["account_id"] == "1"
+        assert params["tag"] == "travel"
+        assert '<option value="travel" selected>' in resp.text
+        assert "Clear filters" in resp.text
+
     def test_requests_precedence_sort(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         client.get("/finance/import/rules/all")
 
@@ -752,7 +865,7 @@ class TestImportRulesPage:
         assert params["sort"] == "precedence"
 
     def test_full_page_has_reorder_controls(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule()], [_category()], [_account()], [_tag()]]
 
         resp = client.get("/finance/import/rules/all/list")
 
@@ -765,7 +878,7 @@ class TestImportRulesPage:
 
 class TestReorderRules:
     def test_reorder_forwards_new_order_and_refreshes_full_list(self, client, mock_api):
-        mock_api["get"].side_effect = [[_rule(id=2), _rule(id=1)], [_category()], [_account()]]
+        mock_api["get"].side_effect = [[_rule(id=2), _rule(id=1)], [_category()], [_account()], [_tag()]]
 
         resp = client.post(
             "/finance/import/rules/reorder",

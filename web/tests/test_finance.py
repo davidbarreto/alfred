@@ -62,6 +62,21 @@ class TestTransactionsPage:
 
         assert "openEditTransaction({" in resp.text and "Some Airline" in resp.text
 
+    def test_bulk_add_tags_param_opens_bulk_edit_with_those_tags(self, client, mock_api):
+        mock_api["get"].side_effect = [[_txn(id=1)], None, [_category()], [], [_account()], [], []]
+
+        resp = client.get("/finance/transactions?search=UBER&bulk_add_tags=travel,work")
+
+        assert 'url.searchParams.delete("bulk_add_tags")' in resp.text
+        assert '[name="add_tags"]\').value = "travel, work";' in resp.text
+
+    def test_no_bulk_add_tags_param_leaves_bulk_edit_closed(self, client, mock_api):
+        mock_api["get"].side_effect = [[_txn(id=1)], None, [_category()], [], [_account()], [], []]
+
+        resp = client.get("/finance/transactions")
+
+        assert 'url.searchParams.delete("bulk_add_tags")' not in resp.text
+
     def test_list_rows_cap_tags_and_count_the_rest(self, client, mock_api):
         mock_api["get"].side_effect = [
             [{**_txn(id=1, merchant="Continente"), "tags": ["A1", "B2", "C3", "D4", "E5"]}],

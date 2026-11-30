@@ -2,6 +2,7 @@ import asyncio
 import html
 import json
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Annotated, Optional
 from urllib.parse import urlencode
 
@@ -656,6 +657,8 @@ async def transactions_page(request: Request):
     context = await _txn_list_context(filters, offset)
     # ?open=<id> (from a travel stay/leg) opens that transaction's edit modal on load.
     open_id = request.query_params.get("open", "")
+    # ?bulk_add_tags=a,b (an import rule's "Apply to past transactions") opens bulk edit with those tags to add.
+    context["bulk_add_tags"] = _parse_tags_field(request.query_params.get("bulk_add_tags"))
     context["open_txn"] = None
     if open_id.isdigit():
         try:
@@ -1472,12 +1475,85 @@ async def _import_rules_shared_context() -> dict:
         accounts = await api.get("/finance/accounts")
     except httpx.HTTPError:
         pass
+    tags = await safe_get("/finance/tags", default=[]) or []
     return {
         "categories": categories,
         "rule_accounts": accounts,
+        "rule_known_tags": [t["name"] for t in tags],
         "categories_by_id": {c["id"]: c["name"] for c in categories},
         "accounts_by_id": {a["id"]: a["name"] for a in accounts},
     }
+
+
+def _rule_apply_url(rule: dict) -> str | None:
+    """The transactions page filtered by the rule's conditions, with the bulk-edit dialog open on its tags.
+
+    `search` also matches description and merchant, a little wider than the import match: the bulk-edit preview
+    shows exactly what will change before anything does."""
+    if not rule.get("tag_names"):
+        return None
+    params: list[tuple[str, str]] = []
+    if rule.get("pattern"):
+        params.append(("search", rule["pattern"]))
+    if rule.get("account_id"):
+        params.append(("account_id", str(rule["account_id"])))
+    if rule.get("date_from"):
+        params.append(("from_date", rule["date_from"]))
+    if rule.get("date_to"):
+        params.append(("to_date", rule["date_to"]))
+    if rule.get("direction"):
+        params.append(("type", rule["direction"]))
+    if rule.get("amount") is not None:
+        amount = str(abs(Decimal(str(rule["amount"]))))
+        params += [("min_amount", amount), ("max_amount", amount)]
+    params.append(("bulk_add_tags", ",".join(rule["tag_names"])))
+    return "/finance/transactions?" + urlencode(params)
+
+
+def _with_apply_urls(rules: list[dict]) -> list[dict]:
+    return [{**rule, "apply_url": _rule_apply_url(rule)} for rule in rules]
+
+
+def _rule_form_payload(
+    pattern: str | None,
+    mode: str,
+    amount: str | None,
+    account_id: str | None,
+    date_from: str | None,
+    date_to: str | None,
+    direction: str | None,
+    description: str | None,
+    category_id: str | None,
+    transfer_account_id: str | None,
+    tag_names: str | None,
+) -> dict:
+    """Every rule form field, blank as None, so an edit that clears a field clears it."""
+    return {
+        "pattern": (pattern or "").strip() or None,
+        "mode": mode,
+        "amount": amount.replace(",", ".").strip() if amount and amount.strip() else None,
+        "account_id": int(account_id) if account_id else None,
+        "date_from": date_from or None,
+        "date_to": date_to or None,
+        "direction": direction or None,
+        "description": description.strip() if description and description.strip() else None,
+        "category_id": int(category_id) if category_id else None,
+        "transfer_account_id": int(transfer_account_id) if transfer_account_id else None,
+        "tag_names": _parse_tags_field(tag_names),
+    }
+
+
+def _rule_error(exc: httpx.HTTPError, fallback: str) -> str:
+    """The backend's reason: a plain detail (update) or the first validation message (create)."""
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return fallback
+    try:
+        detail = exc.response.json().get("detail")
+    except ValueError:
+        return fallback
+    if isinstance(detail, list) and detail and isinstance(detail[0], dict):
+        return str(detail[0].get("msg", fallback)).removeprefix("Value error, ")
+    return detail if isinstance(detail, str) else fallback
 
 
 async def _import_rules_context() -> dict:
@@ -1488,7 +1564,7 @@ async def _import_rules_context() -> dict:
     except httpx.HTTPError:
         pass
     context = await _import_rules_shared_context()
-    context.update({"rules": rules, "rules_delete_target": "#import-rules", "rules_filters_qs": ""})
+    context.update({"rules": _with_apply_urls(rules), "rules_delete_target": "#import-rules", "rules_filters_qs": ""})
     return context
 
 
@@ -1498,6 +1574,8 @@ def _parse_rule_query(request: Request) -> tuple[dict, int]:
         "pattern": qp.get("pattern") or None,
         "mode": qp.get("mode") or None,
         "category_id": qp.get("category_id") or None,
+        "account_id": qp.get("account_id") or None,
+        "tag": qp.get("tag") or None,
     }
     offset = max(0, int(qp.get("offset", "0") or "0"))
     return filters, offset
@@ -1523,7 +1601,7 @@ async def _import_rules_page_context(filters: dict, offset: int) -> dict:
     rules, has_next, has_prev = _rule_pagination(raw, offset)
     context = await _import_rules_shared_context()
     context.update({
-        "rules": rules,
+        "rules": _with_apply_urls(rules),
         "has_next": has_next,
         "has_prev": has_prev,
         "query_filters": filters,
@@ -1567,32 +1645,33 @@ async def import_rules_fragment(request: Request):
 @router.post("/import/rules", response_class=HTMLResponse)
 async def create_import_rule(
     request: Request,
-    pattern: Annotated[str, Form()],
+    pattern: Annotated[Optional[str], Form()] = None,
     mode: Annotated[str, Form()] = "auto",
     amount: Annotated[Optional[str], Form()] = None,
+    account_id: Annotated[Optional[str], Form()] = None,
+    date_from: Annotated[Optional[str], Form()] = None,
+    date_to: Annotated[Optional[str], Form()] = None,
+    direction: Annotated[Optional[str], Form()] = None,
     description: Annotated[Optional[str], Form()] = None,
-    merchant: Annotated[Optional[str], Form()] = None,
     category_id: Annotated[Optional[str], Form()] = None,
     transfer_account_id: Annotated[Optional[str], Form()] = None,
+    tag_names: Annotated[Optional[str], Form()] = None,
 ):
-    payload: dict = {"pattern": pattern.strip(), "mode": mode}
-    if amount:
-        payload["amount"] = amount.replace(",", ".").strip()
-    if description:
-        payload["description"] = description.strip()
-    if merchant:
-        payload["merchant"] = merchant.strip()
-    if category_id:
-        payload["category_id"] = int(category_id)
-    if transfer_account_id:
-        payload["transfer_account_id"] = int(transfer_account_id)
-
+    payload = _rule_form_payload(
+        pattern, mode, amount, account_id, date_from, date_to, direction,
+        description, category_id, transfer_account_id, tag_names,
+    )
+    payload = {k: v for k, v in payload.items() if v not in (None, [])}
+    rule_error = None
     try:
         await api.post("/finance/imports/rules", json=payload)
-    except httpx.HTTPError:
-        return HTMLResponse('<p class="text-[#E24B4A] text-sm px-1">Failed to create rule.</p>', status_code=422)
+    except httpx.HTTPError as exc:
+        rule_error = _rule_error(exc, "Failed to create rule.")
 
     context = await _import_rules_context()
+    if rule_error:
+        # Re-open the add form with what was typed, so a refused rule is not lost.
+        context.update({"rule_error": rule_error, "new_rule": {**payload, "tag_names": payload.get("tag_names", [])}})
     return templates.TemplateResponse(request, "_finance_import_rules.html", context)
 
 
@@ -1600,27 +1679,28 @@ async def create_import_rule(
 async def update_import_rule(
     rule_id: int,
     request: Request,
-    pattern: Annotated[str, Form()],
+    pattern: Annotated[Optional[str], Form()] = None,
     mode: Annotated[str, Form()] = "auto",
     amount: Annotated[Optional[str], Form()] = None,
+    account_id: Annotated[Optional[str], Form()] = None,
+    date_from: Annotated[Optional[str], Form()] = None,
+    date_to: Annotated[Optional[str], Form()] = None,
+    direction: Annotated[Optional[str], Form()] = None,
     description: Annotated[Optional[str], Form()] = None,
     category_id: Annotated[Optional[str], Form()] = None,
     transfer_account_id: Annotated[Optional[str], Form()] = None,
+    tag_names: Annotated[Optional[str], Form()] = None,
 ):
     # Every editable field is sent on every save (not just changed ones) so clearing a
     # field (e.g. removing the category) actually clears it rather than leaving it untouched.
-    payload: dict = {
-        "pattern": pattern.strip(),
-        "mode": mode,
-        "amount": amount.replace(",", ".").strip() if amount else None,
-        "description": description.strip() if description else None,
-        "category_id": int(category_id) if category_id else None,
-        "transfer_account_id": int(transfer_account_id) if transfer_account_id else None,
-    }
+    payload = _rule_form_payload(
+        pattern, mode, amount, account_id, date_from, date_to, direction,
+        description, category_id, transfer_account_id, tag_names,
+    )
     try:
         rule = await api.patch(f"/finance/imports/rules/{rule_id}", json=payload)
-    except httpx.HTTPError:
-        return HTMLResponse('<p class="text-[#E24B4A] text-sm px-1">Failed to update rule.</p>', status_code=422)
+    except httpx.HTTPError as exc:
+        return HTMLResponse(html.escape(_rule_error(exc, "Failed to update rule.")), status_code=422)
 
     context = await _import_rules_shared_context()
     if "offset" in request.query_params:
@@ -1631,7 +1711,7 @@ async def update_import_rule(
     else:
         context["rules_delete_target"] = "#import-rules"
         context["rules_filters_qs"] = ""
-    context["rule"] = rule
+    context["rule"] = {**rule, "apply_url": _rule_apply_url(rule)}
     return templates.TemplateResponse(request, "_finance_import_rule_row.html", context)
 
 

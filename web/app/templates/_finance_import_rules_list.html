@@ -1,11 +1,11 @@
 {% if rules %}
 <div class="flex items-center justify-between mb-2 gap-2">
-  <p class="text-xs text-gray-400">Rules are checked top to bottom — the first match wins. Use the arrows to reorder, then save.</p>
+  <p class="text-xs text-gray-400">Rules are checked top to bottom — the first match sets the description, category or transfer; tags add up from every matching rule. Use the arrows to reorder, then save.</p>
   {% if show_reorder %}
   <button id="save-rule-order-btn" onclick="saveRuleOrder()" class="btn btn-xs btn-primary" disabled>Save order</button>
   {% endif %}
 </div>
-<div class="overflow-x-auto">
+<div class="table-scroll">
   <table class="table table-xs w-full">
     <thead>
       <tr class="text-[10px] text-gray-400 uppercase tracking-wide">

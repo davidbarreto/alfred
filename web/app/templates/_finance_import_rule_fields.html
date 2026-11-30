@@ -1,0 +1,84 @@
+{# Rule fields shared by the add form and the inline edit form. `r` is the rule (empty dict when adding), `sz` the control size. #}
+{% set r = r or {} %}
+<fieldset>
+  <legend class="text-[10px] text-gray-400 uppercase tracking-wide mb-1">When</legend>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Match text</span>
+      <input type="text" name="pattern" value="{{ r.pattern or '' }}" placeholder="e.g. PINGO DOCE (empty = any)"
+             class="input input-{{ sz }} border-gray-200 bg-white w-full" />
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Amount</span>
+      <input type="text" name="amount" value="{{ r.amount if r.amount is not none else '' }}" placeholder="any (e.g. -10.00)"
+             class="input input-{{ sz }} border-gray-200 bg-white w-full" />
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Account</span>
+      <select name="account_id" class="select select-{{ sz }} border-gray-200 bg-white w-full">
+        <option value="">Any account</option>
+        {% for acc in rule_accounts %}
+        <option value="{{ acc.id }}" {% if r.account_id == acc.id %}selected{% endif %}>{{ acc.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Direction</span>
+      <select name="direction" class="select select-{{ sz }} border-gray-200 bg-white w-full">
+        <option value="">Both</option>
+        <option value="expense" {% if r.direction == "expense" %}selected{% endif %}>Money out</option>
+        <option value="income" {% if r.direction == "income" %}selected{% endif %}>Money in</option>
+      </select>
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">From date</span>
+      <input type="date" name="date_from" value="{{ r.date_from or '' }}" class="input input-{{ sz }} border-gray-200 bg-white w-full" />
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">To date</span>
+      <input type="date" name="date_to" value="{{ r.date_to or '' }}" class="input input-{{ sz }} border-gray-200 bg-white w-full" />
+    </label>
+  </div>
+  <p class="text-[10px] text-gray-400 mt-1">Set at least match text, an amount, an account or a date.</p>
+</fieldset>
+<fieldset>
+  <legend class="text-[10px] text-gray-400 uppercase tracking-wide mb-1">Then</legend>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Description</span>
+      <input type="text" name="description" value="{{ r.description or '' }}" placeholder="Pingo Doce"
+             class="input input-{{ sz }} border-gray-200 bg-white w-full" />
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Category</span>
+      <select name="category_id" class="select select-{{ sz }} border-gray-200 bg-white w-full">
+        <option value="">—</option>
+        {% for cat in categories %}
+        <option value="{{ cat.id }}" {% if r.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Transfer to</span>
+      <select name="transfer_account_id" class="select select-{{ sz }} border-gray-200 bg-white w-full">
+        <option value="">— not a transfer —</option>
+        {% for acc in rule_accounts %}
+        <option value="{{ acc.id }}" {% if r.transfer_account_id == acc.id %}selected{% endif %}>{{ acc.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block">
+      <span class="text-xs text-gray-500 mb-1 block">Mode</span>
+      <select name="mode" class="select select-{{ sz }} border-gray-200 bg-white w-full">
+        <option value="auto" {% if r.mode != "suggest" %}selected{% endif %}>Auto-apply</option>
+        <option value="suggest" {% if r.mode == "suggest" %}selected{% endif %}>Suggest only</option>
+      </select>
+    </label>
+    <div class="sm:col-span-2 lg:col-span-4">
+      <span class="text-xs text-gray-500 mb-1 block">Add tags</span>
+      <input type="text" name="tag_names" value="{{ (r.tag_names or []) | join(', ') }}" placeholder="e.g. Work, Travel"
+             data-tag-input data-known='{{ rule_known_tags | tojson }}' class="w-full" />
+      <p class="text-[10px] text-gray-400 mt-1">Every matching rule adds its tags; a rule with only tags never hides the category rules below it.</p>
+    </div>
+  </div>
+</fieldset>

@@ -10,7 +10,7 @@
     <h1 class="text-base font-semibold text-gray-900">Categorization rules</h1>
   </div>
 
-  <div class="flex flex-wrap items-end gap-2">
+  <div class="filter-bar">
     <div>
       <label class="text-xs text-gray-500 mb-1 block">Match text</label>
       <input
@@ -39,7 +39,25 @@
         {% endfor %}
       </select>
     </div>
-    {% if query_filters.pattern or query_filters.mode or query_filters.category_id %}
+    <div>
+      <label class="text-xs text-gray-500 mb-1 block">Account</label>
+      <select id="rule-filter-account" class="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-[#378ADD]" onchange="applyRuleFilters()">
+        <option value="">All accounts</option>
+        {% for acc in rule_accounts %}
+        <option value="{{ acc.id }}" {% if query_filters.account_id == acc.id | string %}selected{% endif %}>{{ acc.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="text-xs text-gray-500 mb-1 block">Tag</label>
+      <select id="rule-filter-tag" class="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-[#378ADD]" onchange="applyRuleFilters()">
+        <option value="">All tags</option>
+        {% for name in rule_known_tags %}
+        <option value="{{ name }}" {% if query_filters.tag == name %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if query_filters.pattern or query_filters.mode or query_filters.category_id or query_filters.account_id or query_filters.tag %}
     <button onclick="clearRuleFilters()" class="btn btn-sm btn-ghost text-gray-500 gap-1">
       <i class="ti ti-x text-xs"></i>Clear filters
     </button>
@@ -64,9 +82,13 @@ function _ruleQuery() {
   const pattern = document.getElementById("rule-filter-pattern").value;
   const mode = document.getElementById("rule-filter-mode").value;
   const category = document.getElementById("rule-filter-category").value;
+  const account = document.getElementById("rule-filter-account").value;
+  const tag = document.getElementById("rule-filter-tag").value;
   if (pattern) params.set("pattern", pattern);
   if (mode) params.set("mode", mode);
   if (category) params.set("category_id", category);
+  if (account) params.set("account_id", account);
+  if (tag) params.set("tag", tag);
   params.set("offset", _ruleOffset);
   return params.toString();
 }
@@ -202,6 +224,8 @@ async function submitRuleEdit(e, id, filtersQs) {
     if (!res.ok) throw new Error(html || `Error ${res.status}`);
     document.getElementById(`rule-group-${id}`).outerHTML = html;
     if (window.htmx) htmx.process(document.getElementById("import-rules-full"));
+    const group = document.getElementById(`rule-group-${id}`);
+    if (group && window.TagInput) TagInput.init(group);
   } catch (err) {
     alert(err.message || "Failed to update rule.");
     btn.disabled = false;

@@ -1,49 +1,16 @@
-<form class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 items-end mb-3"
-      hx-post="/finance/import/rules" hx-target="#import-rules" hx-swap="innerHTML">
-  <div class="col-span-2">
-    <label class="text-xs text-gray-500 mb-1 block">Match text <span class="text-[#E24B4A]">*</span></label>
-    <input type="text" name="pattern" required placeholder="e.g. PINGO DOCE or PoupeUp"
-           class="input input-sm border-gray-200 bg-white w-full" />
-  </div>
-  <div>
-    <label class="text-xs text-gray-500 mb-1 block">Amount (opt.)</label>
-    <input type="text" name="amount" placeholder="-10.00"
-           class="input input-sm border-gray-200 bg-white w-full" />
-  </div>
-  <div>
-    <label class="text-xs text-gray-500 mb-1 block">Mode</label>
-    <select name="mode" class="select select-sm border-gray-200 bg-white w-full">
-      <option value="auto">Auto-apply</option>
-      <option value="suggest">Suggest only</option>
-    </select>
-  </div>
-  <div>
-    <label class="text-xs text-gray-500 mb-1 block">Description</label>
-    <input type="text" name="description" placeholder="Pingo Doce"
-           class="input input-sm border-gray-200 bg-white w-full" />
-  </div>
-  <div>
-    <label class="text-xs text-gray-500 mb-1 block">Category</label>
-    <select name="category_id" class="select select-sm border-gray-200 bg-white w-full">
-      <option value="">—</option>
-      {% for cat in categories %}
-      <option value="{{ cat.id }}">{{ cat.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label class="text-xs text-gray-500 mb-1 block">Transfer to</label>
-    <select name="transfer_account_id" class="select select-sm border-gray-200 bg-white w-full">
-      <option value="">— not a transfer —</option>
-      {% for acc in rule_accounts %}
-      <option value="{{ acc.id }}">{{ acc.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <button type="submit" class="btn btn-sm btn-primary gap-1">
-    <i class="ti ti-plus text-sm"></i>Add rule
-  </button>
-</form>
+<details class="mb-3" {% if rule_error %}open{% endif %}>
+  <summary class="btn btn-sm btn-primary gap-1"><i class="ti ti-plus text-sm"></i>Add rule</summary>
+  <form class="flex flex-col gap-3 mt-3"
+        hx-post="/finance/import/rules" hx-target="#import-rules" hx-swap="innerHTML">
+    {% with r = new_rule or {}, sz = "sm" %}{% include "_finance_import_rule_fields.html" %}{% endwith %}
+    {% if rule_error %}<p class="text-[#E24B4A] text-sm">{{ rule_error }}</p>{% endif %}
+    <div class="flex justify-end">
+      <button type="submit" class="btn btn-sm btn-primary gap-1">
+        <i class="ti ti-plus text-sm"></i>Add rule
+      </button>
+    </div>
+  </form>
+</details>
 
 <div class="flex items-center justify-between mb-2">
   <span class="text-xs text-gray-400">{% if rules %}Showing the {{ rules | length }} most recently added{% endif %}</span>
@@ -51,7 +18,7 @@
 </div>
 
 {% if rules %}
-<div class="overflow-x-auto">
+<div class="table-scroll">
   <table class="table table-xs w-full">
     <thead>
       <tr class="text-[10px] text-gray-400 uppercase tracking-wide">

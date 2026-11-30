@@ -990,5 +990,15 @@ async function linkTransferCandidate(counterpartId) {
   }
 }
 {% if open_txn %}openEditTransaction({{ open_txn | tojson }});{% endif %}
+{% if bulk_add_tags %}
+(() => {
+  // Drop the one-off parameter so a reload doesn't reopen the dialog.
+  const url = new URL(location.href);
+  url.searchParams.delete("bulk_add_tags");
+  history.replaceState(null, "", url.pathname + url.search);
+  openBulkEditModal();
+  document.querySelector('#bulk-edit-form [name="add_tags"]').value = {{ bulk_add_tags | join(", ") | tojson }};
+})();
+{% endif %}
 </script>
 {% endblock %}

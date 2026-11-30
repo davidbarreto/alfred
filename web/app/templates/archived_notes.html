@@ -97,13 +97,13 @@
         ></textarea>
       </div>
       <div>
-        <label class="text-xs text-gray-500 mb-1 block">Tags <span class="text-gray-300">(comma-separated)</span></label>
+        <label class="text-xs text-gray-500 mb-1 block">Tags</label>
         <input
           id="note-tags"
           name="tags"
           type="text"
           placeholder="work, ideas, personal"
-          class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"
+          data-tag-input data-no-budget-warning data-known='{{ known_tags | tojson }}'
         />
       </div>
       <p id="note-error" class="text-xs text-[#E24B4A] hidden"></p>
@@ -255,6 +255,7 @@ async function submitNewNote(e) {
     }
     document.getElementById("notes-grid").innerHTML = await res.text();
     document.getElementById("new-note-modal").close();
+    TagInput.learn(document.getElementById("new-note-form"));
     document.getElementById("new-note-form").reset();
   } catch (err) {
     errEl.textContent = err.message || "Failed to save note.";

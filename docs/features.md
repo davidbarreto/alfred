@@ -17,7 +17,7 @@ Todo items with status, priority, deadline, tags and recurrence, stored in Notio
 - Priority and **urgency**: overdue or long-undated tasks escalate to URGENT automatically; **snooze** silences the no-deadline reminder for one task.
 - Recurring tasks (RRULE-style): completing one advances the deadline to the next cycle; completion history is kept (`/organizer/tasks/{id}/completions`). A misclicked completion can be undone: `DELETE /organizer/tasks/{id}/completions/{completion_id}` removes it and, when it was the latest one, moves the deadline back a cycle (urgency is not restored). The portal offers an **Undo** link on a row that is done for the cycle and a remove button per entry in the History modal.
 - Planning fields: `estimate_minutes`, `context`, `available_from` (Alfred-only, never sent to Notion).
-- **Portal:** `/tasks` (list with history), `/tasks/insights` (charts and overload section; its settings are on `/settings#reminders`).
+- **Portal:** `/tasks` (list with history; the form picks tags in the [tag chip input](portal.md#tag-inputs) over `GET /organizer/tasks/tags`), `/tasks/insights` (charts and overload section; its settings are on `/settings#reminders`).
 - **Commands:** `task` add / list / search / pending / update / complete / cancel / snooze / delete.
 - **API:** `/organizer/tasks`.
 - See [modules/reminders-overload.md](modules/reminders-overload.md) for reminders, escalation, overload and the catch-up plan.
@@ -27,7 +27,7 @@ Todo items with status, priority, deadline, tags and recurrence, stored in Notio
 Free-text notes with title, tags and links, stored in Notion and mirrored.
 
 - Add, search, list, get, update, delete, **archive / unarchive**.
-- **Portal:** `/notes` (grid) and `/notes/archived`.
+- **Portal:** `/notes` (grid) and `/notes/archived`; the form picks tags in the [tag chip input](portal.md#tag-inputs) over every note tag in use (`GET /organizer/notes/tags`, archived notes included).
 - **Commands:** `note` add / search / list / get / update / delete. **API:** `/organizer/notes`.
 
 ## Calendar
@@ -39,7 +39,7 @@ Events mirrored from and written through to Google Calendar (OAuth, one-time con
 - Planning fields per event: `availability`, `presence`, `travel_minutes`, attached routine, and the location it happens at (one of the user's [locations](modules/places.md#events-at-a-place): the day plan returns the travel times between them and the client plans the trips).
 - **Notifications:** events notify at configurable offsets per profile (`/organizer/calendar-notification-settings`, edited on `/settings#organizer`); the n8n workflow polls `/organizer/calendar-notifications/due`.
 - **Sync:** `POST /integration/google-calendar/sync` pulls changes from Google, including moved instances.
-- **Portal:** `/calendar` and `/calendar/day/{date}` (day view with skip/move/end actions). Public holidays of the first `HOLIDAY_CALENDARS` calendar get an amber day cell with the holiday's name, and a banner in the day view.
+- **Portal:** `/calendar` and `/calendar/day/{date}` (day view with skip/move/end actions). Public holidays of the first `HOLIDAY_CALENDARS` calendar get an amber day cell with the holiday's name, and a banner in the day view. The event form picks tags in the [tag chip input](portal.md#tag-inputs) over the event tags in use (`GET /organizer/calendar-events/tags`).
 - **Commands:** `event` add / list / update / skip / unskip / reschedule / unreschedule / endseries / delete. **API:** `/organizer/calendar-events`; `/organizer/holidays?from=&to=` (the first calendar's holidays, at most 366 days).
 
 ## Contacts

@@ -46,6 +46,11 @@ async def get_notes(service: NoteServiceDep, filters: NoteFilters = Depends()):
     return await service.get_notes(filters)
 
 
+@router.get("/tags", response_model=list[str])
+async def get_note_tags(service: NoteServiceDep):
+    return await service.get_distinct_tags()
+
+
 @router.get("/{note_id}", response_model=NoteRead)
 async def get_note(note_id: int, service: NoteServiceDep):
     note_read = await service.get_note(note_id)

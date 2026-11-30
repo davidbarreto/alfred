@@ -182,3 +182,15 @@ class TestUnarchiveNote:
     def test_service_called_with_correct_id(self, client, mock_service):
         client.post("/organizer/notes/42/unarchive", headers=AUTH)
         mock_service.unarchive_note.assert_called_once_with(42)
+
+
+class TestGetNoteTags:
+    def test_returns_distinct_tags(self, client, mock_service):
+        mock_service.get_distinct_tags.return_value = ["ideas", "work"]
+        response = client.get("/organizer/notes/tags", headers=AUTH)
+        assert response.status_code == 200
+        assert response.json() == ["ideas", "work"]
+
+    def test_requires_auth(self, client):
+        response = client.get("/organizer/notes/tags")
+        assert response.status_code == 403

@@ -197,7 +197,7 @@ async def delete_prep_question(question_id: int):
 
 @router.get("/prep-questions/{question_id}", response_class=HTMLResponse)
 async def prep_question_detail(request: Request, question_id: int, error: str | None = None):
-    context = {"question": None, "linkable_stories": [], "error": error}
+    context = {"question": None, "linkable_stories": [], "all_tags": [], "error": error}
     try:
         question = await api.get(f"/organizer/interview-prep-questions/{question_id}")
         all_stories = await api.get("/organizer/interview-stories", params={"limit": 500})
@@ -211,7 +211,10 @@ async def prep_question_detail(request: Request, question_id: int, error: str | 
             linkable.append(story)
         # Stories sharing a tag with this question are the likeliest fits; list them first (stable order otherwise).
         linkable.sort(key=lambda s: -len(s["shared_tags"]))
-        context.update(question=question, linkable_stories=linkable)
+        context.update(
+            question=question, linkable_stories=linkable,
+            all_tags=await api.get("/organizer/interview-prep-questions/tags"),
+        )
     except httpx.HTTPError as exc:
         context["error"] = _api_error(exc)
     return templates.TemplateResponse(request, "interview_prep/prep_question_detail.html", context)

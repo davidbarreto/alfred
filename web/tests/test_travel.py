@@ -76,7 +76,7 @@ def _detail(**kw):
 
 
 def _route(mock_api, routes):
-    routes = {"/travel/trips/1/other-events": [], "/travel/trips/1/links": [], "/travel/places/3/links": [], "/travel/cities/1/links": [], "/travel/countries/1/links": [], "/travel/trips/1/forecast": None, "/travel/trips/1/while-away": None, "/travel/trips/1/unlinked-transactions": [], "/travel/trips/1/tagged-transactions": {"transactions": [], "cost": None}, "/organizer/notes": [], "/organizer/locations": [], **routes}
+    routes = {"/travel/trips/1/other-events": [], "/travel/trips/1/links": [], "/travel/places/3/links": [], "/travel/cities/1/links": [], "/travel/countries/1/links": [], "/travel/trips/1/forecast": None, "/travel/trips/1/while-away": None, "/travel/trips/1/unlinked-transactions": [], "/travel/trips/1/tagged-transactions": {"transactions": [], "cost": None}, "/organizer/notes": [], "/organizer/locations": [], "/travel/tags": [], "/finance/tags": [], **routes}
 
     async def get(path, params=None):
         for prefix in sorted(routes, key=len, reverse=True):
@@ -1534,3 +1534,14 @@ class TestChargesPage:
         assert "evil.example" not in html and 'href="/travel"' in html
         assert client.get("/travel/charges?scope=nope&id=1").status_code == 404
         assert client.get("/travel/charges?scope=trip&id=1&part=nope").status_code == 404
+
+
+class TestTripFormTagChips:
+    def test_trip_form_offers_trip_tags_and_finance_tags(self, client, mock_api):
+        _route(mock_api, {
+            "/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
+            "/travel/tags": [{"id": 1, "name": "beach"}], "/finance/tags": [{"id": 2, "name": "Travel"}],
+        })
+        html = client.get("/travel/1").text
+        assert 'data-tag-input data-no-budget-warning data-known=\'["beach"]\'' in html
+        assert 'data-tag-input data-known=\'["Travel"]\'' in html

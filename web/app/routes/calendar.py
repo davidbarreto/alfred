@@ -184,6 +184,7 @@ async def calendar_page(request: Request):
         "routines": routines,
         "locations": await _locations(),
         "location_kinds": EVERYDAY_PICK_KINDS,
+        "known_tags": await safe_get("/organizer/calendar-events/tags", default=[]),
         "events": events,
         "events_by_date": events_by_date,
         "weeks": weeks,

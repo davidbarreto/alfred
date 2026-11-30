@@ -61,6 +61,12 @@ A card that is a link must not contain other links (the browser splits nested `<
 
 HTMX actions target the smallest possible DOM element. Full-page navigation uses standard `<a href>`. Form submissions use `fetch()` + manual DOM update (not `hx-post`) when the response replaces a larger container.
 
+## Tag inputs
+
+Every free-text tag field is a chip input (`static/js/tag-input.js`, loaded by `base.html`): `<input name="tags" data-tag-input data-known='{{ names | tojson }}'>`. The original input stays in the form (hidden) with a comma-separated value, so routes and `FormData` code are unchanged, and setting `input.value` or resetting the form redraws the chips. Existing names autocomplete; a name that is not known shows as an orange "(new)" chip with a "Did you mean …?" suggestion when it is a near-typo. The box keeps the input's `w-*` class (full width otherwise). Options: `data-known-only` (filters: only existing tags), `data-no-budget-warning` (anything that is not a finance tag; without it the input fetches the budgeted finance tags to warn about overlaps). After a save that does not reload the page, call `TagInput.learn(form)` so the new names stop showing as new.
+
+Known lists by field: tasks, notes and events use their own `GET /organizer/{tasks,notes,calendar-events}/tags`; trip and place tags `/travel/tags`; trip, city and country default tags and transactions `/finance/tags`; activities the tags of the listed activities; metrics `/metrics/tags`; interview stories and questions their own `/tags`.
+
 ## Numbers link to their source
 
 A count or total on a page (a stat tile, "3 nights", "5 legs", a spend figure, a counter) links to the list it was counted from: the trips, the stays, the legs, the transactions behind a spend. When that list has no page yet, add one (paginated, see *Capped cards*) rather than leave the number plain. The exception is a number inside an element that is already a link (a cover card that opens its page): no nested links, so it stays plain and the page it opens has the linked version.

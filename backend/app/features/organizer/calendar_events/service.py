@@ -147,6 +147,9 @@ class CalendarEventService:
                 return None
         return _location_text(location)
 
+    async def get_distinct_tags(self) -> list[str]:
+        return await self._repo.get_distinct_tags()
+
     async def get_event(self, event_id: int) -> EventRead | None:
         event_orm = await self._repo.get_event(event_id)
         if event_orm is None:

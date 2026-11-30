@@ -391,3 +391,20 @@ class TestResolveTags:
         tags = await repo._resolve_tags([], "gc-event-1")
         assert tags == []
         session.execute.assert_not_called()
+
+
+class TestGetDistinctTags:
+    async def test_returns_sorted_names(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all(["personal", "work"])
+
+        tags = await CalendarEventRepository(session).get_distinct_tags()
+
+        assert tags == ["personal", "work"]
+        session.execute.assert_called_once()
+
+    async def test_no_tags(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        assert await CalendarEventRepository(session).get_distinct_tags() == []

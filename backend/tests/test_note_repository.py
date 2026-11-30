@@ -314,3 +314,20 @@ class TestResolveTags:
 
         assert len(tags) == 2
         assert session.add.call_count == 1
+
+
+class TestGetDistinctTags:
+    async def test_returns_sorted_names(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all(["personal", "work"])
+
+        tags = await NoteRepository(session).get_distinct_tags()
+
+        assert tags == ["personal", "work"]
+        session.execute.assert_called_once()
+
+    async def test_no_tags(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        assert await NoteRepository(session).get_distinct_tags() == []

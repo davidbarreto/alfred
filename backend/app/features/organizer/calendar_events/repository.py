@@ -11,7 +11,7 @@ def _naive_utc(dt: object) -> object:
         return dt.replace(tzinfo=None)
     return dt
 
-from app.features.organizer.tags.tables import Tag
+from app.features.organizer.tags.tables import Tag, calendar_events_tags
 from app.features.organizer.calendar_events.tables import (
     CalendarEvent, CalendarEventInvitee, CalendarEventOverride, CalendarEventSkip,
 )
@@ -71,6 +71,15 @@ class CalendarEventRepository:
             query = query.where(CalendarEvent.place_id == event_filter.place_id)
         query = query.order_by(CalendarEvent.start_datetime.asc()).limit(event_filter.limit)
         result = await self._session.execute(query)
+        return list(result.scalars().all())
+
+    async def get_distinct_tags(self) -> list[str]:
+        result = await self._session.execute(
+            select(Tag.name)
+            .join(calendar_events_tags, calendar_events_tags.c.tag_id == Tag.id)
+            .distinct()
+            .order_by(Tag.name)
+        )
         return list(result.scalars().all())
 
     async def _resolve_tags(self, tag_names: list[str], provider_id: str) -> list[Tag]:

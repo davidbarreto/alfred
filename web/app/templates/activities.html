@@ -48,8 +48,8 @@
           <input name="target_per_week" type="number" min="1" class="input input-sm input-bordered w-24">
         </label>
         <label class="space-y-1">
-          <span class="block text-xs text-gray-500">Tags (comma-separated)</span>
-          <input name="tags" placeholder="health, sport" class="input input-sm input-bordered w-44">
+          <span class="block text-xs text-gray-500">Tags</span>
+          <input name="tags" placeholder="health, sport" class="input input-sm input-bordered w-44" data-tag-input data-no-budget-warning data-known='{{ activity_tags | tojson }}'>
         </label>
         <button type="submit" class="btn btn-sm btn-outline">Add</button>
         <span id="new-activity-error" class="text-xs text-red-600"></span>

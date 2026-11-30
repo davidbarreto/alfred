@@ -318,6 +318,41 @@
       }
     },
     {
+      "name": "07a - List Event Tags",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Lists the tag names in use, sorted', () => {",
+              "    const tags = pm.response.json();",
+              "    pm.expect(tags).to.be.an('array');",
+              "    pm.expect(tags).to.include.members(['planning', 'work']);",
+              "    pm.expect(tags).to.eql([...tags].sort());",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/calendar-events/tags",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "calendar-events",
+            "tags"
+          ]
+        }
+      }
+    },
+    {
       "name": "08 - Get Event Not Found",
       "event": [
         {

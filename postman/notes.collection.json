@@ -2,7 +2,7 @@
   "info": {
     "name": "Alfred - Notes API",
     "_postman_id": "alfred-notes-v1",
-    "description": "Run in order: Health Check \u2192 Create \u2192 List \u2192 Get \u2192 Update \u2192 Filter by Tags \u2192 Archive \u2192 List Archived \u2192 Unarchive \u2192 Get Not Found \u2192 Delete",
+    "description": "Run in order: Health Check → Create → List → Get → Update → Filter by Tags → List Tags → Archive → List Archived → Unarchive → Get Not Found → Delete",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -261,6 +261,41 @@
               "key": "limit",
               "value": "100"
             }
+          ]
+        }
+      }
+    },
+    {
+      "name": "06a - List Note Tags",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Lists the tag names in use, sorted', () => {",
+              "    const tags = pm.response.json();",
+              "    pm.expect(tags).to.be.an('array');",
+              "    pm.expect(tags).to.include.members(['planning', 'work']);",
+              "    pm.expect(tags).to.eql([...tags].sort());",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/notes/tags",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "notes",
+            "tags"
           ]
         }
       }

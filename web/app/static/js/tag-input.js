@@ -86,7 +86,9 @@
     const valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
 
     const wrap = document.createElement("div");
-    wrap.className = "border border-gray-200 rounded-lg px-2 py-1.5 bg-white w-full relative flex flex-wrap items-center gap-1 focus-within:ring-1 focus-within:ring-[#378ADD]";
+    // The box keeps the original input's width class (w-44 in a compact form), full width otherwise.
+    const width = Array.from(input.classList).find((c) => /^w-/.test(c)) || "w-full";
+    wrap.className = "border border-gray-200 rounded-lg px-2 py-1.5 bg-white " + width + " relative flex flex-wrap items-center gap-1 focus-within:ring-1 focus-within:ring-[#378ADD]";
     const chips = document.createElement("div");
     chips.className = "contents";
     const typed = document.createElement("input");
@@ -259,5 +261,17 @@
     });
   }
 
-  window.TagInput = { init, refreshKnown };
+  // After a save, add the form's tags to its inputs' known lists so new ones stop showing "(new)".
+  function learn(form) {
+    form.querySelectorAll("input[data-tag-input]").forEach((el) => {
+      let known = [];
+      try { known = JSON.parse(el.dataset.known || "[]"); } catch (e) { known = []; }
+      parse(el.value).forEach((name) => {
+        if (!known.some((k) => k.toLowerCase() === name.toLowerCase())) known.push(name);
+      });
+      el.dataset.known = JSON.stringify(known.sort((a, b) => a.localeCompare(b)));
+    });
+  }
+
+  window.TagInput = { init, refreshKnown, learn };
 })();

@@ -174,8 +174,9 @@ async def place_detail(request: Request, place_id: int):
     links = links or []
     visits, stays = travel["visits"], travel["stays"]
     today_key = _DAYS[local_today().weekday()][0]
+    tags = await safe_get("/travel/tags", default=[])
     return templates.TemplateResponse(request, "place_detail.html", {
-        "place": place, "travel": travel,
+        "place": place, "travel": travel, "all_tags": [t["name"] for t in tags or []],
         "week": week_rows(place.get("opening_hours"), today_key),
         "categories": categories or [],
         "selected_ids": {c["id"] for c in place["categories"]},

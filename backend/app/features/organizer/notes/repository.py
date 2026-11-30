@@ -3,7 +3,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.organizer.tags.tables import Tag
+from app.features.organizer.tags.tables import Tag, notes_tags
 from app.features.organizer.notes.tables import Note
 from app.features.organizer.notes.schemas import NoteCreate, NoteUpdate, NoteFilters
 from app.shared.utils.tags import normalize_tag_name
@@ -36,6 +36,17 @@ class NoteRepository:
         order_by = Note.updated_at.desc() if note_filter.sort == "updated" else Note.created_at.desc()
         query = query.order_by(order_by).limit(note_filter.limit).offset(note_filter.offset)
         result = await self._session.execute(query)
+        return list(result.scalars().all())
+
+    async def get_distinct_tags(self) -> list[str]:
+        result = await self._session.execute(
+            select(Tag.name)
+            .join(notes_tags, notes_tags.c.tag_id == Tag.id)
+            .join(Note, Note.id == notes_tags.c.note_id)
+            .where(Note.deleted_at.is_(None))
+            .distinct()
+            .order_by(Tag.name)
+        )
         return list(result.scalars().all())
 
     async def _resolve_tags(self, tag_names: list[str], provider_id: str) -> list[Tag]:

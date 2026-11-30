@@ -42,8 +42,8 @@
         <h3 class="text-sm font-semibold text-gray-900 mb-4">Edit prep question</h3>
         <form method="post" action="/interview-prep/prep-questions/{{ question.id }}/edit" class="flex flex-col gap-3">
           <textarea name="text" rows="3" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">{{ question.text }}</textarea>
-          <label class="flex flex-col gap-1 text-xs text-gray-600">Tags (comma-separated)
-            <input type="text" name="tags" value="{{ question.tags | map(attribute='name') | join(', ') }}" class="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+          <label class="flex flex-col gap-1 text-xs text-gray-600">Tags
+            <input type="text" name="tags" value="{{ question.tags | map(attribute='name') | join(', ') }}" class="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" data-tag-input data-no-budget-warning data-known='{{ all_tags | tojson }}' />
           </label>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="document.getElementById('edit-question-{{ question.id }}').close()" class="btn btn-sm btn-ghost text-gray-500">Cancel</button>
@@ -72,8 +72,8 @@
     <h3 class="text-sm font-semibold text-gray-900 mb-4">New prep question</h3>
     <form method="post" action="/interview-prep/prep-questions" class="flex flex-col gap-3">
       <textarea name="text" rows="3" required placeholder="E.g., Tell me about a time you had a difficult decision..." class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"></textarea>
-      <label class="flex flex-col gap-1 text-xs text-gray-600">Tags (comma-separated)
-        <input type="text" name="tags" placeholder="Ownership, Conflict" class="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+      <label class="flex flex-col gap-1 text-xs text-gray-600">Tags
+        <input type="text" name="tags" placeholder="Ownership, Conflict" class="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" data-tag-input data-no-budget-warning data-known='{{ all_tags | tojson }}' />
       </label>
       <div class="flex justify-end gap-2">
         <button type="button" onclick="document.getElementById('new-question-modal').close()" class="btn btn-sm btn-ghost text-gray-500">Cancel</button>

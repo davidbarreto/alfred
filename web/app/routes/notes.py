@@ -5,6 +5,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, Response
 
 import app.client as api
+from app.shared.forward import safe_get
 from app.templates_config import templates
 
 router = APIRouter(prefix="/notes")
@@ -77,6 +78,7 @@ async def _page_context(request: Request, archived: bool) -> dict:
     tags, sort, offset = _parse_query(request)
     context = await _grid_context(tags, sort, archived, offset)
     context["available_tags"] = await _fetch_all_tags(archived)
+    context["known_tags"] = await safe_get("/organizer/notes/tags", default=[])
     context["page_size"] = _PAGE_SIZE
     return context
 

@@ -126,6 +126,13 @@ class TestTagFilters:
         assert resp.status_code == 200
         assert 'href="/tasks/?filter=all"' in resp.text
 
+    def test_form_tags_use_the_chip_input_with_known_tags(self, client, mock_api):
+        mock_api["get"].side_effect = [["personal", "work"], [_task(id=1)]]
+
+        resp = client.get("/tasks/?filter=all")
+
+        assert 'data-tag-input data-no-budget-warning data-known=\'["personal", "work"]\'' in resp.text
+
 
 class TestUpdateTask:
     def test_updates_task_and_renders_filtered_list(self, client, mock_api):

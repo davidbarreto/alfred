@@ -99,6 +99,7 @@ async def tasks_page(request: Request):
         "active_filter": active_filter,
         "filters": _FILTER_DEFS,
         "tag_chips": tag_chips,
+        "known_tags": available_tags,
         "today": local_today().isoformat(),
         "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
         "api_error": api_error,

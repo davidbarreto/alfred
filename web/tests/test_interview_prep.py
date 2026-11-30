@@ -71,6 +71,7 @@ class TestPrepQuestionDetail:
     def test_shows_linked_stories_and_only_unlinked_in_picker(self, client, mock_api):
         linked = {**_story(id=1, situation="Linked story"), "fit_score": 5}
         mock_api["get"].side_effect = _by_path({
+            "/organizer/interview-prep-questions/tags": ["Ownership"],
             "/organizer/interview-prep-questions/7": {
                 "id": 7, "text": "Tell me about a conflict", "tags": [], "stories": [linked],
                 "created_at": _TS, "updated_at": _TS,
@@ -286,6 +287,7 @@ class TestPrepQuestionTags:
 
     def test_detail_shows_tags_and_floats_stories_sharing_a_tag(self, client, mock_api):
         mock_api["get"].side_effect = _by_path({
+            "/organizer/interview-prep-questions/tags": ["Ownership"],
             "/organizer/interview-prep-questions/7": {
                 "id": 7, "text": "Own it", "tags": [{"id": 1, "name": "Ownership"}], "stories": [],
                 "created_at": _TS, "updated_at": _TS,

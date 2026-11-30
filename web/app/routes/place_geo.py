@@ -155,6 +155,11 @@ def _not_found(request: Request, what: str):
     return templates.TemplateResponse(request, "place_geo_missing.html", {"what": what}, status_code=404)
 
 
+async def _finance_tags() -> list[str]:
+    """Finance tag names, the known chips of the default tags input."""
+    return [t["name"] for t in await safe_get("/finance/tags", default=[]) or []]
+
+
 def _albums(trips: list[dict]) -> list[dict]:
     return [t for t in trips if t.get("photo_album_url")]
 
@@ -176,7 +181,7 @@ async def city_page(request: Request, city_id: int):
     trips = travel["trips"]
     places = places or []
     return templates.TemplateResponse(request, "places_city.html", {
-        "city": city, "travel": travel, "home": city_id == home_city_id,
+        "city": city, "travel": travel, "home": city_id == home_city_id, "finance_tags": await _finance_tags(),
         "places": places[:_CARD_LIMIT], "places_total": len(places),
         "trips": trips[:_CARD_LIMIT], "trips_total": len(trips),
         "legs": (legs or [])[:_CARD_LIMIT], "legs_total": travel.get("leg_count", 0),
@@ -326,7 +331,7 @@ async def country_page(request: Request, country_id: int):
     trips, cities = travel["trips"], cities or []
     travel_cities = by_id(travel["cities"])
     return templates.TemplateResponse(request, "places_country.html", {
-        "country": country, "travel": travel, "mosaic": mosaic(cities),
+        "country": country, "travel": travel, "mosaic": mosaic(cities), "finance_tags": await _finance_tags(),
         "cities": [{**c, "travel": travel_cities.get(c["id"])} for c in cities[:_CARD_LIMIT]], "cities_total": len(cities),
         "trips": trips[:_CARD_LIMIT], "trips_total": len(trips),
         "albums": _albums(trips)[:_CARD_LIMIT], "albums_total": len(_albums(trips)),

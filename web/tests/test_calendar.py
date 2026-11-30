@@ -24,6 +24,8 @@ def _get_by_path(events=(), holidays=(), holidays_error=None):
             return list(holidays)
         if path == "/organizer/calendar-events":
             return list(events)
+        if path == "/organizer/calendar-events/tags":
+            return ["office", "work"]
         return []
     return _get
 
@@ -67,6 +69,13 @@ class TestEditFormWallTimes:
 
 
 class TestCalendarPage:
+    def test_event_form_tags_use_the_chip_input_with_known_tags(self, client, mock_api):
+        mock_api["get"].side_effect = _get_by_path()
+
+        resp = client.get("/calendar?year=2026&month=7")
+
+        assert 'data-tag-input data-no-budget-warning data-known=\'["office", "work"]\'' in resp.text
+
     def test_renders_all_day_event_without_time_prefix(self, client, mock_api):
         mock_api["get"].return_value = [_event(all_day=True)]
 

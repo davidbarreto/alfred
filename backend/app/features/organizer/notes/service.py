@@ -52,6 +52,9 @@ class NoteService:
         notes_orm = await self._repo.get_notes(filters)
         return [NoteRead.model_validate(note_orm) for note_orm in notes_orm]
 
+    async def get_distinct_tags(self) -> list[str]:
+        return await self._repo.get_distinct_tags()
+
     async def create_note(self, note_create: NoteCreate) -> NoteRead:
         note_record = await self._provider.create(note_create.model_dump(), self._session)
         note_orm = await self._repo.create_note(note_create, note_record["id"])

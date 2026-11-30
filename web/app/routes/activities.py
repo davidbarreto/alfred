@@ -43,6 +43,7 @@ async def activities_page(request: Request):
         "stats": stats,
         "week_bars": list(zip(weeks, _bar_heights(weeks))),
         "contexts": _CONTEXTS,
+        "activity_tags": sorted({t for a in cards for t in a.get("tags") or []}),
     })
 
 

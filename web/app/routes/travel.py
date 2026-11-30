@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlencode
 
@@ -124,11 +125,13 @@ async def trips_page(request: Request):
     filters = _filters(request)
     trips = await _fetch_trips(filters, 0)
     tags = await safe_get("/travel/tags", default=[])
+    finance_tags = await safe_get("/finance/tags", default=[])
     settings = await safe_get("/travel/settings")
     locations = await safe_get("/travel/trips/locations", default={"cities": [], "countries": []})
     context = _list_context(request, trips, 0, filters)
     response = templates.TemplateResponse(request, "travel.html", {
         **context, "filters": filters, "statuses": _STATUSES, "all_tags": [t["name"] for t in tags or []],
+        "finance_tags": [t["name"] for t in finance_tags or []],
         "settings": settings, "locations": locations,
     })
     return _remember_filters(response, filters)
@@ -723,8 +726,13 @@ async def trip_page(trip_id: int, request: Request):
     stayed = [c["city"] for c in trip.get("cities", []) if c["role"] == "stayed"]
     group_cities = ([home] if home else []) + [c for c in stayed if not home or c["id"] != home["id"]]
     groups = await link_groups(group_cities, {l["url"] for l in web_links})
+    tags, finance_tags = await asyncio.gather(
+        safe_get("/travel/tags", default=[]), safe_get("/finance/tags", default=[]),
+    )
     return templates.TemplateResponse(request, "travel_trip.html", {
         "trip": trip, "link_groups": groups,
+        "all_tags": [t["name"] for t in tags or []],
+        "finance_tags": [t["name"] for t in finance_tags or []],
         "web_links": web_links, "link_kinds": LINK_KINDS, "links_preview": LINKS_PREVIEW,
         "empty_days": _empty_days(trip),
         "days": _group_by_day(preview),

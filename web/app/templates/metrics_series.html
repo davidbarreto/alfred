@@ -91,7 +91,6 @@
   <!-- Record -->
   <div class="card bg-white">
     <div class="card-body p-5 space-y-3">
-      <datalist id="tag-options">{% for t in tag_options %}<option value="{{ t }}">{% endfor %}</datalist>
       {% if s.kind == 'duration' and running %}
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-gray-700">
@@ -108,13 +107,13 @@
       </div>
       {% elif s.kind == 'duration' %}
       <div class="flex flex-wrap items-center gap-2">
-        <input id="record-tags" list="tag-options" placeholder="tags, comma separated (bus, rain…)" class="input input-sm input-bordered w-72">
+        <input id="record-tags" placeholder="tags (bus, rain…)" class="input input-sm input-bordered w-72" data-tag-input data-no-budget-warning data-known='{{ tag_options | tojson }}'>
         <button onclick="startTimer()" class="btn btn-sm bg-[#378ADD] text-white border-0 hover:bg-[#2f7bc4]"><i class="ti ti-player-play-filled"></i>Start</button>
       </div>
       {% else %}
       <div class="flex flex-wrap items-center gap-2">
         {% if s.kind == 'value' %}<input id="record-value" type="number" step="any" placeholder="value{{ ' (' ~ s.unit ~ ')' if s.unit else '' }}" class="input input-sm input-bordered w-36">{% endif %}
-        <input id="record-tags" list="tag-options" placeholder="tags, comma separated" class="input input-sm input-bordered w-72">
+        <input id="record-tags" placeholder="tags" class="input input-sm input-bordered w-72" data-tag-input data-no-budget-warning data-known='{{ tag_options | tojson }}'>
         <button onclick="logEntry()" class="btn btn-sm bg-[#378ADD] text-white border-0 hover:bg-[#2f7bc4]"><i class="ti ti-plus"></i>Log</button>
       </div>
       {% endif %}
@@ -225,7 +224,7 @@
           <input type="number" step="any" name="value" required class="input input-sm input-bordered w-28"></label>
         {% endif %}
         <label class="space-y-1"><span class="block text-xs text-gray-500">Tags</span>
-          <input name="tags" list="tag-options" placeholder="bus, rain" class="input input-sm input-bordered w-48"></label>
+          <input name="tags" placeholder="bus, rain" class="input input-sm input-bordered w-48" data-tag-input data-no-budget-warning data-known='{{ tag_options | tojson }}'></label>
         <label class="space-y-1"><span class="block text-xs text-gray-500">Note</span>
           <input name="note" class="input input-sm input-bordered w-56"></label>
         <button type="submit" class="btn btn-sm btn-outline">Add</button>

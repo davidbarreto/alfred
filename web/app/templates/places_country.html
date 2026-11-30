@@ -96,7 +96,7 @@
       <label class="space-y-1 block"><span class="block text-xs text-gray-500">ISO code (two letters, e.g. ES)</span>
         <input name="code" value="{{ country.code or '' }}" maxlength="2" class="input input-sm input-bordered w-24 uppercase"></label>
       <label class="space-y-1 block"><span class="block text-xs text-gray-500">Default tags (finance tags that count towards its spend)</span>
-        <input name="default_tag_names" value="{{ country.default_tag_names or '' }}" class="input input-sm input-bordered w-full"></label>
+        <input name="default_tag_names" value="{{ country.default_tag_names or '' }}" class="input input-sm input-bordered w-full" data-tag-input data-known='{{ finance_tags | tojson }}'></label>
       <div class="flex items-center gap-3">
         <button type="submit" class="btn btn-sm btn-outline">Save</button>
         <button type="button" class="btn btn-sm btn-ghost" data-close>Cancel</button>

@@ -26,6 +26,11 @@ async def get_events(service: CalendarEventServiceDep, filters: EventFilters = D
     return await service.get_events(filters)
 
 
+@router.get("/tags", response_model=list[str])
+async def get_event_tags(service: CalendarEventServiceDep):
+    return await service.get_distinct_tags()
+
+
 @router.get("/{event_id}", response_model=EventRead)
 async def get_event(event_id: int, service: CalendarEventServiceDep):
     event_read = await service.get_event(event_id)

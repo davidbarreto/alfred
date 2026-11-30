@@ -219,3 +219,15 @@ class TestDeleteEvent:
     def test_service_called_with_correct_id(self, client, mock_service):
         client.delete("/organizer/calendar-events/42", headers=AUTH)
         mock_service.delete_event.assert_called_once_with(42)
+
+
+class TestGetEventTags:
+    def test_returns_distinct_tags(self, client, mock_service):
+        mock_service.get_distinct_tags.return_value = ["office", "work"]
+        response = client.get("/organizer/calendar-events/tags", headers=AUTH)
+        assert response.status_code == 200
+        assert response.json() == ["office", "work"]
+
+    def test_requires_auth(self, client):
+        response = client.get("/organizer/calendar-events/tags")
+        assert response.status_code == 403

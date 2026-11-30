@@ -154,7 +154,7 @@ class TestArchivedNotesPage:
 
         client.get("/notes/archived")
 
-        calls = mock_api["get"].call_args_list
+        calls = [c for c in mock_api["get"].call_args_list if c.args[0] == "/organizer/notes"]
         assert all(c.kwargs["params"]["archived"] == "true" for c in calls)
 
     def test_requires_authentication(self, anon_client):
@@ -196,7 +196,7 @@ class TestNotesTagFilter:
 
         client.get("/notes/?tags=work&tags=bug")
 
-        calls = mock_api["get"].call_args_list
+        calls = [c for c in mock_api["get"].call_args_list if c.args[0] == "/organizer/notes"]
         tagged_calls = [c for c in calls if c.kwargs["params"].get("tags")]
         assert tagged_calls
         assert tagged_calls[0].kwargs["params"]["tags"] == ["work", "bug"]
@@ -208,3 +208,24 @@ class TestNotesTagFilter:
 
         calls = mock_api["get"].call_args_list
         assert any(c.kwargs["params"].get("sort") == "updated" for c in calls)
+
+
+class TestNoteFormTags:
+    def test_form_tags_use_the_chip_input_with_every_note_tag(self, client, mock_api):
+        async def get(path, params=None):
+            return ["home", "ideas"] if path == "/organizer/notes/tags" else [_note(tags=["home"])]
+        mock_api["get"].side_effect = get
+
+        resp = client.get("/notes/")
+
+        assert 'data-tag-input data-no-budget-warning data-known=\'["home", "ideas"]\'' in resp.text
+        mock_api["get"].assert_any_await("/organizer/notes/tags", params=None)
+
+    def test_archived_page_form_also_gets_the_tags(self, client, mock_api):
+        async def get(path, params=None):
+            return ["home"] if path == "/organizer/notes/tags" else []
+        mock_api["get"].side_effect = get
+
+        resp = client.get("/notes/archived")
+
+        assert 'data-known=\'["home"]\'' in resp.text

@@ -162,12 +162,12 @@
         <input type="hidden" name="recurrence_rule" id="task-recurrence-value" />
       </div>
       <div>
-        <label class="text-xs text-gray-500 mb-1 block">Tags <span class="text-gray-300">(comma-separated)</span></label>
+        <label class="text-xs text-gray-500 mb-1 block">Tags</label>
         <input
           name="tags"
           type="text"
           placeholder="work, personal"
-          class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"
+          data-tag-input data-no-budget-warning data-known='{{ known_tags | tojson }}'
         />
       </div>
       <p id="task-error" class="text-xs text-[#E24B4A] hidden"></p>
@@ -357,6 +357,7 @@ async function submitNewTask(e) {
     const html = await res.text();
     document.getElementById("task-list").innerHTML = html;
     document.getElementById("new-task-modal").close();
+    TagInput.learn(document.getElementById("new-task-form"));
     document.getElementById("new-task-form").reset();
   } catch (err) {
     errEl.textContent = err.message || "Failed to save task.";

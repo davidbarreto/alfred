@@ -39,8 +39,8 @@
              class="input input-sm input-bordered w-full">
     </label>
     <label class="space-y-1 sm:col-span-2">
-      <span class="block text-xs text-gray-500">Tags <span class="text-gray-400">(comma separated: would return, family...)</span></span>
-      <input name="tags" value="{{ tags_text or '' }}" class="input input-sm input-bordered w-full">
+      <span class="block text-xs text-gray-500">Tags</span>
+      <input name="tags" value="{{ tags_text or '' }}" placeholder="would return, family" class="input input-sm input-bordered w-full" data-tag-input data-no-budget-warning data-known='{{ all_tags | tojson }}'>
     </label>
   </div>
   {% if not p %}

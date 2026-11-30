@@ -52,6 +52,13 @@ class TestActivitiesPage:
         assert "Last done 3 days ago" in resp.text
         assert "1/3 this week" in resp.text
 
+    def test_new_activity_tags_offer_the_tags_in_use(self, client, mock_api):
+        mock_api["get"].side_effect = _routes(
+            [_activity(1, "Gym", tags=["sport", "health"]), _activity(2, "Walk", tags=["health"])], _stats(),
+        )
+        text = client.get("/activities").text
+        assert 'data-known=\'["health", "sport"]\'' in text
+
     def test_never_done_and_done_today_labels(self, client, mock_api):
         mock_api["get"].side_effect = _routes(
             [_activity(1, "Never", ), _activity(2, "Today", last_done_at="2026-10-21T08:00:00")], _stats(),

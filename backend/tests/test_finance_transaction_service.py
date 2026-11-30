@@ -1219,6 +1219,18 @@ class TestAutoCreateTransferMirror:
 
 
 class TestSpendingReport:
+    async def test_all_time_starts_at_the_earliest_transaction(self, service):
+        service._repo.get_spending_total.return_value = (Decimal("0"), 0)
+        service._repo.get_earliest_transaction_date.return_value = date(2019, 3, 4)
+        result = await service.spending_report(AnalyticsFilters(period="all time"))
+        assert result.from_date == date(2019, 3, 4)
+        service._repo.get_earliest_transaction_date.assert_awaited_once_with()
+
+    async def test_other_periods_skip_the_earliest_date_lookup(self, service):
+        service._repo.get_spending_total.return_value = (Decimal("0"), 0)
+        await service.spending_report(AnalyticsFilters(period="this year"))
+        service._repo.get_earliest_transaction_date.assert_not_awaited()
+
     async def test_returns_correct_response(self, service):
         service._repo.get_spending_total.return_value = (Decimal("200.00"), 4)
         filters = AnalyticsFilters(from_date=date(2026, 6, 1), to_date=date(2026, 6, 30))

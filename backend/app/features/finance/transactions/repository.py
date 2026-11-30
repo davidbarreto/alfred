@@ -14,6 +14,7 @@ from app.features.finance.tags.tables import FinanceTag, transactions_tags
 from app.features.finance.transactions.tables import Transaction
 from app.features.finance.transactions.schemas import (
     GLOBAL_CURRENCY,
+    is_all_time,
     TransactionCreate,
     TransactionQuery,
     TransactionUpdate,
@@ -202,7 +203,7 @@ def _filter_conditions(filters: Any, cycle_start_day: int = 1) -> list:
         conditions.append(Transaction.date >= filters.from_date)
     if filters.to_date is not None:
         conditions.append(Transaction.date <= filters.to_date)
-    elif filters.period is not None:
+    elif filters.period is not None and not is_all_time(filters.period):
         from app.features.finance.transactions.schemas import resolve_period
         from_dt, to_dt = resolve_period(filters.period, filters.from_date, filters.to_date, cycle_start_day)
         conditions.append(Transaction.date >= from_dt)

@@ -17,6 +17,7 @@ from app.features.finance.transactions.repository import TransactionRepository
 from app.features.finance.transactions.tables import Transaction
 from app.features.finance.transactions.schemas import (
     GLOBAL_CURRENCY,
+    is_all_time,
     AccountSpendingItem,
     AnalyticsFilters,
     BalanceForecastResponse,
@@ -165,7 +166,10 @@ class TransactionService:
 
     async def _resolve_period(self, filters) -> tuple[date, date]:
         cycle_start_day = await self._settings.get_cycle_start_day()
-        return resolve_period(filters.period, filters.from_date, filters.to_date, cycle_start_day)
+        first_date = None
+        if is_all_time(filters.period) and not (filters.from_date and filters.to_date):
+            first_date = await self._repo.get_earliest_transaction_date()
+        return resolve_period(filters.period, filters.from_date, filters.to_date, cycle_start_day, first_date)
 
     async def get(self, transaction_id: int) -> TransactionRead | None:
         txn = await self._repo.get(transaction_id)

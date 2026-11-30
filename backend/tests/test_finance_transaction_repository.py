@@ -503,6 +503,14 @@ class TestList:
         await TransactionRepository(session).list(TransactionFilters(period="this month"))
         session.execute.assert_called_once()
 
+    async def test_all_time_period_adds_no_date_condition(self):
+        from sqlalchemy.dialects import postgresql
+        from app.features.finance.transactions.repository import _filter_conditions
+
+        conditions = _filter_conditions(TransactionFilters(period="all time"))
+        sql = " ".join(str(c.compile(dialect=postgresql.dialect())) for c in conditions)
+        assert "finance.transactions.date" not in sql
+
     async def test_offset_applied(self):
         session = _make_session()
         session.execute.return_value = _scalar_all([])

@@ -23,6 +23,20 @@ class TestResolvePeriodExplicitDates:
         assert resolve_period(None, from_d, to_d) == (from_d, to_d)
 
 
+class TestResolvePeriodAllTime:
+    def test_runs_from_the_first_transaction_to_today(self):
+        with _today():
+            assert resolve_period("All Time", None, None, first_date=date(2019, 3, 4)) == (date(2019, 3, 4), FIXED_TODAY)
+
+    def test_without_transactions_is_just_today(self):
+        with _today():
+            assert resolve_period("all time", None, None) == (FIXED_TODAY, FIXED_TODAY)
+
+    def test_explicit_dates_still_win(self):
+        assert resolve_period("all time", date(2026, 1, 1), date(2026, 1, 31), first_date=date(2019, 1, 1)) == (
+            date(2026, 1, 1), date(2026, 1, 31))
+
+
 class TestResolvePeriodKeywords:
     def test_this_month(self):
         with _today():

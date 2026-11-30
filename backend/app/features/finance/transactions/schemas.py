@@ -14,18 +14,29 @@ TransactionType: TypeAlias = Literal["expense", "income", "transfer"]
 # currency" instead of filtering to one native currency.
 GLOBAL_CURRENCY = "GLOBAL"
 
+# The period keyword for every transaction: from the earliest one to today.
+ALL_TIME_PERIOD = "all time"
+
+
+def is_all_time(period: str | None) -> bool:
+    return (period or "").lower().strip() == ALL_TIME_PERIOD
+
 
 def resolve_period(
     period: str | None,
     from_date: date | None,
     to_date: date | None,
     cycle_start_day: int = 1,
+    first_date: date | None = None,
 ) -> tuple[date, date]:
-    """Resolve a period keyword or explicit dates into a concrete [from, to] range."""
+    """Resolve a period keyword or explicit dates into a concrete [from, to] range. "all time" runs from
+    `first_date` (the earliest transaction, looked up by the caller) to today, or is just today without one."""
     if from_date and to_date:
         return from_date, to_date
 
     today = local_today()
+    if is_all_time(period):
+        return min(first_date or today, today), today
 
     if period:
         p = period.lower().strip()

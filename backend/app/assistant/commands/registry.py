@@ -1287,6 +1287,13 @@ COMMAND_DEFINITIONS = {
             "flags": {},
             "arg_keys": ["trip"],
         },
+        "insights": {
+            "description": "Travel per year: trips, days, nights, cities, countries, places visited, legs by mode and spend (EUR), plus all-time totals",
+            "details": "A trip counts in the year it starts. Started trips only unless include_upcoming is true; tag keeps the trips carrying every given trip tag. "
+            "Spend is each trip's overall cost (linked + tagged-not-linked charges), so a year adds up to its trips' Cost cards; unconverted charges are counted apart, never as zero.",
+            "aliases": ["/tripinsights"],
+            "flags": {"--include-upcoming": "include_upcoming", "--tag": "tag"},
+        },
         "apply_tags": {
             "description": "Tag the expenses already dated within a trip with the trip's finance tags",
             "details": "New expenses (manual or imported) pick the tags up on their own; use this after changing the dates or the finance tags. Only expenses are tagged.",

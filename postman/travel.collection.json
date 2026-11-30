@@ -2238,7 +2238,8 @@
               "pm.test('Shared charge counted once in the total', () => { pm.expect(j.total.total_eur).to.eql('25.50'); pm.expect(j.total.transaction_count).to.eql(2); });",
               "pm.test('Grouped by kind', () => { const kinds = j.by_kind.map(k => k.kind); pm.expect(kinds).to.include.members(['flight', 'lodging']); });",
               "pm.test('Per item', () => { pm.expect(j.legs[0].total_eur).to.eql('45.50'); pm.expect(j.stays[0].total_eur).to.eql('25.50'); });",
-              "pm.test('Nothing unconverted', () => pm.expect(j.total.unconverted_count).to.eql(0));"
+              "pm.test('Nothing unconverted', () => pm.expect(j.total.unconverted_count).to.eql(0));",
+              "pm.environment.set('travel_trip_overall', j.overall.total_eur);"
             ],
             "type": "text/javascript"
           }
@@ -2387,6 +2388,188 @@
             "trips",
             "999999",
             "charges"
+          ]
+        }
+      }
+    },
+    {
+      "name": "46d - Trip List Carries The Spend",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const trip = pm.response.json().find(t => t.id === Number(pm.environment.get('travel_trip_id')));",
+              "pm.test('Trip is listed', () => pm.expect(trip).to.be.an('object'));",
+              "pm.test('Spend is the overall trip cost', () => pm.expect(trip.spend_eur).to.eql(pm.environment.get('travel_trip_overall')));",
+              "pm.test('Unconverted count is a number', () => pm.expect(trip.spend_unconverted).to.eql(0));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips?status=all&tag=postman-{{travel_ts}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "all"
+            },
+            {
+              "key": "tag",
+              "value": "postman-{{travel_ts}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "46e - Travel Insights With Upcoming Trips",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Echoes the filters', () => { pm.expect(j.include_upcoming).to.eql(true); pm.expect(j.tags).to.eql([`postman-${pm.environment.get('travel_ts')}`]); });",
+              "pm.test('One trip, in the year it starts', () => { pm.expect(j.totals.trips).to.eql(1); pm.expect(j.years.map(y => y.year)).to.eql([2031]); });",
+              "const year = j.years[0];",
+              "pm.test('Days run start to end inclusive', () => pm.expect(year.days).to.eql(8));",
+              "pm.test('Legs by mode', () => { pm.expect(year.legs_by_mode).to.have.all.keys('flight', 'train', 'bus', 'ferry', 'car', 'other'); pm.expect(year.legs).to.be.at.least(1); });",
+              "pm.test('Spend matches the trip Cost card', () => { pm.expect(year.spend.total_eur).to.eql(pm.environment.get('travel_trip_overall')); pm.expect(j.totals.spend.total_eur).to.eql(year.spend.total_eur); });",
+              "pm.test('Spend split by kind', () => pm.expect(Object.keys(year.spend.by_kind)).to.include.members(['flight', 'lodging']));",
+              "pm.test('A stay that has not begun is no place visited yet', () => pm.expect(year.places_visited).to.be.a('number'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/insights?include_upcoming=true&tag=postman-{{travel_ts}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "insights"
+          ],
+          "query": [
+            {
+              "key": "include_upcoming",
+              "value": "true"
+            },
+            {
+              "key": "tag",
+              "value": "postman-{{travel_ts}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "46f - Travel Insights Leave Upcoming Trips Out",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('The upcoming trip is left out by default', () => { pm.expect(j.include_upcoming).to.eql(false); pm.expect(j.years).to.eql([]); pm.expect(j.totals.trips).to.eql(0); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/insights?tag=postman-{{travel_ts}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "insights"
+          ],
+          "query": [
+            {
+              "key": "tag",
+              "value": "postman-{{travel_ts}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "46g - Travel Insights With A Bad Flag (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/insights?include_upcoming=maybe",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "insights"
+          ],
+          "query": [
+            {
+              "key": "include_upcoming",
+              "value": "maybe"
+            }
           ]
         }
       }

@@ -17,6 +17,7 @@ from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
 from app.features.travel.links.schemas import WebLinkCreate, WebLinkRead, WebLinkUpdate
 from app.features.travel.links.service import WebLinkService
 from app.features.travel.legs.service import LegService
+from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.recap.service import TripRecapService
 from app.features.location.errors import LocationConflictError
 from app.features.location.places.service import PlaceService
@@ -44,6 +45,7 @@ class TravelServices:
     links: TransactionLinkService
     default_tags: TripDefaultTagService
     recap: TripRecapService
+    insights: TravelInsightsService | None = None
     web_links: WebLinkService | None = None
     cities: CityService | None = None
     countries: CountryService | None = None
@@ -430,6 +432,14 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
         if today is None:
             raise _not_found("Trip", trip.id)
         return today.model_dump(mode="json")
+
+    if command == "insights":
+        if services.insights is None:
+            raise _bad_request("Travel insights are not available here")
+        insights = await services.insights.get_insights(
+            include_upcoming=_flag(arguments, "include_upcoming"), tags=parse_tags(arguments.get("tag")) or None,
+        )
+        return insights.model_dump(mode="json")
 
     if command == "apply_tags":
         trip_id = require_int(arguments, "id")

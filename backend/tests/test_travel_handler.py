@@ -64,6 +64,7 @@ def services():
     s = TravelServices(
         trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
         links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), base_places=AsyncMock(), cities=AsyncMock(),
+        insights=AsyncMock(),
     )
     s.base_places.find.return_value = None
     s.cities.get_cities.return_value = []
@@ -226,6 +227,24 @@ class TestRecapAndFilters:
         assert result["days"] == 8 and result["spend"]["total_eur"] == "250.00"
         assert result["spend_tagged"]["total_eur"] == "40.00" and result["spend_overall"]["total_eur"] == "290.00"
         services.recap.get_recap.assert_awaited_once_with(1)
+
+    async def test_insights_pass_the_filters_and_return_years_and_totals(self, services):
+        from app.features.travel.insights.schemas import InsightsFigures, TravelInsights, YearInsights
+
+        services.insights.get_insights.return_value = TravelInsights(
+            include_upcoming=True, tags=["family"], years=[YearInsights(year=2025, trips=2)], totals=InsightsFigures(trips=2),
+        )
+        result = await run("travel_trip", "insights", {"include_upcoming": "true", "tag": "Family, Beach"}, services)
+        services.insights.get_insights.assert_awaited_once_with(include_upcoming=True, tags=["Family", "Beach"])
+        assert result["years"][0]["year"] == 2025 and result["totals"]["trips"] == 2
+
+    async def test_insights_default_to_started_trips_and_no_tags(self, services):
+        from app.features.travel.insights.schemas import InsightsFigures, TravelInsights
+
+        services.insights.get_insights.return_value = TravelInsights(
+            include_upcoming=False, tags=[], years=[], totals=InsightsFigures())
+        await run("travel_trip", "insights", {}, services)
+        services.insights.get_insights.assert_awaited_once_with(include_upcoming=False, tags=None)
 
     async def test_recap_needs_a_trip(self, services):
         with pytest.raises(HTTPException):

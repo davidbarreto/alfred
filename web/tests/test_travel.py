@@ -914,6 +914,18 @@ class TestTransactionDetail:
         for expected in ("Some Shop", "Souvenirs", "SOME SHOP 123", "Gift", "Test Account", "Shopping", "42.50 USD", "39.10 EUR", "Travel"):
             assert expected in html
 
+    def test_detail_shows_the_id_and_when_it_was_imported(self, client, mock_api):
+        tx = {**self._tx, "created_at": "2026-07-19T23:22:13.749018", "import_batch_id": 11}
+        _route(mock_api, {"/finance/transactions/9": tx, "/finance/accounts": [], "/finance/categories": []})
+        html = client.get("/travel/transactions/9/detail").text
+        assert "<dd>#9</dd>" in html and "Imported" in html and "20 Jul 2026 00:22" in html and "(import #11)" in html
+
+    def test_detail_of_a_manual_transaction_says_added(self, client, mock_api):
+        tx = {**self._tx, "created_at": "2026-12-01T10:00:00", "import_batch_id": None}
+        _route(mock_api, {"/finance/transactions/9": tx, "/finance/accounts": [], "/finance/categories": []})
+        html = client.get("/travel/transactions/9/detail").text
+        assert ">Added</dt>" in html and "01 Dec 2026 10:00" in html and "import #" not in html
+
     def test_detail_fails_softly_when_the_transaction_is_missing(self, client, mock_api):
         _route(mock_api, {"/finance/transactions/9": None})
         response = client.get("/travel/transactions/9/detail")

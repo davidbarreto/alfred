@@ -38,6 +38,14 @@ class TestTransactionsPage:
 
         assert ">Travel</span>" in resp.text and ">Work</span>" in resp.text
 
+    def test_detail_modal_lists_the_id_and_import_date(self, client, mock_api):
+        mock_api["get"].side_effect = [[_txn(id=1)], None, [_category()], [], [_account()], [], []]
+
+        resp = client.get("/finance/transactions")
+
+        assert '["Id", c.id ? `#${c.id}` : null]' in resp.text
+        assert '[c.import_batch_id ? "Imported" : "Added", _txnAddedText(c)]' in resp.text
+
     def test_open_param_opens_that_transaction_in_the_edit_modal(self, client, mock_api):
         mock_api["get"].side_effect = [
             [_txn(id=1, merchant="Continente")],

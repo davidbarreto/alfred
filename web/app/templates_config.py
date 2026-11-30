@@ -87,6 +87,20 @@ def _local_dt(dt_str: str | None) -> str:
         return str(dt_str)[:16]
 
 
+def _local_date_time(dt_str: str | None) -> str:
+    """An ISO timestamp rendered like '19 Jul 2026 23:22' in the portal's configured
+    timezone; a timestamp without an offset is taken as UTC."""
+    if not dt_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(dt_str).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(ZoneInfo(get_settings().timezone)).strftime("%d %b %Y %H:%M")
+    except Exception:
+        return str(dt_str)[:16].replace("T", " ")
+
+
 def _number(value: int | float | None) -> str:
     """Up to 3 significant decimals, no trailing zeros (7.5, 12, 0.25)."""
     if value is None:
@@ -123,6 +137,7 @@ templates.env.globals["warnings_for"] = _warnings_for
 templates.env.filters["timeago"] = _timeago
 templates.env.filters["duration"] = _duration
 templates.env.filters["local_dt"] = _local_dt
+templates.env.filters["local_date_time"] = _local_date_time
 templates.env.filters["number"] = _number
 templates.env.filters["short_date"] = _short_date
 templates.env.filters["month_year"] = _month_year

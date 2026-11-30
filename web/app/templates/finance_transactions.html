@@ -863,6 +863,17 @@ function openTransactionDetailModal(txn, accountName) {
   openTransferMatchDetailModal({ ...txn, account_name: accountName });
 }
 
+// When the row was created, in the viewer's local time (created_at is UTC without an
+// offset), with the import batch it came from: tells apart a charge imported twice.
+function _txnAddedText(c) {
+  if (!c.created_at) return null;
+  const iso = /(Z|[+-]\d\d:\d\d)$/.test(c.created_at) ? c.created_at : `${c.created_at}Z`;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const when = d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return c.import_batch_id ? `${when} (import #${c.import_batch_id})` : when;
+}
+
 function _renderTxnDetailRows(c, listElId, { showRelatedLink = false } = {}) {
   const listEl = document.getElementById(listElId);
   listEl.innerHTML = "";
@@ -886,6 +897,8 @@ function _renderTxnDetailRows(c, listElId, { showRelatedLink = false } = {}) {
     ["Tags", (c.tags || []).join(", ")],
     ["Note", c.note],
     ["Source", c.source],
+    ["Id", c.id ? `#${c.id}` : null],
+    [c.import_batch_id ? "Imported" : "Added", _txnAddedText(c)],
   ];
   for (const [label, value] of rows) {
     if (!value) continue;

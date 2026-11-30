@@ -231,6 +231,14 @@ class TestInstallmentPlanDetailPage:
         assert "Cetelem — sofa" in resp.text
         assert "Cetelem installment" in resp.text
 
+    def test_detail_modal_lists_the_id_and_import_date(self, client, mock_api):
+        mock_api["get"].side_effect = [_plan(), [_transaction()], [], [], [], [_account()], [{"code": "EUR", "symbol": "€ "}]]
+
+        resp = client.get("/finance/installments/1")
+
+        assert '["Id", c.id ? `#${c.id}` : null]' in resp.text
+        assert '[c.import_batch_id ? "Imported" : "Added", _txnAddedText(c)]' in resp.text
+
 
 class TestDeleteInstallmentPlan:
     def test_deletes_and_redirects(self, client, mock_api):

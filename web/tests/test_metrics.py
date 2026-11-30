@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from app.templates_config import _duration, _local_dt, _number
+from app.templates_config import _duration, _local_date_time, _local_dt, _number
 
 
 def _group(label, n=10, median=2000.0, p90=2500.0, low=False, key=None):
@@ -75,6 +75,11 @@ class TestFilters:
         assert _local_dt("2026-10-21T07:30:00Z") == "21 Oct 08:30"
         assert _local_dt("2026-12-01T07:30:00Z") == "01 Dec 07:30"
         assert _local_dt(None) == ""
+
+    def test_local_date_time_has_the_year_and_takes_naive_as_utc(self):
+        assert _local_date_time("2026-07-19T23:22:13.749018") == "20 Jul 2026 00:22"
+        assert _local_date_time("2026-12-01T07:30:00Z") == "01 Dec 2026 07:30"
+        assert _local_date_time(None) == ""
 
     @pytest.mark.parametrize("value,text", [(7.5, "7.5"), (12.0, "12"), (0.25, "0.25"), (None, "")])
     def test_number(self, value, text):

@@ -31,3 +31,9 @@ class TestFitToBudget:
         fitted = telegram._fit_to_budget(entries)
         assert sum(len(e.command) + len(e.description) for e in fitted) <= 100
         assert all(e.description.endswith("…") for e in fitted)
+
+
+def test_spending_tags_is_in_the_menu():
+    from app.api.routes.integrations.telegram import _build_telegram_commands
+
+    assert "spendingtags" in {e.command for e in _build_telegram_commands()}

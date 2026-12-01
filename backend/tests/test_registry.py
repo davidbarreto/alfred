@@ -263,3 +263,16 @@ class TestCommandDescriptions:
     def test_details_never_reach_registry_metadata(self):
         for meta in COMMAND_REGISTRY.values():
             assert "details" not in meta._fields
+
+
+class TestSpendingTagsCommand:
+    @pytest.mark.parametrize("alias", ["/spendingtags", "/stg", "/toptags", "/tagspend"])
+    def test_aliases_map_to_finance_spending_tags(self, alias):
+        meta = COMMAND_REGISTRY[alias]
+        assert (meta.type, meta.action) == ("finance", "spending_tags")
+
+    def test_takes_period_top_tags_and_currency(self):
+        flags = COMMAND_REGISTRY["/spendingtags"].flags
+        assert {flags["--period"], flags["--top"], flags["--tags"], flags["--tags-mode"], flags["--currency"]} == {
+            "period", "top_n", "tags", "tags_mode", "currency",
+        }

@@ -204,6 +204,17 @@ class PlaceGradeArgs(BaseModel):
     notes: str | None = Field(default=None, description="What the user said about it, in a short phrase. Omit if nothing.")
 
 
+class SpendingTagsArgs(BaseModel):
+    period: str | None = Field(
+        default=None,
+        description="The period as one of: 'this month', 'last month', 'this quarter', 'this year', 'all time'. Omit if not said.",
+    )
+    tags: str | None = Field(
+        default=None,
+        description="Comma-separated tags to look inside, only when the user names some, e.g. 'travel'. Omit otherwise.",
+    )
+
+
 _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "task.add": CreateTaskArgs,
     "task.list": GetTasksArgs,
@@ -226,6 +237,7 @@ _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "travel_trip.get": TravelTripGetArgs,
     "place.add": PlaceAddArgs,
     "place.grade": PlaceGradeArgs,
+    "finance.spending_tags": SpendingTagsArgs,
 }
 
 _INTENTS_WITH_DATES = {"task.add", "event.add", "event.list", "finance.transaction_add", "weather.current", "reminder.set", "place.grade"}

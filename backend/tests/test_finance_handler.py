@@ -164,3 +164,75 @@ class TestTransactionListFilters:
             await _run("transaction_list", {"tags": "poland", "tags_mode": "some"})
 
         assert exc.value.status_code == 400
+
+
+def _tag_service():
+    from app.features.finance.transactions.schemas import (
+        SpendingByTagResponse, TagPairItem, TagPairsResponse, TagSpendingItem,
+    )
+
+    svc = AsyncMock()
+    svc.spending_by_tag.return_value = SpendingByTagResponse(
+        items=[
+            TagSpendingItem(tag_id=i, tag_name=f"tag{i}", total=Decimal(100 - i), transaction_count=2, share_pct=10.0)
+            for i in range(1, 8)
+        ],
+        total_spend=Decimal("900.00"), tagged_total=Decimal("600.00"),
+        untagged_total=Decimal("300.00"), untagged_count=4,
+        from_date=date(2026, 1, 1), to_date=date(2026, 12, 31), currency="EUR",
+    )
+    svc.tag_pairs.return_value = TagPairsResponse(
+        items=[
+            TagPairItem(tag_a_id=1, tag_a="travel", tag_b_id=2, tag_b="rome", transaction_count=3, total=Decimal("90"),
+                        a_with_b_pct=60.0, b_with_a_pct=100.0, overlap_pct=60.0, lift=2.0),
+        ],
+        from_date=date(2026, 1, 1), to_date=date(2026, 12, 31), currency="EUR",
+    )
+    return svc
+
+
+async def _spending_tags(arguments, transaction_service):
+    return await handle_finance(
+        "spending_tags", arguments, transaction_service=transaction_service, account_service=AsyncMock(),
+        budget_service=AsyncMock(), recurring_service=AsyncMock(), category_service=AsyncMock(),
+    )
+
+
+class TestSpendingTags:
+    async def test_returns_top_tags_and_pairs_capped_at_top(self):
+        svc = _tag_service()
+
+        result = await _spending_tags({"period": "this year", "top_n": "3"}, svc)
+
+        assert [t["tag_name"] for t in result["top_tags"]] == ["tag1", "tag2", "tag3"]
+        assert result["tag_count"] == 7
+        assert result["tag_pairs"][0]["b_with_a_pct"] == 100.0
+        assert result["pair_count"] == 1
+        assert (result["tagged_total"], result["untagged_count"]) == ("600.00", 4)
+        assert result["from_date"] == "2026-01-01"
+        filters = svc.spending_by_tag.call_args.args[0]
+        assert (filters.period, filters.top_n, filters.currency) == ("this year", 3, "EUR")
+
+    async def test_defaults_to_top_five_unscoped(self):
+        svc = _tag_service()
+
+        result = await _spending_tags({}, svc)
+
+        assert len(result["top_tags"]) == 5
+        filters = svc.tag_pairs.call_args.args[0]
+        assert (filters.tags, filters.tags_mode, filters.top_n) == (None, "all", 5)
+
+    async def test_scopes_to_tags_and_currency(self):
+        svc = _tag_service()
+
+        result = await _spending_tags({"tags": "travel, rome", "tags_mode": "any", "currency": "pln"}, svc)
+
+        filters = svc.spending_by_tag.call_args.args[0]
+        assert (filters.tags, filters.tags_mode, filters.currency) == (["travel", "rome"], "any", "PLN")
+        assert result["scoped_to_tags"] == ["travel", "rome"]
+
+    @pytest.mark.parametrize("arguments", [{"tags_mode": "none"}, {"top_n": "x"}, {"top_n": "0"}, {"top_n": "51"}])
+    async def test_bad_input_is_a_400(self, arguments):
+        with pytest.raises(HTTPException) as exc:
+            await _spending_tags(arguments, _tag_service())
+        assert exc.value.status_code == 400

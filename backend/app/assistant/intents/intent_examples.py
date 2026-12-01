@@ -444,6 +444,14 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=350, text="Grade the new burger place 2, too greasy", intent="place.grade"),
     IntentExample(id=351, text="I liked the museum we went to on Saturday, 4 stars", intent="place.grade"),
 
+    # --- finance.spending_tags ---
+    IntentExample(id=352, text="What are my top spending tags this month?", intent="finance.spending_tags"),
+    IntentExample(id=353, text="Which tags do I spend the most on?", intent="finance.spending_tags"),
+    IntentExample(id=354, text="Break down my spending by tag", intent="finance.spending_tags"),
+    IntentExample(id=355, text="Which tags usually go together on my expenses?", intent="finance.spending_tags"),
+    IntentExample(id=356, text="What other tags show up on my travel spending?", intent="finance.spending_tags"),
+    IntentExample(id=357, text="How much did I spend per tag this year?", intent="finance.spending_tags"),
+
     # --- unknown ---
     IntentExample(id=141, text="What's the weather like today?", intent="weather.current"),
     IntentExample(id=142, text="Tell me a joke", intent="unknown"),

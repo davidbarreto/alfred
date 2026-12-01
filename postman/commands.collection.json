@@ -1716,6 +1716,87 @@
       }
     },
     {
+      "name": "37a - Execute: finance spending tags",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Result has top tags and pairs', () => {",
+              "    const r = pm.response.json().result;",
+              "    pm.expect(r.top_tags).to.be.an('array');",
+              "    pm.expect(r.top_tags.length).to.be.at.most(3);",
+              "    pm.expect(r.tag_pairs).to.be.an('array');",
+              "    pm.expect(r).to.have.property('untagged_total');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"finance\",\n  \"command\": \"spending_tags\",\n  \"args\": {\n    \"period\": \"this year\",\n    \"top_n\": \"3\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "37b - Execute: finance spending tags with a bad tags mode",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"finance\",\n  \"command\": \"spending_tags\",\n  \"args\": {\n    \"tags\": \"travel\",\n    \"tags_mode\": \"none\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
       "name": "38 - Execute: place add a restaurant asks whether it is everyday",
       "event": [
         {

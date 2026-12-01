@@ -26,7 +26,7 @@ _MENU_COMMANDS = frozenset(
         "eventadd", "eventlist",
         "shop", "shoplist", "bought", "wish", "wishlist",
         "shadow", "review", "produce", "conversation", "roleplay", "stop",
-        "expense", "income", "transactionlist", "spendingreport", "budgetstatus",
+        "expense", "income", "transactionlist", "spendingreport", "spendingtags", "budgetstatus",
         "mstart", "mstop", "mlog", "mopen",
         "studyplans", "csmentor", "recall", "weather", "focus", "remind",
         "trips", "trip", "visited",

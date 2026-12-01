@@ -114,6 +114,54 @@ async def _tag_transactions(
     }
 
 
+_ANALYTICS_TAGS_MODES = ("all", "any")
+
+
+def _parse_top_n(value: Any, default: int = 5) -> int:
+    try:
+        top_n = int(value) if value not in (None, "") else default
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"--top must be a number, not {value!r}")
+    if not 1 <= top_n <= 50:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="--top must be between 1 and 50")
+    return top_n
+
+
+async def _spending_tags(arguments: dict[str, Any], transaction_service: TransactionService) -> dict[str, Any]:
+    """Top tags by spend plus the tags that go together (pairs on the same expenses), both capped at --top."""
+    tags_mode = arguments.get("tags_mode") or "all"
+    if tags_mode not in _ANALYTICS_TAGS_MODES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"--tags-mode must be one of {', '.join(_ANALYTICS_TAGS_MODES)}"
+        )
+    top_n = _parse_top_n(arguments.get("top_n"))
+    filters = AnalyticsFilters(
+        period=arguments.get("period"),
+        from_date=_parse_date(arguments.get("from_date")),
+        to_date=_parse_date(arguments.get("to_date")),
+        top_n=top_n,
+        currency=arguments.get("currency") or "EUR",
+        tags=parse_tags(arguments.get("tags")) or None,
+        tags_mode=tags_mode,
+    )
+    by_tag = await transaction_service.spending_by_tag(filters)
+    pairs = await transaction_service.tag_pairs(filters)
+    return {
+        "from_date": by_tag.from_date.isoformat(),
+        "to_date": by_tag.to_date.isoformat(),
+        "currency": by_tag.currency,
+        "scoped_to_tags": filters.tags,
+        "total_spend": str(by_tag.total_spend),
+        "tagged_total": str(by_tag.tagged_total),
+        "untagged_total": str(by_tag.untagged_total),
+        "untagged_count": by_tag.untagged_count,
+        "tag_count": len(by_tag.items),
+        "top_tags": [i.model_dump(mode="json") for i in by_tag.items[:top_n]],
+        "pair_count": len(pairs.items),
+        "tag_pairs": [p.model_dump(mode="json") for p in pairs.items[:top_n]],
+    }
+
+
 def _resolve_year_month(period: str | None) -> date:
     if not period:
         return local_today().replace(day=1)
@@ -239,6 +287,9 @@ async def handle_finance(
         else:
             result = await transaction_service.spending_top(filters)
         return result.model_dump(mode='json')
+
+    if command == "spending_tags":
+        return await _spending_tags(arguments, transaction_service)
 
     if command == "balance_forecast":
         filters = AnalyticsFilters(period=arguments.get("period"))

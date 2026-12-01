@@ -25,6 +25,7 @@ _READ_INTENTS: frozenset[str] = frozenset({
     "finance.spending_report",
     "finance.spending_average",
     "finance.spending_top",
+    "finance.spending_tags",
     "finance.budget_status",
     "finance.balance_forecast",
     "shopping.list",

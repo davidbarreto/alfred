@@ -57,6 +57,8 @@ RESPOND_SYSTEM_PROMPT = (
     "after — don't summarize, shorten, or drop it.\n"
     "- finance.spending_report / finance.spending_average / finance.spending_top: State the amount, period, and "
     "any notable breakdown clearly.\n"
+    "- finance.spending_tags: List the top tags with amount and share, then the tags that go together; say "
+    "'X always comes with Y' when b_with_a_pct is 100. Mention that shares overlap when they add up past 100%.\n"
     "- For create/update/delete operations, confirm in 1 sentence.\n"
     "- If a result is empty, say so clearly (e.g. 'You have no tasks right now' or 'Your calendar is clear').\n"
     "- help.help with type='summary': Give a friendly overview of available command groups. For each group list "

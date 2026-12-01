@@ -131,6 +131,9 @@ BUDGET_STATUS_FLAGS = {**FLAG_CATEGORY, **FLAG_PERIOD}
 SPENDING_REPORT_FLAGS = {**FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_ACCOUNT, **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE}
 SPENDING_AVERAGE_FLAGS = {**FLAG_CATEGORY, **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE}
 SPENDING_TOP_FLAGS = {**FLAG_CATEGORY, **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_TOP_N}
+SPENDING_TAGS_FLAGS = {
+    **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_TOP_N, **FLAG_CURRENCY, **FLAG_TAGS, "--tags-mode": "tags_mode",
+}
 BALANCE_FORECAST_FLAGS = {**FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_ACCOUNT}
 
 # --- Shopping Flag Constants ---
@@ -920,6 +923,18 @@ COMMAND_DEFINITIONS = {
             "description": "Get top spending categories for a period",
             "aliases": ["/spendingtop", "/stp", "/topspend", "/top5"],
             "flags": SPENDING_TOP_FLAGS,
+            "arg_keys": ["period"]
+        },
+        "spending_tags": {
+            "description": "Top spending tags for a period and which tags go together on the same expenses",
+            "details": "Period defaults to this month (or --from/--to YYYY-MM-DD, or 'all time'); --top (default 5) caps "
+                       "both lists. An expense with several tags counts under each, so share_pct can add up past 100. "
+                       "Each pair puts the tag on more expenses first: b_with_a_pct 100 means tag_b never appears "
+                       "without tag_a; overlap_pct is the Jaccard overlap; lift above 1 means they meet more often "
+                       "than chance. --tags (comma-separated, --tags-mode all|any) scopes both lists to those "
+                       "expenses, e.g. --tags travel shows the tags found on travel spend.",
+            "aliases": ["/spendingtags", "/stg", "/toptags", "/tagspend"],
+            "flags": SPENDING_TAGS_FLAGS,
             "arg_keys": ["period"]
         },
         # --- Balance ---

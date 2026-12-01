@@ -64,13 +64,9 @@
       <input type="checkbox" name="archived" value="1" class="checkbox checkbox-xs" {{ 'checked' if filters.archived }}>Show archived
     </label>
     {% if filters.view != 'everyday' and all_tags %}
-    <div class="filter-wide flex flex-wrap items-center gap-2">
-      {% for tag in all_tags %}
-      <label class="inline-flex items-center gap-1 text-xs text-gray-600">
-        <input type="checkbox" name="tag" value="{{ tag }}" class="checkbox checkbox-xs" {{ 'checked' if tag in filters.tags }}>{{ tag }}
-      </label>
-      {% endfor %}
-    </div>
+    <label class="space-y-1 filter-wide sm:w-56"><span class="block text-xs text-gray-500">Tags</span>
+      <input name="tags" value="{{ filters.tags | join(', ') }}" placeholder="Any tag" data-tag-input data-known-only
+             data-known='{{ all_tags | tojson }}'></label>
     {% endif %}
     <a href="/places?view={{ filters.view }}" class="btn btn-xs btn-ghost self-end">Clear filters</a>
   </form>

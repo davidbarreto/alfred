@@ -56,6 +56,14 @@ def _digits(value: str | None) -> str:
     return value if (value or "").isdigit() else ""
 
 
+def _tags(params) -> list[str]:
+    """The chip input sends one comma-separated "tags"; pagination links and view chips repeat "tag"."""
+    tags = [t for t in params.getlist("tag") if t]
+    for raw in params.getlist("tags"):
+        tags += [t.strip() for t in raw.split(",") if t.strip()]
+    return list(dict.fromkeys(tags))
+
+
 def list_filters(params) -> dict:
     """The list's view and filters from the query string; unknown values fall back to the defaults."""
     view = params.get("view")
@@ -67,7 +75,7 @@ def list_filters(params) -> dict:
         "country_id": _digits(params.get("country_id")),
         "archived": params.get("archived") in ("1", "true", "on"),
         # Travel filters: the visited, planned and all views only.
-        "tags": [t for t in params.getlist("tag") if t],
+        "tags": _tags(params),
         "min_grade": params.get("min_grade") if params.get("min_grade") in ("1", "2", "3", "4", "5") else "",
         "ungraded": params.get("ungraded") in ("1", "true", "on"),
     }

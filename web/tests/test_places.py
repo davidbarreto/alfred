@@ -133,6 +133,11 @@ class TestListHelpers:
         path, params = list_request(list_filters(QueryParams("view=planned&tag=a")), 0)
         assert path == "/travel/places" and ("status", "planned") in params and ("tag", "a") in params
 
+    def test_chip_input_tags_merge_with_repeated_tag_params(self):
+        f = list_filters(QueryParams("view=visited&tag=a&tags=b,%20a,%20c&tags="))
+        assert f["tags"] == ["a", "b", "c"]
+        assert list_query(f) == "view=visited&tag=a&tag=b&tag=c"
+
     def test_query_keeps_the_filters_for_pagination(self):
         f = list_filters(QueryParams("view=visited&q=x&tag=a&tag=b&archived=1"))
         assert list_query(f) == "view=visited&q=x&tag=a&tag=b&archived=1"
@@ -176,7 +181,16 @@ class TestListPage:
         assert 'href="/places/3"' in text and "4.5/5" in text and "would return" in text
         assert "last 14 Mar 2026" in text
         assert 'href="/places/cities/15"' in text
-        assert 'name="min_grade"' in text and 'value="family"' in text
+        assert 'name="min_grade"' in text
+
+    def test_tag_filter_is_a_known_only_chip_input_not_checkboxes(self, client, mock_api):
+        mock_api["get"].side_effect = _routes()
+
+        text = client.get("/places?view=planned&tag=family").text
+
+        assert 'name="tags" value="family"' in text and "data-known-only" in text
+        assert 'data-known=\'["family"]\'' in text
+        assert 'type="checkbox" name="tag"' not in text
 
     def test_everyday_view_has_no_travel_filters(self, client, mock_api):
         mock_api["get"].side_effect = _routes()

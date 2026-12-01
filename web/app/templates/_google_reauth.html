@@ -1,0 +1,10 @@
+{# Warning when the link with Google expired. Expects `google_reauth_url` and `google_service` ("Calendar", "Contacts"). #}
+{% if google_reauth_url %}
+<div role="alert" class="alert alert-warning text-sm py-2.5">
+  <i class="ti ti-plug-connected-x text-base"></i>
+  <span>The connection with Google {{ google_service }} was lost, so changes here are not syncing with Google.</span>
+  <a href="{{ google_reauth_url }}" target="_blank" rel="noopener" class="btn btn-sm gap-1">
+    <i class="ti ti-brand-google text-sm"></i>Sign in to Google
+  </a>
+</div>
+{% endif %}

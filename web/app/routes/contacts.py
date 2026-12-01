@@ -5,6 +5,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 
 import app.client as api
+from app.shared.google_auth import google_reauth_url
 from app.templates_config import templates
 
 router = APIRouter(prefix="/contacts")
@@ -72,6 +73,7 @@ async def contacts_page(request: Request):
         "query_offset": offset,
         "page_size": _PAGE_SIZE,
         "api_error": api_error,
+        "google_reauth_url": await google_reauth_url("google-contacts"),
     })
 
 

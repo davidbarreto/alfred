@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 import app.client as api
 from app.config import get_settings
 from app.shared.forward import error_detail, safe_get
+from app.shared.google_auth import google_reauth_url
 from app.shared.location_kinds import EVERYDAY_PICK_KINDS
 from app.templates_config import templates
 from app.shared.timezone import local_today
@@ -198,6 +199,7 @@ async def calendar_page(request: Request):
         "next_month": next_month,
         "viewer_tz": viewer_tz,
         "app_tz": _app_timezone(),
+        "google_reauth_url": await google_reauth_url("google-calendar"),
     })
 
 

@@ -32,7 +32,7 @@ Free-text notes with title, tags and links, stored in Notion and mirrored.
 
 ## Calendar
 
-Events mirrored from and written through to Google Calendar (OAuth, one-time connect).
+Events mirrored from and written through to Google Calendar (OAuth, one-time connect). When the Google link expires, `/calendar` shows a warning with a sign-in link.
 
 - Create, list (default next 14 days), update, delete; all-day and timed events, locations, recurrence.
 - **Recurring events:** skip or restore one occurrence, move one occurrence to another time, end a series. Skips are Alfred-only; moves and ends are written to Google ([modules/planning.md](modules/planning.md#skipping-moving-and-ending-recurring-events)).
@@ -44,7 +44,7 @@ Events mirrored from and written through to Google Calendar (OAuth, one-time con
 
 ## Contacts
 
-Write-through cache of Google Contacts with full CRUD.
+Write-through cache of Google Contacts with full CRUD. When the Google link expires, `/contacts` shows a warning with a sign-in link.
 
 - List, search, get, create, update, delete; relationship filter (family, relative, friend, other).
 - **Birthdays:** notifications and the morning briefing use contact birthdays; timing is set in `/organizer/contact-birthday-settings` (edited on `/settings#organizer`).

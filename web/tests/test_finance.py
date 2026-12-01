@@ -2641,3 +2641,22 @@ class TestTopTagsChartOrder:
         resp = client.get("/finance/insights")
 
         assert '"labels": ["travel", "rome", "work"]' in resp.text
+
+
+class TestInsightsChartOrder:
+    def test_category_and_account_charts_keep_the_spend_order(self, client, mock_api):
+        async def fake(path, params=None):
+            if path == "/finance/transactions/by-category":
+                return {"items": [
+                    {"category_id": 2, "category_name": "Restaurant", "total": "80.00", "transaction_count": 2},
+                    {"category_id": 1, "category_name": "Groceries", "total": "10.00", "transaction_count": 1},
+                ]}
+            if path == "/finance/transactions/by-account":
+                return {"items": [{"account_name": "Wise", "total": "50.00"}, {"account_name": "Bank", "total": "5.00"}]}
+            return []
+        mock_api["get"].side_effect = fake
+
+        resp = client.get("/finance/insights")
+
+        assert '{"Restaurant": 80.0, "Groceries": 10.0}' in resp.text
+        assert '{"Wise": 50.0, "Bank": 5.0}' in resp.text

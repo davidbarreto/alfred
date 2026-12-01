@@ -45,6 +45,7 @@ Build pages from these classes instead of ad-hoc grids, so every page lines up t
 Rules that follow from it:
 
 - **No bare `grid-cols-2`** (or more) for cards: a fixed column count is what squeezes cards on a phone. Use the classes above, or a responsive pair (`grid-cols-1 sm:grid-cols-2`) inside a form.
+- **Chart data keeps the route's order**: `tojson` does not sort keys (`templates_config.py` turns Jinja's default off), so build a breakdown dict biggest first and the chart shows it that way.
 - **Never give a `<canvas>` a `height` attribute or leave it without a sized parent**: Chart.js then keeps the aspect ratio and the chart grows with the card's width.
 - **List rows on a phone**: the title keeps the width; secondary text (location, tags, date column) is hidden below `sm` (`hidden sm:inline`) or moves to the line under the title.
 - On a phone no item of a wrapping row is wider than the screen, and any group of controls inside `page-head` wraps: both come from `portal.css`, so a long `<select>` or a row of header buttons needs no per-page fix.

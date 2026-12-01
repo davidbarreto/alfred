@@ -409,7 +409,6 @@ async def _top_tags_context(report_params: dict, currency: str, group_by: str) -
         "top_tags": top,
         "tag_count": len(tag_items),
         "tag_spend": by_tag or {},
-        # Lists, not a dict: tojson sorts dict keys, which would reorder the bars alphabetically.
         "top_tags_chart": {"labels": [i["tag_name"] for i in top], "values": [float(i["total"]) for i in top]},
         "top_tags_over_time": {
             "periods": (over_time or {}).get("periods", []),

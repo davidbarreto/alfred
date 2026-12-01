@@ -830,9 +830,9 @@ class TestInsightsPageApiUsage:
 
         assert resp.status_code == 200
         assert 'id="chart-api-clients"' in resp.text
-        assert '{"n8n": 4, "unknown": 1, "web": 8}' in resp.text
-        assert '{"n8n": 0.0, "unknown": 100.0, "web": 25.0}' in resp.text
-        assert '{"n8n": 12, "unknown": 3, "web": 42}' in resp.text
+        assert '{"web": 8, "n8n": 4, "unknown": 1}' in resp.text
+        assert '{"web": 25.0, "n8n": 0.0, "unknown": 100.0}' in resp.text
+        assert '{"web": 42, "n8n": 12, "unknown": 3}' in resp.text
 
     def test_untagged_callers_get_their_own_bar(self, client, mock_api):
         summary = _api_usage(by_client=[_client_usage("unknown", requests=3)])
@@ -894,7 +894,7 @@ class TestInsightsPageMcpUsage:
         resp = self._get_page(client, mock_api, executions)
 
         assert 'id="chart-cmd-source"' in resp.text
-        assert '{"mcp": 1, "telegram": 2, "unknown": 1}' in resp.text
+        assert '{"telegram": 2, "mcp": 1, "unknown": 1}' in resp.text
 
     def test_mcp_chart_only_counts_mcp_commands(self, client, mock_api):
         executions = [
@@ -907,7 +907,7 @@ class TestInsightsPageMcpUsage:
         resp = self._get_page(client, mock_api, executions)
 
         assert 'id="chart-mcp-commands"' in resp.text
-        assert '{"note.search": 1, "task.add": 2}' in resp.text
+        assert '{"task.add": 2, "note.search": 1}' in resp.text
 
     def test_no_mcp_chart_without_mcp_commands(self, client, mock_api):
         resp = self._get_page(client, mock_api, [_cmd_execution(source="telegram")])

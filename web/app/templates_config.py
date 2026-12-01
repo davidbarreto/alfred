@@ -11,6 +11,9 @@ from app.shared.location_kinds import location_icon
 
 _DIR = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(_DIR))
+# tojson sorts dict keys by default, which reorders every chart built from a dict
+# (biggest-first breakdowns came out alphabetical): keep the order the route built.
+templates.env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 templates.env.globals["is_dev"] = get_settings().env.lower() not in ("production", "prod")
 # Cache-buster for /static/css/portal.css: browsers keep a stylesheet across deploys unless its URL changes.
 templates.env.globals["static_version"] = int((_DIR.parent / "static" / "css" / "portal.css").stat().st_mtime)

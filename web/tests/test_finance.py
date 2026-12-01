@@ -2472,3 +2472,172 @@ class TestDashboardDialogs:
         dialog = resp.text.index('<dialog id="new-txn-modal"')
         assert dialog < resp.text.index('id="new-txn-form"') < resp.text.index("</dialog>", dialog)
 
+
+
+def _by_tag(n=2):
+    names = ["travel", "rome", "work", "gifts", "health", "kids", "car"][:n]
+    return {
+        "items": [
+            {"tag_id": i + 1, "tag_name": name, "total": f"{100 - i * 10}.00", "transaction_count": 5 - min(i, 4),
+             "share_pct": float(50 - i * 5)}
+            for i, name in enumerate(names)
+        ],
+        "total_spend": "200.00", "tagged_total": "150.00", "untagged_total": "50.00", "untagged_count": 2,
+        "from_date": "2026-06-01", "to_date": "2026-06-30", "currency": "EUR",
+    }
+
+
+def _pair(a_id=1, a="travel", b_id=2, b="rome", count=3, b_with_a=100.0, lift=2.0):
+    return {
+        "tag_a_id": a_id, "tag_a": a, "tag_b_id": b_id, "tag_b": b, "transaction_count": count, "total": "90.00",
+        "a_with_b_pct": 60.0, "b_with_a_pct": b_with_a, "overlap_pct": 60.0, "lift": lift,
+    }
+
+
+def _pairs(*items):
+    return {"items": list(items), "from_date": "2026-06-01", "to_date": "2026-06-30", "currency": "EUR"}
+
+
+class TestTopTags:
+    def _fake_get(self, calls, **responses):
+        async def fake(path, params=None):
+            calls.append((path, params or {}))
+            if path == "/finance/accounts":
+                return [{"id": 1, "name": "Checking", "currency": "EUR"}]
+            return responses.get(path, [])
+        return fake
+
+    def test_dashboard_lists_top_five_tags_linking_to_their_expenses(self, client, mock_api):
+        mock_api["get"].side_effect = self._fake_get([], **{"/finance/transactions/by-tag": _by_tag(7)})
+
+        resp = client.get("/finance/?period=this month")
+
+        assert "Top tags" in resp.text
+        assert (
+            'href="/finance/transactions?type=expense&amp;tags=travel&amp;from_date=2026-06-01'
+            '&amp;to_date=2026-06-30&amp;currency=EUR"'
+        ) in resp.text
+        assert ">health</a>" in resp.text and ">kids</a>" not in resp.text
+        assert "See all 7" in resp.text
+        assert 'href="/finance/insights/tags?period=this+month&currency=EUR"' in resp.text
+
+    def test_dashboard_hides_the_card_without_tagged_spend(self, client, mock_api):
+        mock_api["get"].side_effect = self._fake_get([])
+
+        resp = client.get("/finance/")
+
+        assert "Top tags" not in resp.text
+
+    def test_insights_charts_top_tags_and_their_trend(self, client, mock_api):
+        calls = []
+        mock_api["get"].side_effect = self._fake_get(calls, **{
+            "/finance/transactions/by-tag": _by_tag(3),
+            "/finance/transactions/by-tag/over-time": {
+                "periods": ["2026-06-01"],
+                "series": [{"tag_id": 1, "tag_name": "travel", "total": "100.00",
+                            "points": [{"period": "2026-06-01", "total": "100.00"}]}],
+            },
+        })
+
+        resp = client.get("/finance/insights?period=this month")
+
+        assert 'id="chart-top-tags"' in resp.text
+        assert 'id="chart-top-tags-time"' in resp.text
+        over_time = next(p for path, p in calls if path == "/finance/transactions/by-tag/over-time")
+        assert over_time["top_n"] == 5
+        assert over_time["period"] == "this month"
+        assert "No expense in this range carries two tags at once." in resp.text
+
+    def test_insights_shows_pairs_and_overlap_grid(self, client, mock_api):
+        mock_api["get"].side_effect = self._fake_get([], **{
+            "/finance/transactions/by-tag": _by_tag(3),
+            "/finance/transactions/tag-pairs": _pairs(_pair(), _pair(a_id=1, b_id=3, b="work", count=1, b_with_a=50.0)),
+        })
+
+        resp = client.get("/finance/insights")
+
+        assert "Tags that go together" in resp.text
+        assert "rome always comes with travel" in resp.text
+        assert "50.0% of work is also travel" in resp.text
+        assert 'aria-label="Shared expenses between the top tags"' in resp.text
+        assert "tags=travel&amp;tags=rome" in resp.text
+
+    def test_insights_caps_pairs_at_five_with_see_all(self, client, mock_api):
+        pairs = [_pair(a_id=1, b_id=10 + i, b=f"t{i}") for i in range(7)]
+        mock_api["get"].side_effect = self._fake_get([], **{
+            "/finance/transactions/by-tag": _by_tag(2),
+            "/finance/transactions/tag-pairs": _pairs(*pairs),
+        })
+
+        resp = client.get("/finance/insights")
+
+        assert "travel + t4" in resp.text and "travel + t5" not in resp.text
+        assert "See all 7" in resp.text
+
+    def test_insights_skips_top_tags_without_tagged_spend(self, client, mock_api):
+        mock_api["get"].side_effect = self._fake_get([])
+
+        resp = client.get("/finance/insights")
+
+        assert 'id="top-tags"' not in resp.text
+
+    def test_tags_page_lists_every_tag_and_pair(self, client, mock_api):
+        calls = []
+        pairs = [_pair(a_id=1, b_id=10 + i, b=f"t{i}") for i in range(7)]
+        mock_api["get"].side_effect = self._fake_get(calls, **{
+            "/finance/transactions/by-tag": _by_tag(7),
+            "/finance/transactions/tag-pairs": _pairs(*pairs),
+        })
+
+        resp = client.get("/finance/insights/tags?period=this year&currency=EUR")
+
+        assert resp.status_code == 200
+        assert ">car</a>" in resp.text
+        assert "travel + t6" in resp.text
+        by_tag = next(p for path, p in calls if path == "/finance/transactions/by-tag")
+        assert by_tag == {"period": "this year", "currency": "EUR"}
+        assert 'href="/finance/insights/tags?period=this quarter' in resp.text
+
+    def test_tags_page_survives_a_failing_backend(self, client, mock_api):
+        async def fake(path, params=None):
+            raise httpx.ConnectError("boom")
+        mock_api["get"].side_effect = fake
+
+        resp = client.get("/finance/insights/tags")
+
+        assert resp.status_code == 200
+        assert "No tagged expenses in this range." in resp.text
+
+    def test_tags_page_requires_authentication(self, anon_client):
+        resp = anon_client.get("/finance/insights/tags", follow_redirects=False)
+
+        assert resp.status_code == 302
+
+
+class TestTagOverlapMatrix:
+    def test_cells_are_symmetric_with_counts_on_the_diagonal(self):
+        from app.routes.finance import _tag_overlap_matrix
+
+        tags = [{"tag_id": 1, "tag_name": "travel", "transaction_count": 5},
+                {"tag_id": 2, "tag_name": "rome", "transaction_count": 3},
+                {"tag_id": 3, "tag_name": "work", "transaction_count": 2}]
+        pairs = [{**_pair(a_id=1, b_id=2), "link": "/x"}]
+
+        rows = _tag_overlap_matrix(tags, pairs)
+
+        assert rows[0]["cells"][0] == {"self": True, "count": 5}
+        assert rows[0]["cells"][1]["count"] == rows[1]["cells"][0]["count"] == 3
+        assert rows[0]["cells"][2] == {"self": False, "count": 0, "overlap_pct": 0, "link": None}
+
+
+class TestTopTagsChartOrder:
+    def test_bars_keep_the_spend_order_not_alphabetical(self, client, mock_api):
+        async def fake(path, params=None):
+            if path == "/finance/transactions/by-tag":
+                return _by_tag(3)  # travel, rome, work: biggest first
+            return []
+        mock_api["get"].side_effect = fake
+
+        resp = client.get("/finance/insights")
+
+        assert '"labels": ["travel", "rome", "work"]' in resp.text

@@ -1953,6 +1953,393 @@
           }
         },
         {
+          "name": "04n - Spending By Tag Scoped To Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The tagged expense is the whole scoped spend', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.items.length).to.eql(1);",
+                  "    pm.expect(json.items[0].tag_name).to.eql('postmantrip');",
+                  "    pm.expect(json.items[0].total).to.eql('45.50');",
+                  "    pm.expect(json.items[0].share_pct).to.eql(100);",
+                  "    pm.expect(json.total_spend).to.eql('45.50');",
+                  "    pm.expect(json.untagged_count).to.eql(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/by-tag?from_date=2026-06-01&to_date=2026-06-30&tags=PostmanTrip",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                "by-tag"
+              ],
+              "query": [
+                {
+                  "key": "from_date",
+                  "value": "2026-06-01"
+                },
+                {
+                  "key": "to_date",
+                  "value": "2026-06-30"
+                },
+                {
+                  "key": "tags",
+                  "value": "PostmanTrip"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "04o - Tag Spending Over Time Scoped To Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('One series with a point per period', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.group_by).to.eql('day');",
+                  "    pm.expect(json.series.length).to.eql(1);",
+                  "    pm.expect(json.series[0].points.length).to.eql(json.periods.length);",
+                  "    pm.expect(json.periods).to.include('2026-06-12');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/by-tag/over-time?from_date=2026-06-01&to_date=2026-06-30&group_by=day&tags=PostmanTrip",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                "by-tag",
+                "over-time"
+              ],
+              "query": [
+                {
+                  "key": "from_date",
+                  "value": "2026-06-01"
+                },
+                {
+                  "key": "to_date",
+                  "value": "2026-06-30"
+                },
+                {
+                  "key": "group_by",
+                  "value": "day"
+                },
+                {
+                  "key": "tags",
+                  "value": "PostmanTrip"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "04p - Create Two-Tag Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('finance_pair_transaction_id', pm.response.json().id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                ""
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": {{finance_account_id}},\n  \"date\": \"2026-06-13T10:00:00\",\n  \"amount\": \"10.00\",\n  \"currency\": \"EUR\",\n  \"type\": \"expense\",\n  \"description\": \"Postman tag pair\",\n  \"tags\": [\"PostmanTrip\", \"PostmanPair\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04q - Tag Pairs Scoped To Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The two tags pair up, the bigger tag first', () => {",
+                  "    const items = pm.response.json().items;",
+                  "    pm.expect(items.length).to.eql(1);",
+                  "    pm.expect(items[0].tag_a).to.eql('postmantrip');",
+                  "    pm.expect(items[0].tag_b).to.eql('postmanpair');",
+                  "    pm.expect(items[0].transaction_count).to.eql(1);",
+                  "    pm.expect(items[0].total).to.eql('10.00');",
+                  "    pm.expect(items[0].b_with_a_pct).to.eql(100);",
+                  "    pm.expect(items[0].a_with_b_pct).to.eql(50);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/tag-pairs?from_date=2026-06-01&to_date=2026-06-30&tags=PostmanTrip",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                "tag-pairs"
+              ],
+              "query": [
+                {
+                  "key": "from_date",
+                  "value": "2026-06-01"
+                },
+                {
+                  "key": "to_date",
+                  "value": "2026-06-30"
+                },
+                {
+                  "key": "tags",
+                  "value": "PostmanTrip"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "04r - Tag Pairs Min Count Filters Them Out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A pair on one expense is below min_count 2', () => pm.expect(pm.response.json().items).to.eql([]));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/tag-pairs?from_date=2026-06-01&to_date=2026-06-30&tags=PostmanTrip&min_count=2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                "tag-pairs"
+              ],
+              "query": [
+                {
+                  "key": "from_date",
+                  "value": "2026-06-01"
+                },
+                {
+                  "key": "to_date",
+                  "value": "2026-06-30"
+                },
+                {
+                  "key": "tags",
+                  "value": "PostmanTrip"
+                },
+                {
+                  "key": "min_count",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "04s - Tag Pairs Min Count Zero Is Rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/tag-pairs?from_date=2026-06-01&to_date=2026-06-30&min_count=0",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                "tag-pairs"
+              ],
+              "query": [
+                {
+                  "key": "from_date",
+                  "value": "2026-06-01"
+                },
+                {
+                  "key": "to_date",
+                  "value": "2026-06-30"
+                },
+                {
+                  "key": "min_count",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "04t - Cleanup - Delete Two-Tag Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));",
+                  "pm.environment.unset('finance_pair_transaction_id');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/transactions/{{finance_pair_transaction_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "transactions",
+                "{{finance_pair_transaction_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "04u - Find The Pair Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const tag = pm.response.json().find(t => t.name === 'postmanpair');",
+                  "pm.test('The pair tag exists', () => pm.expect(tag).to.exist);",
+                  "pm.environment.set('finance_pair_tag_id', tag ? tag.id : 0);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/tags/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "tags",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "04v - Cleanup - Delete Pair Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));",
+                  "pm.environment.unset('finance_pair_tag_id');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/tags/{{finance_pair_tag_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "tags",
+                "{{finance_pair_tag_id}}"
+              ]
+            }
+          }
+        },
+        {
           "name": "05 - Spending Average",
           "event": [
             {

@@ -153,6 +153,24 @@ def _tag_conditions(tags: list[str] | None, tags_mode: str = "all") -> list:
     return [Transaction.tags.any(func.lower(FinanceTag.name) == name.lower()) for name in tags]
 
 
+def _spend_scope(
+    from_date: date,
+    to_date: date,
+    account_id: int | None,
+    currency: str,
+    tags: list[str] | None = None,
+    tags_mode: str = "all",
+) -> list:
+    """WHERE conditions for the expenses a spend aggregate counts in a range."""
+    conditions = [_spend_condition("expense"), Transaction.date >= from_date, Transaction.date <= to_date]
+    if currency != GLOBAL_CURRENCY:
+        conditions.append(Transaction.currency == currency)
+    if account_id is not None:
+        conditions.append(Transaction.account_id == account_id)
+    conditions.extend(_tag_conditions(tags, tags_mode))
+    return conditions
+
+
 def _filter_conditions(filters: Any, cycle_start_day: int = 1) -> list:
     """Shared WHERE-clause building for anything shaped like TransactionFilters
     (duck-typed: also used by TransactionQuery, the same filters as a request body
@@ -948,6 +966,112 @@ class TransactionRepository:
         result = await self._session.execute(query)
         key_format = "%Y-%m" if group_by == "month" else "%Y-%m-%d"
         return [(row[0].strftime(key_format), Decimal(str(row[1]))) for row in result.all()]
+
+    async def get_spending_by_tag(
+        self,
+        from_date: date,
+        to_date: date,
+        account_id: int | None = None,
+        currency: str = "EUR",
+        tags: list[str] | None = None,
+        tags_mode: str = "all",
+    ) -> list[tuple[int, str, Decimal, int]]:
+        """Spend per tag, biggest first. An expense with several tags counts once under
+        each of them, so the totals overlap. `tags` narrows to expenses carrying those
+        tags first (e.g. the other tags found on Travel expenses)."""
+        # Aliased so the tag filter's own EXISTS over finance.tags doesn't correlate to these joins.
+        link = transactions_tags.alias("link")
+        tag = aliased(FinanceTag)
+        amount_column = _spend_amount(currency)
+        query = (
+            select(tag.id, tag.name, func.coalesce(func.sum(amount_column), 0), func.count(Transaction.id))
+            .join(link, link.c.transaction_id == Transaction.id)
+            .join(tag, tag.id == link.c.tag_id)
+            .where(*_spend_scope(from_date, to_date, account_id, currency, tags, tags_mode))
+            .group_by(tag.id, tag.name)
+            .order_by(func.sum(amount_column).desc(), tag.name)
+        )
+        result = await self._session.execute(query)
+        return [(row[0], row[1], Decimal(str(row[2])), row[3]) for row in result.all()]
+
+    async def get_untagged_spending(
+        self,
+        from_date: date,
+        to_date: date,
+        account_id: int | None = None,
+        currency: str = "EUR",
+    ) -> tuple[Decimal, int]:
+        amount_column = _spend_amount(currency)
+        query = select(func.coalesce(func.sum(amount_column), 0), func.count(Transaction.id)).where(
+            *_spend_scope(from_date, to_date, account_id, currency),
+            ~Transaction.tags.any(),
+        )
+        result = await self._session.execute(query)
+        total, count = result.one()
+        return Decimal(str(total)), count
+
+    async def get_tag_spending_over_time(
+        self,
+        from_date: date,
+        to_date: date,
+        group_by: str,
+        tag_ids: list[int],
+        account_id: int | None = None,
+        currency: str = "EUR",
+        tags: list[str] | None = None,
+        tags_mode: str = "all",
+    ) -> list[tuple[str, int, Decimal]]:
+        """(period, tag id, spend) for the given tags, bucketed by day or month."""
+        if not tag_ids:
+            return []
+        link = transactions_tags.alias("link")
+        amount_column = _spend_amount(currency)
+        bucket = func.date_trunc(group_by, Transaction.date)
+        query = (
+            select(bucket, link.c.tag_id, func.coalesce(func.sum(amount_column), 0))
+            .join(link, link.c.transaction_id == Transaction.id)
+            .where(
+                *_spend_scope(from_date, to_date, account_id, currency, tags, tags_mode),
+                link.c.tag_id.in_(tag_ids),
+            )
+            .group_by(bucket, link.c.tag_id)
+            .order_by(bucket)
+        )
+        result = await self._session.execute(query)
+        key_format = "%Y-%m" if group_by == "month" else "%Y-%m-%d"
+        return [(row[0].strftime(key_format), row[1], Decimal(str(row[2]))) for row in result.all()]
+
+    async def get_tag_pairs(
+        self,
+        from_date: date,
+        to_date: date,
+        account_id: int | None = None,
+        currency: str = "EUR",
+        min_count: int = 1,
+        tags: list[str] | None = None,
+        tags_mode: str = "all",
+    ) -> list[tuple[int, str, int, str, int, Decimal]]:
+        """Pairs of tags found together on the same expenses: (tag id, name, other tag id,
+        name, shared expenses, their spend), most shared first. Each pair once (lower id first)."""
+        link_a = transactions_tags.alias("link_a")
+        link_b = transactions_tags.alias("link_b")
+        tag_a = aliased(FinanceTag)
+        tag_b = aliased(FinanceTag)
+        amount_column = _spend_amount(currency)
+        shared = func.count(Transaction.id)
+        query = (
+            select(tag_a.id, tag_a.name, tag_b.id, tag_b.name, shared, func.coalesce(func.sum(amount_column), 0))
+            .join(link_a, link_a.c.transaction_id == Transaction.id)
+            .join(link_b, and_(link_b.c.transaction_id == Transaction.id, link_a.c.tag_id < link_b.c.tag_id))
+            .join(tag_a, tag_a.id == link_a.c.tag_id)
+            .join(tag_b, tag_b.id == link_b.c.tag_id)
+            .where(*_spend_scope(from_date, to_date, account_id, currency, tags, tags_mode))
+            .group_by(tag_a.id, tag_a.name, tag_b.id, tag_b.name)
+            .having(shared >= min_count)
+            .order_by(shared.desc(), func.sum(amount_column).desc(), tag_a.name, tag_b.name)
+        )
+        result = await self._session.execute(query)
+        return [(row[0], row[1], row[2], row[3], row[4], Decimal(str(row[5]))) for row in result.all()]
 
     async def get_earliest_transaction_date(self, account_id: int | None = None) -> date | None:
         query = select(func.min(Transaction.date))

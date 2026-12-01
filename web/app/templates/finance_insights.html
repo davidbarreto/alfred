@@ -14,7 +14,7 @@
 
   {% include "_finance_range_bar.html" %}
 
-  {% if not (category_chart or time_spending or account_chart or income_expense_chart or net_worth_chart or budget_chart) %}
+  {% if not (category_chart or time_spending or account_chart or income_expense_chart or net_worth_chart or budget_chart or top_tags) %}
   <div class="bg-white border border-gray-200 rounded-lg p-6 text-sm text-gray-400 text-center">No data to chart for this range.</div>
   {% endif %}
 
@@ -43,6 +43,79 @@
     </div>
     {% endif %}
 
+  </div>
+  {% endif %}
+
+  <!-- Top tags: the biggest tags, their trend and the tags that go together. An expense
+       with several tags counts under each, so tag totals overlap. -->
+  {% if top_tags %}
+  <div class="card-row" style="--card-min: 20rem" id="top-tags">
+    <div class="bg-white border border-gray-200 rounded-lg p-4 relative group">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-medium text-gray-900">Top tags</h2>
+        <a href="/finance/insights/tags?{{ range_qs }}&currency={{ currency }}" class="text-xs text-[#378ADD] hover:underline">{% if tag_count > top_tags | length %}See all {{ tag_count }}{% else %}Details{% endif %}</a>
+      </div>
+      <div class="chart-box chart-box-lg cursor-pointer" onclick="openChartModal('top-tags')"><canvas id="chart-top-tags"></canvas></div>
+      <p class="text-xs text-gray-400 mt-2">
+        Tagged: {{ currency_symbol }}{{ tag_spend.tagged_total | money }} of {{ currency_symbol }}{{ tag_spend.total_spend | money }}
+        {% if tag_spend.untagged_count %}· {{ tag_spend.untagged_count }} untagged expense{{ "s" if tag_spend.untagged_count != 1 }}{% endif %}
+      </p>
+    </div>
+    {% if top_tags_over_time.periods %}
+    <div class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer relative group" onclick="openChartModal('top-tags-time')">
+      <i class="ti ti-arrows-maximize text-gray-300 group-hover:text-gray-500 absolute top-4 right-4 text-sm"></i>
+      <h2 class="text-sm font-medium text-gray-900 mb-3">Top tags over time <span class="text-xs font-normal text-gray-400">({{ time_label | lower }})</span></h2>
+      <div class="chart-box chart-box-lg"><canvas id="chart-top-tags-time"></canvas></div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-4" id="tag-pairs">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-sm font-medium text-gray-900">Tags that go together</h2>
+      {% if tag_pair_count > tag_pairs | length %}
+      <a href="/finance/insights/tags?{{ range_qs }}&currency={{ currency }}#pairs" class="text-xs text-[#378ADD] hover:underline">See all {{ tag_pair_count }}</a>
+      {% endif %}
+    </div>
+    {% if not tag_pairs %}
+    <p class="text-sm text-gray-400">No expense in this range carries two tags at once.</p>
+    {% else %}
+    {% if tag_matrix %}
+    <div class="table-scroll">
+      <table class="text-xs min-w-[24rem]" aria-label="Shared expenses between the top tags">
+        <thead>
+          <tr>
+            <th></th>
+            {% for row in tag_matrix %}<th class="px-2 py-1 font-medium text-gray-500 text-center">{{ row.tag.tag_name }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in tag_matrix %}
+          <tr>
+            <th class="pr-3 py-1 font-medium text-gray-500 text-left whitespace-nowrap">{{ row.tag.tag_name }}</th>
+            {% for cell in row.cells %}
+            {% if cell.self %}
+            <td class="px-2 py-1.5 text-center text-gray-300" title="{{ cell.count }} expenses with {{ row.tag.tag_name }}">{{ cell.count }}</td>
+            {% elif cell.count %}
+            <td class="p-0.5 text-center">
+              <a href="{{ cell.link }}" class="block rounded px-2 py-1 text-gray-900 hover:ring-1 hover:ring-[#378ADD]"
+                 style="background-color: rgba(55,138,221,{{ (0.12 + cell.overlap_pct / 100 * 0.6) | round(2) }})"
+                 title="{{ cell.count }} expenses with both · {{ cell.overlap_pct }}% overlap">{{ cell.count }}</a>
+            </td>
+            {% else %}
+            <td class="px-2 py-1.5 text-center text-gray-300">·</td>
+            {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="text-xs text-gray-400">Expenses carrying both tags, among the top {{ tag_matrix | length }}. Darker means the two overlap more.</p>
+    {% endif %}
+    {% set pair_list = tag_pairs %}
+    {% include "_finance_tag_pairs.html" %}
+    {% endif %}
   </div>
   {% endif %}
 
@@ -286,6 +359,67 @@ function closeChartModal() {
   }
   build(document.getElementById("chart-time"));
   registerChart("time", "Spending over time", build);
+})();
+{% endif %}
+
+{% if top_tags_chart.labels %}
+(function() {
+  const data = {{ top_tags_chart | tojson }};
+  function build(canvas) {
+    return new Chart(canvas, {
+      type: "bar",
+      data: {
+        labels: data.labels,
+        datasets: [{ data: data.values, backgroundColor: PALETTE.slice(0, data.labels.length), borderRadius: 3, borderSkipped: false }]
+      },
+      options: {
+        indexAxis: "y",
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: ctx => ` ${CURRENCY_SYMBOL}${fmtMoney(ctx.parsed.x)}` } }
+        },
+        scales: {
+          x: { grid: { color: "#F3F4F6" }, ticks: { font: { size: 10 }, callback: v => CURRENCY_SYMBOL + v.toLocaleString("en-US") } },
+          y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+        }
+      }
+    });
+  }
+  build(document.getElementById("chart-top-tags"));
+  registerChart("top-tags", "Top tags", build);
+})();
+{% endif %}
+
+{% if top_tags_over_time.periods %}
+(function() {
+  const data = {{ top_tags_over_time | tojson }};
+  function build(canvas) {
+    return new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: data.periods,
+        datasets: data.series.map((s, i) => ({
+          label: s.name, data: s.points, borderColor: PALETTE[i % PALETTE.length],
+          backgroundColor: PALETTE[i % PALETTE.length], tension: 0.2, pointRadius: 2
+        }))
+      },
+      options: {
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } },
+          tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${CURRENCY_SYMBOL}${fmtMoney(ctx.parsed.y)}` } }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+          y: { grid: { color: "#F3F4F6" }, ticks: { font: { size: 10 }, callback: v => CURRENCY_SYMBOL + v.toLocaleString("en-US") } }
+        }
+      }
+    });
+  }
+  build(document.getElementById("chart-top-tags-time"));
+  registerChart("top-tags-time", "Top tags over time", build);
 })();
 {% endif %}
 

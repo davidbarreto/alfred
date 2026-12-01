@@ -30,10 +30,16 @@ from app.features.finance.transactions.schemas import (
     SpendingAverageResponse,
     SpendingByAccountResponse,
     SpendingByCategoryResponse,
+    SpendingByTagResponse,
     SpendingOverTimeItem,
     SpendingOverTimeResponse,
     SpendingReportResponse,
     SpendingTopResponse,
+    TagPairItem,
+    TagPairsResponse,
+    TagSpendingItem,
+    TagSpendingOverTimeResponse,
+    TagSpendingSeries,
     TransactionBackfillEurResponse,
     TransactionCountItem,
     TransactionCoverageResponse,
@@ -49,6 +55,34 @@ from app.features.finance.transactions.schemas import (
 )
 from app.features.travel.default_tags import TripDefaultTagService
 from app.shared.utils.timezone import local_today
+
+
+def _pct(part: Decimal | int, whole: Decimal | int) -> float:
+    return round(float(part) / float(whole) * 100, 1) if whole else 0.0
+
+
+def _tag_pair(
+    row: tuple[int, str, int, str, int, Decimal], counts: dict[int, int], expense_count: int
+) -> TagPairItem:
+    """One pair of tags with its association measures. The tag on more expenses goes
+    first, so b_with_a_pct reads "the smaller tag comes with the bigger one N% of the time"."""
+    a_id, a_name, b_id, b_name, shared, total = row
+    count_a, count_b = counts.get(a_id, shared), counts.get(b_id, shared)
+    if count_b > count_a:
+        a_id, a_name, b_id, b_name, count_a, count_b = b_id, b_name, a_id, a_name, count_b, count_a
+    lift = shared * expense_count / (count_a * count_b) if count_a and count_b else 0.0
+    return TagPairItem(
+        tag_a_id=a_id,
+        tag_a=a_name,
+        tag_b_id=b_id,
+        tag_b=b_name,
+        transaction_count=shared,
+        total=total,
+        a_with_b_pct=_pct(shared, count_a),
+        b_with_a_pct=_pct(shared, count_b),
+        overlap_pct=_pct(shared, count_a + count_b - shared),
+        lift=round(lift, 2),
+    )
 
 
 def _account_delta(type_: str, amount: Decimal) -> Decimal:
@@ -722,6 +756,95 @@ class TransactionService:
             currency=filters.currency,
             group_by=group_by,
         )
+
+    async def spending_by_tag(self, filters: AnalyticsFilters) -> SpendingByTagResponse:
+        from_date, to_date = await self._resolve_period(filters)
+        scope = {"from_date": from_date, "to_date": to_date, "account_id": filters.account_id, "currency": filters.currency}
+        rows = await self._repo.get_spending_by_tag(**scope, tags=filters.tags, tags_mode=filters.tags_mode)
+        total_spend, _ = await self._repo.get_spending_total(
+            **scope, tags=filters.tags, tags_mode=filters.tags_mode
+        )
+        if filters.tags:
+            # Inside a tag selection every expense is tagged by definition.
+            untagged_total, untagged_count = Decimal("0"), 0
+        else:
+            untagged_total, untagged_count = await self._repo.get_untagged_spending(**scope)
+        items = [
+            TagSpendingItem(
+                tag_id=tag_id,
+                tag_name=name,
+                total=total,
+                transaction_count=count,
+                share_pct=_pct(total, total_spend),
+            )
+            for tag_id, name, total, count in rows
+        ]
+        logger.debug("Spending by tag: %d tags %s..%s", len(items), from_date, to_date)
+        return SpendingByTagResponse(
+            items=items,
+            total_spend=total_spend,
+            tagged_total=total_spend - untagged_total,
+            untagged_total=untagged_total,
+            untagged_count=untagged_count,
+            from_date=from_date,
+            to_date=to_date,
+            currency=filters.currency,
+        )
+
+    async def tag_spending_over_time(self, filters: AnalyticsFilters, group_by: str) -> TagSpendingOverTimeResponse:
+        """Spend over time of the top_n tags by spend in the range, zero-filled so every
+        series has a point for every period any of them has."""
+        from_date, to_date = await self._resolve_period(filters)
+        scope = {
+            "from_date": from_date, "to_date": to_date, "account_id": filters.account_id,
+            "currency": filters.currency, "tags": filters.tags, "tags_mode": filters.tags_mode,
+        }
+        top = (await self._repo.get_spending_by_tag(**scope))[: filters.top_n]
+        rows = await self._repo.get_tag_spending_over_time(
+            **scope, group_by=group_by, tag_ids=[tag_id for tag_id, *_ in top]
+        )
+        periods = sorted({period for period, _, _ in rows})
+        by_tag: dict[int, dict[str, Decimal]] = {}
+        for period, tag_id, total in rows:
+            by_tag.setdefault(tag_id, {})[period] = total
+        series = [
+            TagSpendingSeries(
+                tag_id=tag_id,
+                tag_name=name,
+                total=total,
+                points=[
+                    SpendingOverTimeItem(period=p, total=by_tag.get(tag_id, {}).get(p, Decimal("0"))) for p in periods
+                ],
+            )
+            for tag_id, name, total, _ in top
+        ]
+        return TagSpendingOverTimeResponse(
+            periods=periods,
+            series=series,
+            from_date=from_date,
+            to_date=to_date,
+            currency=filters.currency,
+            group_by=group_by,
+        )
+
+    async def tag_pairs(self, filters: AnalyticsFilters, min_count: int = 1) -> TagPairsResponse:
+        """Tags that go together: pairs found on the same expenses, with how strongly
+        each implies the other and how much more often they meet than chance."""
+        from_date, to_date = await self._resolve_period(filters)
+        scope = {
+            "from_date": from_date, "to_date": to_date, "account_id": filters.account_id,
+            "currency": filters.currency, "tags": filters.tags, "tags_mode": filters.tags_mode,
+        }
+        pairs = await self._repo.get_tag_pairs(**scope, min_count=min_count)
+        items: list[TagPairItem] = []
+        if pairs:
+            counts = {tag_id: count for tag_id, _, _, count in await self._repo.get_spending_by_tag(**scope)}
+            _, expense_count = await self._repo.get_spending_total(
+                from_date=from_date, to_date=to_date, account_id=filters.account_id, currency=filters.currency,
+                tags=filters.tags, tags_mode=filters.tags_mode,
+            )
+            items = [_tag_pair(row, counts, expense_count) for row in pairs]
+        return TagPairsResponse(items=items, from_date=from_date, to_date=to_date, currency=filters.currency)
 
     async def spending_by_account(self, filters: AnalyticsFilters) -> SpendingByAccountResponse:
         from_date, to_date = await self._resolve_period(filters)

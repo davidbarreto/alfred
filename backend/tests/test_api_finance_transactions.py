@@ -742,3 +742,107 @@ class TestBulkEditRoutes:
     @pytest.mark.parametrize("path", ["/bulk-edit/preview", "/bulk-edit", "/bulk-edit/revert"])
     def test_requires_auth(self, bulk_client, path):
         assert bulk_client.post(f"/finance/transactions{path}", json={}).status_code == 403
+
+
+def _by_tag_response():
+    from app.features.finance.transactions.schemas import SpendingByTagResponse, TagSpendingItem
+
+    return SpendingByTagResponse(
+        items=[TagSpendingItem(tag_id=1, tag_name="travel", total=Decimal("120.00"), transaction_count=3, share_pct=60.0)],
+        total_spend=Decimal("200.00"), tagged_total=Decimal("120.00"),
+        untagged_total=Decimal("80.00"), untagged_count=2,
+        from_date=date(2026, 6, 1), to_date=date(2026, 6, 30), currency="EUR",
+    )
+
+
+class TestSpendingByTag:
+    def test_returns_tags_with_shares(self, client, mock_txn_service):
+        mock_txn_service.spending_by_tag.return_value = _by_tag_response()
+        response = client.get("/finance/transactions/by-tag", headers=AUTH)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["items"][0]["tag_name"] == "travel"
+        assert data["items"][0]["share_pct"] == 60.0
+        assert data["untagged_total"] == "80.00"
+
+    def test_range_and_tags_forwarded(self, client, mock_txn_service):
+        mock_txn_service.spending_by_tag.return_value = _by_tag_response()
+        client.get("/finance/transactions/by-tag?period=this+year&tags=travel&currency=pln", headers=AUTH)
+        filters = mock_txn_service.spending_by_tag.call_args[0][0]
+        assert filters.period == "this year"
+        assert filters.tags == ["travel"]
+        assert filters.currency == "PLN"
+
+    def test_requires_auth(self, client):
+        assert client.get("/finance/transactions/by-tag").status_code == 403
+
+
+class TestTagSpendingOverTime:
+    def _response(self):
+        from app.features.finance.transactions.schemas import TagSpendingOverTimeResponse, TagSpendingSeries
+
+        return TagSpendingOverTimeResponse(
+            periods=["2026-05", "2026-06"],
+            series=[TagSpendingSeries(
+                tag_id=1, tag_name="travel", total=Decimal("50.00"),
+                points=[SpendingOverTimeItem(period="2026-05", total=Decimal("0")),
+                        SpendingOverTimeItem(period="2026-06", total=Decimal("50.00"))],
+            )],
+            from_date=date(2026, 5, 1), to_date=date(2026, 6, 30), currency="EUR", group_by="month",
+        )
+
+    def test_returns_series(self, client, mock_txn_service):
+        mock_txn_service.tag_spending_over_time.return_value = self._response()
+        response = client.get("/finance/transactions/by-tag/over-time", headers=AUTH)
+        assert response.status_code == 200
+        assert response.json()["series"][0]["points"][1]["total"] == "50.00"
+
+    def test_defaults_to_month_and_top_five(self, client, mock_txn_service):
+        mock_txn_service.tag_spending_over_time.return_value = self._response()
+        client.get("/finance/transactions/by-tag/over-time", headers=AUTH)
+        filters, group_by = mock_txn_service.tag_spending_over_time.call_args[0]
+        assert group_by == "month"
+        assert filters.top_n == 5
+
+    def test_group_by_and_top_n_forwarded(self, client, mock_txn_service):
+        mock_txn_service.tag_spending_over_time.return_value = self._response()
+        client.get("/finance/transactions/by-tag/over-time?group_by=day&top_n=3", headers=AUTH)
+        filters, group_by = mock_txn_service.tag_spending_over_time.call_args[0]
+        assert group_by == "day"
+        assert filters.top_n == 3
+
+    def test_requires_auth(self, client):
+        assert client.get("/finance/transactions/by-tag/over-time").status_code == 403
+
+
+class TestTagPairs:
+    def _response(self):
+        from app.features.finance.transactions.schemas import TagPairItem, TagPairsResponse
+
+        return TagPairsResponse(
+            items=[TagPairItem(
+                tag_a_id=1, tag_a="travel", tag_b_id=2, tag_b="rome", transaction_count=4,
+                total=Decimal("90.00"), a_with_b_pct=40.0, b_with_a_pct=100.0, overlap_pct=40.0, lift=2.5,
+            )],
+            from_date=date(2026, 6, 1), to_date=date(2026, 6, 30), currency="EUR",
+        )
+
+    def test_returns_pairs(self, client, mock_txn_service):
+        mock_txn_service.tag_pairs.return_value = self._response()
+        response = client.get("/finance/transactions/tag-pairs", headers=AUTH)
+        assert response.status_code == 200
+        item = response.json()["items"][0]
+        assert (item["tag_a"], item["tag_b"], item["b_with_a_pct"]) == ("travel", "rome", 100.0)
+
+    def test_min_count_forwarded_and_defaults_to_one(self, client, mock_txn_service):
+        mock_txn_service.tag_pairs.return_value = self._response()
+        client.get("/finance/transactions/tag-pairs", headers=AUTH)
+        assert mock_txn_service.tag_pairs.call_args[0][1] == 1
+        client.get("/finance/transactions/tag-pairs?min_count=3", headers=AUTH)
+        assert mock_txn_service.tag_pairs.call_args[0][1] == 3
+
+    def test_min_count_below_one_is_rejected(self, client, mock_txn_service):
+        assert client.get("/finance/transactions/tag-pairs?min_count=0", headers=AUTH).status_code == 422
+
+    def test_requires_auth(self, client):
+        assert client.get("/finance/transactions/tag-pairs").status_code == 403

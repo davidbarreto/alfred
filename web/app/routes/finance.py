@@ -225,6 +225,61 @@ def _budget_chart(budgets: list, tag_budgets: list | None = None) -> dict:
     return chart
 
 
+_TOP_TAGS = 5
+
+
+def _tagged_txns_link(tags: list[str], report: dict, currency: str) -> str:
+    """The expense list behind a tag figure: the expenses carrying every one of `tags` in the range."""
+    params = {
+        "type": "expense", "tags": tags, "from_date": report.get("from_date"), "to_date": report.get("to_date"),
+        "currency": currency,
+    }
+    return "/finance/transactions?" + urlencode({k: v for k, v in params.items() if v}, doseq=True)
+
+
+def _tag_spend_items(by_tag: dict | None, currency: str) -> list[dict]:
+    """Spend per tag (biggest first), each with the link to its expenses and its bar width."""
+    by_tag = by_tag or {}
+    items = by_tag.get("items", [])
+    widest = max((float(i["total"]) for i in items), default=0) or 1
+    return [
+        {**i, "link": _tagged_txns_link([i["tag_name"]], by_tag, currency), "bar_pct": round(float(i["total"]) / widest * 100, 1)}
+        for i in items
+    ]
+
+
+def _tag_pair_items(pairs: dict | None, currency: str) -> list[dict]:
+    pairs = pairs or {}
+    return [
+        {**p, "link": _tagged_txns_link([p["tag_a"], p["tag_b"]], pairs, currency)}
+        for p in pairs.get("items", [])
+    ]
+
+
+def _tag_overlap_matrix(tags: list[dict], pairs: list[dict]) -> list[dict]:
+    """Rows of a tag-by-tag grid for the given (top) tags: each cell is the pair's shared
+    expenses, shaded by how much the two overlap; the diagonal is the tag's own count."""
+    by_pair = {}
+    for p in pairs:
+        by_pair[(p["tag_a_id"], p["tag_b_id"])] = by_pair[(p["tag_b_id"], p["tag_a_id"])] = p
+    rows = []
+    for row_tag in tags:
+        cells = []
+        for col_tag in tags:
+            if row_tag["tag_id"] == col_tag["tag_id"]:
+                cells.append({"self": True, "count": row_tag["transaction_count"]})
+                continue
+            pair = by_pair.get((row_tag["tag_id"], col_tag["tag_id"]))
+            cells.append({
+                "self": False,
+                "count": pair["transaction_count"] if pair else 0,
+                "overlap_pct": pair["overlap_pct"] if pair else 0,
+                "link": pair["link"] if pair else None,
+            })
+        rows.append({"tag": row_tag, "cells": cells})
+    return rows
+
+
 @router.get("/", response_class=HTMLResponse)
 async def finance_page(request: Request):
     range_params = _range_params(request)
@@ -233,7 +288,7 @@ async def finance_page(request: Request):
 
     (
         accounts, categories, tags, currencies, spending, income, by_category, transactions, budgets, recurring,
-        tag_budgets,
+        tag_budgets, by_tag,
     ) = await asyncio.gather(
         _try_get("/finance/accounts", {"is_active": "true"}),
         _try_get("/finance/categories"),
@@ -246,6 +301,7 @@ async def finance_page(request: Request):
         _try_get("/finance/budgets/status") if currency == "EUR" else _none(),  # budgets are EUR-scoped
         _try_get("/finance/recurring-transactions"),
         _try_get("/finance/budgets/tag-status") if currency == "EUR" else _none(),
+        _try_get("/finance/transactions/by-tag", report_params),
     )
     errors = [
         name
@@ -283,6 +339,7 @@ async def finance_page(request: Request):
         "spending": spending,
         "income": income,
         "category_items": category_items,
+        "tag_items": _tag_spend_items(by_tag, currency),
         "max_total": max_total,
         "top_category": top_category,
         "transactions": transactions,
@@ -335,6 +392,59 @@ async def _tag_insights(request: Request, report_params: dict, group_by: str) ->
     return context
 
 
+async def _top_tags_context(report_params: dict, currency: str, group_by: str) -> dict:
+    """Context for the "Top tags" insights cards: the biggest tags, their spend over time
+    and the tags that go together (pairs on the same expenses)."""
+    by_tag, over_time, pairs = await asyncio.gather(
+        _try_get("/finance/transactions/by-tag", report_params),
+        _try_get(
+            "/finance/transactions/by-tag/over-time", {**report_params, "group_by": group_by, "top_n": _TOP_TAGS}
+        ),
+        _try_get("/finance/transactions/tag-pairs", report_params),
+    )
+    tag_items = _tag_spend_items(by_tag, currency)
+    pair_items = _tag_pair_items(pairs, currency)
+    top = tag_items[:_TOP_TAGS]
+    return {
+        "top_tags": top,
+        "tag_count": len(tag_items),
+        "tag_spend": by_tag or {},
+        # Lists, not a dict: tojson sorts dict keys, which would reorder the bars alphabetically.
+        "top_tags_chart": {"labels": [i["tag_name"] for i in top], "values": [float(i["total"]) for i in top]},
+        "top_tags_over_time": {
+            "periods": (over_time or {}).get("periods", []),
+            "series": [
+                {"name": s["tag_name"], "points": [float(p["total"]) for p in s["points"]]}
+                for s in (over_time or {}).get("series", [])
+            ],
+        },
+        "tag_pairs": pair_items[:_TOP_TAGS],
+        "tag_pair_count": len(pair_items),
+        "tag_matrix": _tag_overlap_matrix(top, pair_items) if len(top) > 1 and pair_items else [],
+    }
+
+
+@router.get("/insights/tags", response_class=HTMLResponse)
+async def finance_tag_insights_page(request: Request):
+    """Every tag's spend and every pair of tags that go together, for the range."""
+    range_params = _range_params(request)
+    currency = _resolve_currency(request)
+    report_params = {**range_params, "currency": currency}
+    accounts, currencies, by_tag, pairs = await asyncio.gather(
+        _try_get("/finance/accounts", {"is_active": "true"}),
+        _try_get("/finance/currencies"),
+        _try_get("/finance/transactions/by-tag", report_params),
+        _try_get("/finance/transactions/tag-pairs", report_params),
+    )
+    return templates.TemplateResponse(request, "finance_insights_tags.html", {
+        **_period_context("/finance/insights/tags", currency, range_params),
+        **_currency_context(accounts or [], currencies or [], currency),
+        "tag_items": _tag_spend_items(by_tag, currency),
+        "tag_spend": by_tag or {},
+        "tag_pairs": _tag_pair_items(pairs, currency),
+    })
+
+
 @router.get("/insights", response_class=HTMLResponse)
 async def finance_insights_page(request: Request):
     range_params = _range_params(request)
@@ -376,11 +486,15 @@ async def finance_insights_page(request: Request):
         _try_get("/finance/budgets/tag-status") if currency == "EUR" else _none(),
     )
 
-    tag_section = await _tag_insights(request, report_params, group_by)
+    tag_section, top_tags = await asyncio.gather(
+        _tag_insights(request, report_params, group_by),
+        _top_tags_context(report_params, currency, group_by),
+    )
 
     return templates.TemplateResponse(request, "finance_insights.html", {
         **_period_context("/finance/insights", currency, range_params),
         **tag_section,
+        **top_tags,
         **_currency_context(accounts or [], currencies or [], currency),
         "time_label": "Month" if group_by_month else "Day",
         "category_chart": {

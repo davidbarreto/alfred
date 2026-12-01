@@ -100,7 +100,9 @@
   </div>
 
   <!-- Category breakdown beside the recent transactions (stacked below lg) -->
-  <div class="{% if category_items %}split{% endif %}">
+  <div class="{% if category_items or tag_items %}split{% endif %}">
+  {% if category_items or tag_items %}
+  <div class="card-stack">
   {% if category_items %}
   <div class="bg-white border border-gray-200 rounded-lg p-4">
     <h2 class="text-sm font-medium text-gray-900 mb-4">Category breakdown</h2>
@@ -120,6 +122,34 @@
       </div>
       {% endfor %}
     </div>
+  </div>
+  {% endif %}
+
+  {% if tag_items %}
+  <!-- Top tags: an expense with several tags counts under each, so shares can add up past 100% -->
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-sm font-medium text-gray-900">Top tags</h2>
+      <a href="/finance/insights/tags?{{ range_qs }}&currency={{ currency }}" class="text-xs text-[#378ADD] hover:underline">{% if tag_items | length > 5 %}See all {{ tag_items | length }}{% else %}Details{% endif %}</a>
+    </div>
+    <div class="space-y-3">
+      {% for item in tag_items[:5] %}
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <a href="{{ item.link }}" class="font-medium text-gray-700 hover:text-[#378ADD] hover:underline">{{ item.tag_name }}</a>
+          <span class="text-gray-400">
+            {{ currency_symbol }}{{ item.total | money }}
+            <span class="text-gray-300 ml-1">({{ item.share_pct }}% · {{ item.transaction_count }})</span>
+          </span>
+        </div>
+        <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full bg-[#BA7517] rounded-full" style="width: {{ item.bar_pct }}%"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
   </div>
   {% endif %}
 

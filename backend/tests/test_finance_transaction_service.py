@@ -1691,3 +1691,83 @@ class TestBackfillAmountEur:
         assert result.updated_count == 0
         assert result.failed_count == 0
         assert result.remaining_count == 0
+
+
+class TestTagAnalytics:
+    _FILTERS = dict(from_date=date(2026, 6, 1), to_date=date(2026, 6, 30))
+
+    async def test_spending_by_tag_shares_and_untagged(self, service):
+        service._repo.get_spending_by_tag.return_value = [
+            (1, "travel", Decimal("150"), 3), (2, "rome", Decimal("50"), 1),
+        ]
+        service._repo.get_spending_total.return_value = (Decimal("200"), 6)
+        service._repo.get_untagged_spending.return_value = (Decimal("40"), 2)
+
+        result = await service.spending_by_tag(AnalyticsFilters(**self._FILTERS))
+
+        assert [(i.tag_name, i.share_pct) for i in result.items] == [("travel", 75.0), ("rome", 25.0)]
+        assert result.total_spend == Decimal("200")
+        assert result.tagged_total == Decimal("160")
+        assert (result.untagged_total, result.untagged_count) == (Decimal("40"), 2)
+
+    async def test_spending_by_tag_with_no_spend_has_zero_shares(self, service):
+        service._repo.get_spending_by_tag.return_value = []
+        service._repo.get_spending_total.return_value = (Decimal("0"), 0)
+        service._repo.get_untagged_spending.return_value = (Decimal("0"), 0)
+
+        result = await service.spending_by_tag(AnalyticsFilters(**self._FILTERS))
+
+        assert result.items == []
+        assert result.tagged_total == Decimal("0")
+
+    async def test_spending_by_tag_inside_a_selection_has_no_untagged(self, service):
+        service._repo.get_spending_by_tag.return_value = [(1, "travel", Decimal("100"), 2)]
+        service._repo.get_spending_total.return_value = (Decimal("100"), 2)
+
+        result = await service.spending_by_tag(AnalyticsFilters(**self._FILTERS, tags=["travel"]))
+
+        service._repo.get_untagged_spending.assert_not_called()
+        assert result.untagged_total == Decimal("0")
+        assert service._repo.get_spending_by_tag.call_args.kwargs["tags"] == ["travel"]
+
+    async def test_over_time_takes_top_n_tags_and_zero_fills(self, service):
+        service._repo.get_spending_by_tag.return_value = [
+            (1, "travel", Decimal("150"), 3), (2, "rome", Decimal("50"), 1), (3, "work", Decimal("10"), 1),
+        ]
+        service._repo.get_tag_spending_over_time.return_value = [
+            ("2026-05", 1, Decimal("100")), ("2026-06", 1, Decimal("50")), ("2026-06", 2, Decimal("50")),
+        ]
+
+        result = await service.tag_spending_over_time(AnalyticsFilters(**self._FILTERS, top_n=2), "month")
+
+        assert service._repo.get_tag_spending_over_time.call_args.kwargs["tag_ids"] == [1, 2]
+        assert result.periods == ["2026-05", "2026-06"]
+        assert [s.tag_name for s in result.series] == ["travel", "rome"]
+        assert [p.total for p in result.series[1].points] == [Decimal("0"), Decimal("50")]
+
+    async def test_pairs_put_the_bigger_tag_first_and_measure_association(self, service):
+        # 10 expenses: travel on 5, rome on 2, both on 2 -> rome always comes with travel.
+        service._repo.get_tag_pairs.return_value = [(2, "rome", 1, "travel", 2, Decimal("90"))]
+        service._repo.get_spending_by_tag.return_value = [
+            (1, "travel", Decimal("300"), 5), (2, "rome", Decimal("90"), 2),
+        ]
+        service._repo.get_spending_total.return_value = (Decimal("500"), 10)
+
+        result = await service.tag_pairs(AnalyticsFilters(**self._FILTERS))
+
+        pair = result.items[0]
+        assert (pair.tag_a, pair.tag_b) == ("travel", "rome")
+        assert pair.a_with_b_pct == 40.0
+        assert pair.b_with_a_pct == 100.0
+        assert pair.overlap_pct == 40.0
+        assert pair.lift == 2.0
+        assert pair.total == Decimal("90")
+
+    async def test_pairs_forward_min_count_and_skip_counts_when_empty(self, service):
+        service._repo.get_tag_pairs.return_value = []
+
+        result = await service.tag_pairs(AnalyticsFilters(**self._FILTERS), min_count=3)
+
+        assert result.items == []
+        assert service._repo.get_tag_pairs.call_args.kwargs["min_count"] == 3
+        service._repo.get_spending_by_tag.assert_not_called()

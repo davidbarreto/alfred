@@ -481,6 +481,74 @@ class SpendingOverTimeResponse(BaseModel):
     group_by: str
 
 
+class TagSpendingItem(BaseModel):
+    tag_id: int
+    tag_name: str
+    total: Decimal
+    transaction_count: int
+    share_pct: float
+    """This tag's spend as a percentage of all spend in the range. Tags overlap (one
+    expense can carry several), so the shares of all tags can add up to more than 100."""
+
+
+class SpendingByTagResponse(BaseModel):
+    items: list[TagSpendingItem]
+    """Every tag with spend in the range, biggest first."""
+    total_spend: Decimal
+    tagged_total: Decimal
+    """Spend carrying at least one tag, each expense counted once."""
+    untagged_total: Decimal
+    untagged_count: int
+    from_date: date
+    to_date: date
+    currency: str
+
+
+class TagSpendingSeries(BaseModel):
+    tag_id: int
+    tag_name: str
+    total: Decimal
+    points: list[SpendingOverTimeItem]
+    """One point per period of the response, zero where the tag had no spend."""
+
+
+class TagSpendingOverTimeResponse(BaseModel):
+    periods: list[str]
+    series: list[TagSpendingSeries]
+    """The top_n tags by spend in the range, biggest first."""
+    from_date: date
+    to_date: date
+    currency: str
+    group_by: str
+
+
+class TagPairItem(BaseModel):
+    """Two tags carried by the same expenses. tag_a is the one on more expenses."""
+    tag_a_id: int
+    tag_a: str
+    tag_b_id: int
+    tag_b: str
+    transaction_count: int
+    total: Decimal
+    """Spend of the expenses carrying both tags."""
+    a_with_b_pct: float
+    """Share of tag_a's expenses that also carry tag_b."""
+    b_with_a_pct: float
+    """Share of tag_b's expenses that also carry tag_a (100 means tag_b always comes with tag_a)."""
+    overlap_pct: float
+    """Jaccard overlap: expenses with both over expenses with either."""
+    lift: float
+    """How much more often the two meet than chance would give (1.0 = independent)."""
+
+
+class TagPairsResponse(BaseModel):
+    items: list[TagPairItem]
+    """Most shared expenses first."""
+    from_date: date
+    to_date: date
+    currency: str
+
+
 class UnmatchedTransferAccount(BaseModel):
     id: int
     name: str

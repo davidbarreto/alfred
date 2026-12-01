@@ -20,9 +20,12 @@ from app.features.finance.transactions.schemas import (
     SpendingAverageResponse,
     SpendingByAccountResponse,
     SpendingByCategoryResponse,
+    SpendingByTagResponse,
     SpendingOverTimeResponse,
     SpendingReportResponse,
     SpendingTopResponse,
+    TagPairsResponse,
+    TagSpendingOverTimeResponse,
     TransactionBackfillEurResponse,
     TransactionBulkEditPreview,
     TransactionBulkEditPreviewRequest,
@@ -110,6 +113,33 @@ async def spending_over_time(
     group_by: Annotated[Literal["day", "month"], Query()] = "day",
 ):
     return await service.spending_over_time(filters, group_by)
+
+
+@router.get("/by-tag", response_model=SpendingByTagResponse)
+async def spending_by_tag(
+    service: TransactionServiceDep, filters: AnalyticsFilters = Depends()
+):
+    return await service.spending_by_tag(filters)
+
+
+@router.get("/by-tag/over-time", response_model=TagSpendingOverTimeResponse)
+async def tag_spending_over_time(
+    service: TransactionServiceDep,
+    filters: AnalyticsFilters = Depends(),
+    group_by: Annotated[Literal["day", "month"], Query()] = "month",
+):
+    """Spend over time of the top_n tags (default 5) by spend in the range."""
+    return await service.tag_spending_over_time(filters, group_by)
+
+
+@router.get("/tag-pairs", response_model=TagPairsResponse)
+async def tag_pairs(
+    service: TransactionServiceDep,
+    filters: AnalyticsFilters = Depends(),
+    min_count: Annotated[int, Query(ge=1)] = 1,
+):
+    """Tags that go together: pairs of tags carried by the same expenses."""
+    return await service.tag_pairs(filters, min_count)
 
 
 @router.get("/coverage", response_model=TransactionCoverageResponse)

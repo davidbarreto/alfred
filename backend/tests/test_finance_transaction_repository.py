@@ -1649,3 +1649,76 @@ class TestApplyBulkWrite:
 
         assert session.execute.await_count == 1
         session.commit.assert_awaited_once()
+
+
+class TestTagAnalyticsQueries:
+    @staticmethod
+    def _sql(session) -> str:
+        return str(session.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True}))
+
+    async def test_spending_by_tag_groups_by_tag_and_sums_magnitudes(self):
+        session = _make_session()
+        session.execute.return_value = _rows_all([(1, "travel", 120.5, 3)])
+        rows = await TransactionRepository(session).get_spending_by_tag(date(2026, 6, 1), date(2026, 6, 30))
+        assert rows == [(1, "travel", Decimal("120.5"), 3)]
+        sql = self._sql(session)
+        assert "sum(abs(finance.transactions.amount))" in sql.lower()
+        assert "GROUP BY tags_1.id, tags_1.name" in sql
+
+    async def test_spending_by_tag_filter_does_not_correlate_to_the_grouped_tag(self):
+        """The tag filter's EXISTS must look at every tag of the expense, not only the
+        one being grouped: Rome spend inside Travel needs Travel on the same expense."""
+        session = _make_session()
+        session.execute.return_value = _rows_all([])
+        await TransactionRepository(session).get_spending_by_tag(
+            date(2026, 6, 1), date(2026, 6, 30), tags=["Travel"]
+        )
+        sql = self._sql(session)
+        tag_filter = sql[sql.rindex("EXISTS (SELECT 1"):]
+        assert "FROM finance.tags, finance.transactions_tags" in tag_filter
+        assert "lower(finance.tags.name) = 'travel'" in tag_filter
+        assert "JOIN finance.tags AS tags_1" in sql
+
+    async def test_global_currency_sums_eur_without_currency_filter(self):
+        session = _make_session()
+        session.execute.return_value = _rows_all([])
+        await TransactionRepository(session).get_spending_by_tag(
+            date(2026, 6, 1), date(2026, 6, 30), currency="GLOBAL"
+        )
+        sql = self._sql(session)
+        assert "amount_eur" in sql
+        assert "finance.transactions.currency =" not in sql
+
+    async def test_untagged_spending_counts_expenses_without_tags(self):
+        session = _make_session()
+        session.execute.return_value = _one_result((Decimal("80"), 2))
+        total, count = await TransactionRepository(session).get_untagged_spending(date(2026, 6, 1), date(2026, 6, 30))
+        assert (total, count) == (Decimal("80"), 2)
+        assert "NOT (EXISTS" in self._sql(session)
+
+    async def test_tag_spending_over_time_buckets_only_the_given_tags(self):
+        session = _make_session()
+        session.execute.return_value = _rows_all([(datetime(2026, 6, 1), 1, 30)])
+        rows = await TransactionRepository(session).get_tag_spending_over_time(
+            date(2026, 6, 1), date(2026, 6, 30), "month", tag_ids=[1, 2]
+        )
+        assert rows == [("2026-06", 1, Decimal("30"))]
+        sql = self._sql(session)
+        assert "date_trunc('month'" in sql
+        assert "link.tag_id IN (1, 2)" in sql
+
+    async def test_tag_spending_over_time_without_tags_skips_the_query(self):
+        session = _make_session()
+        assert await TransactionRepository(session).get_tag_spending_over_time(
+            date(2026, 6, 1), date(2026, 6, 30), "month", tag_ids=[]
+        ) == []
+        session.execute.assert_not_called()
+
+    async def test_tag_pairs_self_joins_each_pair_once(self):
+        session = _make_session()
+        session.execute.return_value = _rows_all([(1, "travel", 2, "rome", 4, 90)])
+        rows = await TransactionRepository(session).get_tag_pairs(date(2026, 6, 1), date(2026, 6, 30), min_count=2)
+        assert rows == [(1, "travel", 2, "rome", 4, Decimal("90"))]
+        sql = self._sql(session)
+        assert "link_a.tag_id < link_b.tag_id" in sql
+        assert "HAVING count(finance.transactions.id) >= 2" in sql

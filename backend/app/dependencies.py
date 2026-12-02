@@ -838,7 +838,7 @@ def get_travel_services(session: AsyncSession = Depends(get_session)) -> TravelS
         links=TransactionLinkService(session), default_tags=TripDefaultTagService(session),
         recap=TripRecapService(session), insights=TravelInsightsService(session),
         web_links=get_web_link_service(session), cities=get_city_service(session),
-        countries=get_country_service(session),
+        countries=get_country_service(session), snooze=get_trip_snooze_service(session),
     )
 
 def get_place_services(session: AsyncSession = Depends(get_session)) -> PlaceServices:

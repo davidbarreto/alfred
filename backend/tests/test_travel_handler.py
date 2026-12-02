@@ -64,7 +64,7 @@ def services():
     s = TravelServices(
         trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
         links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), base_places=AsyncMock(), cities=AsyncMock(),
-        insights=AsyncMock(),
+        insights=AsyncMock(), snooze=AsyncMock(),
     )
     s.base_places.find.return_value = None
     s.cities.get_cities.return_value = []
@@ -494,6 +494,55 @@ class TestToday:
         services.trips.get_today.return_value = self._today()
         await run("travel_trip", "today", {"trip": "example"}, services)
         services.trips.get_today.assert_awaited_once_with(1)
+
+
+class TestOtherEvents:
+    @staticmethod
+    def _event(event_id, title, start, recurring, all_day=False):
+        from app.features.travel.other_events import OtherEvent
+
+        return OtherEvent(
+            event_id=event_id, title=title, start_datetime=start, end_datetime=start.replace(hour=start.hour + 1),
+            all_day=all_day, recurring=recurring, snoozed=False,
+        )
+
+    async def test_groups_recurring_occurrences_per_event_and_lists_one_offs(self, services):
+        services.trips.get_trips.return_value = [_trip()]
+        services.snooze.get_other_events.return_value = [
+            self._event(4, "Course", datetime(2031, 12, 18, 18), recurring=True),
+            self._event(9, "Dentist", datetime(2031, 12, 19, 9), recurring=False),
+            self._event(4, "Course", datetime(2031, 12, 22, 18), recurring=True),
+        ]
+
+        result = await run("travel_trip", "other_events", {"trip": "example"}, services)
+
+        services.snooze.get_other_events.assert_awaited_once_with(1)
+        assert result["recurring"] == [{"event_id": 4, "title": "Course", "time": "18:00", "dates": ["2031-12-18", "2031-12-22"]}]
+        assert result["one_off"] == [{"event_id": 9, "title": "Dentist", "start": "2031-12-19T09:00:00", "all_day": False}]
+        assert result["trip_id"] == 1
+
+    async def test_all_day_recurring_events_have_no_time(self, services):
+        services.trips.get_trips.return_value = [_trip()]
+        services.snooze.get_other_events.return_value = [
+            self._event(5, "School holiday", datetime(2031, 12, 18, 0), recurring=True, all_day=True),
+        ]
+
+        result = await run("travel_trip", "other_events", {"trip": "example"}, services)
+
+        assert result["recurring"][0]["time"] is None
+
+    async def test_trip_is_required(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "other_events", {}, services)
+        assert exc.value.status_code == 400
+
+    async def test_unavailable_without_the_snooze_service(self, services):
+        from dataclasses import replace
+
+        services.trips.get_trips.return_value = [_trip()]
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "other_events", {"trip": "example"}, replace(services, snooze=None))
+        assert exc.value.status_code == 400
 
 
 class TestNote:

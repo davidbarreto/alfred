@@ -16,6 +16,7 @@ from app.features.travel.default_tags import TripDefaultTagService
 from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
 from app.features.travel.links.schemas import WebLinkCreate, WebLinkRead, WebLinkUpdate
 from app.features.travel.links.service import WebLinkService
+from app.features.travel.other_events import OtherEvent, TripSnoozeService
 from app.features.travel.legs.service import LegService
 from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.recap.service import TripRecapService
@@ -51,6 +52,8 @@ class TravelServices:
     countries: CountryService | None = None
     # What a place is (finding it by name): location's service.
     base_places: PlaceService | None = None
+    # Calendar events during a trip that are not part of it.
+    snooze: TripSnoozeService | None = None
 
 
 def _bad_request(detail: str) -> HTTPException:
@@ -325,6 +328,25 @@ async def _link(kind: str, arguments: dict[str, Any], services: TravelServices, 
     return {"message": f"Transaction {transaction_id} linked to {kind[:-1]} {entity_id}", "cost": linked.cost.model_dump(mode="json")}
 
 
+def _other_events_summary(events: list[OtherEvent]) -> dict[str, list[dict[str, Any]]]:
+    """Recurring events grouped per event with the dates to skip; one-off events listed as they are."""
+    recurring: dict[int, dict[str, Any]] = {}
+    one_off: list[dict[str, Any]] = []
+    for event in sorted(events, key=lambda e: e.start_datetime):
+        if not event.recurring:
+            one_off.append({
+                "event_id": event.event_id, "title": event.title,
+                "start": event.start_datetime.isoformat(), "all_day": event.all_day,
+            })
+            continue
+        entry = recurring.setdefault(event.event_id, {
+            "event_id": event.event_id, "title": event.title,
+            "time": None if event.all_day else event.start_datetime.strftime("%H:%M"), "dates": [],
+        })
+        entry["dates"].append(event.start_datetime.date().isoformat())
+    return {"recurring": list(recurring.values()), "one_off": one_off}
+
+
 async def _trip(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:
     if command == "list":
         status_filter = _text(arguments, "status") or "current"
@@ -432,6 +454,18 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
         if today is None:
             raise _not_found("Trip", trip.id)
         return today.model_dump(mode="json")
+
+    if command == "other_events":
+        ref = _text(arguments, "trip")
+        if not ref:
+            raise _bad_request("trip is required")
+        if services.snooze is None:
+            raise _bad_request("Other events are not available here")
+        trip = await _find_trip(services, ref)
+        events = await services.snooze.get_other_events(trip.id)
+        if events is None:
+            raise _not_found("Trip", trip.id)
+        return {"trip_id": trip.id, "trip_name": trip.name, **_other_events_summary(events)}
 
     if command == "insights":
         if services.insights is None:

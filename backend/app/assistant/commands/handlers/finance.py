@@ -39,6 +39,31 @@ def _parse_decimal(value: str | None) -> Decimal | None:
         return None
 
 
+def _amount_filter(arguments: dict[str, Any], key: str) -> Decimal | None:
+    """An amount bound for transaction_list: blank is unset, the sign is ignored, anything else is a 400."""
+    raw = arguments.get(key)
+    if raw is None or str(raw).strip() == "":
+        return None
+    try:
+        return abs(Decimal(str(raw).strip()))
+    except InvalidOperation:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"--{key.replace('_', '-')} must be a number")
+
+
+def _amount_bounds(arguments: dict[str, Any]) -> tuple[Decimal | None, Decimal | None]:
+    exact = _amount_filter(arguments, "amount")
+    low, high = _amount_filter(arguments, "min_amount"), _amount_filter(arguments, "max_amount")
+    if exact is not None:
+        if low is not None or high is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Use --amount or --min-amount/--max-amount, not both",
+            )
+        return exact, exact
+    if low is not None and high is not None and low > high:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="--min-amount is above --max-amount")
+    return low, high
+
+
 def _parse_date(value: str | None) -> date | None:
     dt = parse_dt(value)
     return dt.date() if dt else None
@@ -206,14 +231,18 @@ async def handle_finance(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"--tags-mode must be one of {', '.join(get_args(TransactionTagsMode))}",
             )
+        min_amount, max_amount = _amount_bounds(arguments)
         filters = TransactionFilters(
             limit=int(arguments.get("limit", 100)),
             type=arguments.get("type"),
             merchant=arguments.get("merchant"),
+            search=arguments.get("search") or None,
             from_date=_parse_date(arguments.get("from_date")),
             to_date=_parse_date(arguments.get("to_date")),
             period=arguments.get("period"),
             currency=arguments.get("currency") or None,
+            min_amount=min_amount,
+            max_amount=max_amount,
             tags=parse_tags(arguments.get("tags")) or None,
             tags_mode=tags_mode,
         )

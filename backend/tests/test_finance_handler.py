@@ -165,6 +165,46 @@ class TestTransactionListFilters:
 
         assert exc.value.status_code == 400
 
+    async def test_exact_amount_sets_both_bounds(self):
+        transaction_service = AsyncMock()
+        transaction_service.list.return_value = []
+
+        await _run("transaction_list", {"amount": "42.50", "search": "hotel"}, transaction_service)
+
+        filters = transaction_service.list.call_args.args[0]
+        assert filters.min_amount == filters.max_amount == Decimal("42.50")
+        assert filters.search == "hotel"
+
+    async def test_amount_range(self):
+        transaction_service = AsyncMock()
+        transaction_service.list.return_value = []
+
+        await _run("transaction_list", {"min_amount": "170", "max_amount": "180"}, transaction_service)
+
+        filters = transaction_service.list.call_args.args[0]
+        assert (filters.min_amount, filters.max_amount) == (Decimal("170"), Decimal("180"))
+
+    async def test_negative_amount_matches_its_absolute_value(self):
+        transaction_service = AsyncMock()
+        transaction_service.list.return_value = []
+
+        await _run("transaction_list", {"amount": "-42.50"}, transaction_service)
+
+        filters = transaction_service.list.call_args.args[0]
+        assert filters.min_amount == filters.max_amount == Decimal("42.50")
+
+    @pytest.mark.parametrize("arguments", [
+        {"amount": "abc"},
+        {"min_amount": "lots"},
+        {"amount": "10", "min_amount": "5"},
+        {"min_amount": "20", "max_amount": "10"},
+    ])
+    async def test_bad_amount_filters_are_a_400(self, arguments):
+        with pytest.raises(HTTPException) as exc:
+            await _run("transaction_list", arguments)
+
+        assert exc.value.status_code == 400
+
 
 def _tag_service():
     from app.features.finance.transactions.schemas import (

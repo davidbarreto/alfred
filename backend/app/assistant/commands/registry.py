@@ -121,6 +121,7 @@ TXN_ADD_FLAGS = {**FLAG_AMOUNT, **FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYP
 TXN_LIST_FLAGS = {
     **FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYPE, **FLAG_ACCOUNT, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_PERIOD,
     **FLAG_LIMIT, **FLAG_CURRENCY, **FLAG_TAGS, "--tags-mode": "tags_mode",
+    **FLAG_AMOUNT, "--min-amount": "min_amount", "--max-amount": "max_amount", "--search": "search",
 }
 TXN_TAG_FLAGS = {"--add": "add", "--remove": "remove"}
 TXN_UPDATE_FLAGS = {**FLAG_AMOUNT, **FLAG_CATEGORY, **FLAG_MERCHANT, **FLAG_TXN_TYPE, **FLAG_DATE, **FLAG_ACCOUNT, **FLAG_CURRENCY, **FLAG_NOTES}
@@ -866,9 +867,12 @@ COMMAND_DEFINITIONS = {
             "implicit_flags": {"type": "income"}
         },
         "transaction_list": {
-            "description": "List transactions with optional filters by category, merchant, type, or period",
+            "description": "List transactions with optional filters by category, merchant, type, period, amount or text",
             "details": "--currency is a code (PLN, EUR). --tags is a comma-separated list combined per --tags-mode: "
-                       "all (default, every tag), any (at least one) or none (none of them). Each result carries its tags.",
+                       "all (default, every tag), any (at least one) or none (none of them). Each result carries its tags. "
+                       "--amount finds one exact amount, --min-amount/--max-amount a range; the sign is ignored and the "
+                       "amount is read in --currency, or in EUR when no currency is given. --search matches the description, "
+                       "merchant or the bank's raw text (where an imported charge's merchant and town are).",
             "aliases": ["/transactionlist", "/trl", "/transactions"],
             "flags": TXN_LIST_FLAGS
         },
@@ -1300,6 +1304,16 @@ COMMAND_DEFINITIONS = {
             "details": "The trip argument is an id or name; omit it for the ongoing trip. Use travel_visit update to mark a visit visited or missed.",
             "aliases": ["/today"],
             "flags": {},
+            "arg_keys": ["trip"],
+        },
+        "other_events": {
+            "description": "Calendar events during a trip (by id or name) that are not part of it: recurring ones with the dates to skip",
+            "details": "recurring lists each event once with its dates inside the trip; skip one with event skip <event_id> <date>. "
+            "one_off events cannot be skipped: move or delete them only when the user asks. Occurrences already skipped are left out. "
+            "An event linked to a leg, stay or visit, or tagged with one of the trip's finance tags, counts as part of the trip.",
+            "aliases": ["/tripevents"],
+            "flags": {},
+            "requires_args": True,
             "arg_keys": ["trip"],
         },
         "insights": {

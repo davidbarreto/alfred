@@ -83,7 +83,7 @@
       </div>
       {% endif %}
 
-      {% if costs %}{% set scope = 'city' %}{% set owner = city %}{% set tags = city.default_tag_names %}{% include "_travel_location_spend.html" %}{% endif %}
+      {% if costs %}{% set scope = 'city' %}{% set owner = city %}{% set tags = travel.tag_name %}{% include "_travel_location_spend.html" %}{% endif %}
 
       {% set owner_kind = 'city' %}{% set owner_id = city.id %}{% set links_url = '/places/cities/' ~ city.id ~ '/links' %}
       {% include "_travel_web_links_card.html" %}
@@ -100,7 +100,7 @@
           <h2 class="text-sm font-semibold text-gray-900">About</h2>
           <p class="text-gray-700">Country: <a class="text-[#378ADD] hover:underline" href="/places/countries/{{ city.country.id }}">{{ city.country.name }}</a></p>
           <p class="text-gray-700">Coordinates: {% if city.latitude is not none %}{{ city.latitude }}, {{ city.longitude }}{% else %}<span class="text-gray-400">not known yet (Edit, or they are looked up when the city is created)</span>{% endif %}</p>
-          <p class="text-gray-700">Default finance tags: {{ city.default_tag_names or '—' }}</p>
+          <p class="text-gray-700">Finance tags: {{ travel.tag_name }}{% if city.default_tag_names %}, {{ city.default_tag_names }}{% endif %}</p>
         </div>
       </div>
     </div>
@@ -121,7 +121,7 @@
         <label class="space-y-1 block"><span class="block text-xs text-gray-500">Longitude</span>
           <input name="longitude" data-kind="number" type="number" step="any" min="-180" max="180" value="{{ city.longitude if city.longitude is not none else '' }}" class="input input-sm input-bordered w-full"></label>
       </div>
-      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Default tags (finance tags that count towards its spend)</span>
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Extra finance tags (its name is always tagged; these go on its charges too)</span>
         <input name="default_tag_names" value="{{ city.default_tag_names or '' }}" class="input input-sm input-bordered w-full" data-tag-input data-known='{{ finance_tags | tojson }}'></label>
       <div class="flex items-center gap-3">
         <button type="submit" class="btn btn-sm btn-outline">Save</button>

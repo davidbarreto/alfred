@@ -63,7 +63,7 @@
         </div>
       </div>
 
-      {% if costs %}{% set scope = 'country' %}{% set owner = country %}{% set tags = country.default_tag_names %}{% include "_travel_location_spend.html" %}{% endif %}
+      {% if costs %}{% set scope = 'country' %}{% set owner = country %}{% set tags = travel.tag_name %}{% include "_travel_location_spend.html" %}{% endif %}
 
       {% set owner_kind = 'country' %}{% set owner_id = country.id %}{% set links_url = '/places/countries/' ~ country.id ~ '/links' %}
       {% include "_travel_web_links_card.html" %}
@@ -79,7 +79,7 @@
         <div class="card-body p-5 space-y-1 text-sm">
           <h2 class="text-sm font-semibold text-gray-900">About</h2>
           <p class="text-gray-700">ISO code: {{ country.code or '—' }}</p>
-          <p class="text-gray-700">Default finance tags: {{ country.default_tag_names or '—' }}</p>
+          <p class="text-gray-700">Finance tags: {{ travel.tag_name }}{% if country.default_tag_names %}, {{ country.default_tag_names }}{% endif %}</p>
           {% if travel.grade %}<p class="text-gray-700">Average grade: <span class="text-amber-600" id="country-grade">{{ travel.grade | number }}/5</span> <span class="text-xs text-gray-400">({{ travel.grade_count }} graded {{ 'city' if travel.grade_count == 1 else 'cities' }})</span></p>{% endif %}
         </div>
       </div>
@@ -95,7 +95,7 @@
         <input name="name" value="{{ country.name }}" required maxlength="100" class="input input-sm input-bordered w-full"></label>
       <label class="space-y-1 block"><span class="block text-xs text-gray-500">ISO code (two letters, e.g. ES)</span>
         <input name="code" value="{{ country.code or '' }}" maxlength="2" class="input input-sm input-bordered w-24 uppercase"></label>
-      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Default tags (finance tags that count towards its spend)</span>
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Extra finance tags (its name is always tagged; these go on its charges too)</span>
         <input name="default_tag_names" value="{{ country.default_tag_names or '' }}" class="input input-sm input-bordered w-full" data-tag-input data-known='{{ finance_tags | tojson }}'></label>
       <div class="flex items-center gap-3">
         <button type="submit" class="btn btn-sm btn-outline">Save</button>

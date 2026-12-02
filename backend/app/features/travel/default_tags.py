@@ -45,26 +45,31 @@ def parse_default_tag_names(text: str | None) -> list[str]:
     return names
 
 
+def _name_then_extras(name: str, extras: str | None) -> list[str]:
+    plain = plain_tag_name(name)
+    return ([plain] if plain else []) + [n for n in parse_default_tag_names(extras) if n != plain]
+
+
 def city_tag_names(city: City) -> list[str]:
-    """What a stay in the city stamps: its name (lowercase, no accents), then its default tags."""
-    name = plain_tag_name(city.name)
-    return ([name] if name else []) + [n for n in parse_default_tag_names(city.default_tag_names) if n != name]
+    """What a charge in the city carries: its name (lowercase, no accents), then its extra tags (`default_tag_names`)."""
+    return _name_then_extras(city.name, city.default_tag_names)
+
+
+def country_tag_names(country: Country | None) -> list[str]:
+    """What a charge in the country carries: its name (lowercase, no accents), then its extra tags ("uk")."""
+    return _name_then_extras(country.name, country.default_tag_names) if country is not None else []
 
 
 def city_tag_groups(city: City) -> list[list[str]]:
-    """The tag sets that count a charge for the city's spend: its name alone, or all of its default tags."""
+    """The tag sets that count a charge for the city's spend: its name tag. Extra tags only describe the charge."""
     name = plain_tag_name(city.name)
-    groups = [[name]] if name else []
-    defaults = parse_default_tag_names(city.default_tag_names)
-    return groups + ([defaults] if defaults and defaults not in groups else [])
+    return [[name]] if name else []
 
 
-def country_tag_name(country: Country | None) -> str | None:
-    """The tag a charge in the country carries: its first default tag ("uk"), else its name without accents."""
-    if country is None:
-        return None
-    defaults = parse_default_tag_names(country.default_tag_names)
-    return defaults[0] if defaults else (plain_tag_name(country.name) or None)
+def country_tag_groups(country: Country, cities: list[City]) -> list[list[str]]:
+    """The tag sets that count a charge for the country's spend: its name tag or one of its cities' name tags."""
+    name = plain_tag_name(country.name)
+    return ([[name]] if name else []) + [g for c in cities for g in city_tag_groups(c)]
 
 
 @dataclass(frozen=True)
@@ -73,19 +78,19 @@ class CityTags:
     city_id: int
     plain_name: str
     names: tuple[str, ...]
-    country: str | None
+    country: tuple[str, ...]
     # Older spellings to clear when retagging (the name and country with accents).
     stale: tuple[str, ...] = ()
 
     @property
     def all_names(self) -> list[str]:
-        return list(self.names) + ([self.country] if self.country and self.country not in self.names else [])
+        return list(self.names) + [n for n in self.country if n not in self.names]
 
 
 def city_tags(city: City) -> CityTags:
     country = getattr(city, "country", None)
     stale = {normalize_tag_name(city.name)} | ({normalize_tag_name(country.name)} if country is not None else set())
-    tags = CityTags(city.id, plain_tag_name(city.name), tuple(city_tag_names(city)), country_tag_name(country))
+    tags = CityTags(city.id, plain_tag_name(city.name), tuple(city_tag_names(city)), tuple(country_tag_names(country)))
     return CityTags(tags.city_id, tags.plain_name, tags.names, tags.country, tuple(sorted(stale - set(tags.all_names))))
 
 
@@ -173,7 +178,7 @@ class TripTagWindows:
             if len(chosen) == 1:
                 return chosen[0].all_names
         countries = {c.country for c in candidates}
-        return [PENDING_CITY_TAG] + ([countries.pop()] if len(countries) == 1 and None not in countries else [])
+        return [PENDING_CITY_TAG] + (list(countries.pop()) if len(countries) == 1 else [])
 
     def place_vocabulary(self, extra: list[CityTags | None] = ()) -> set[str]:
         """Every place tag these windows (and `extra` cities) can stamp, old spellings included: what a retag may

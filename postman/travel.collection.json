@@ -7440,7 +7440,8 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const j = pm.response.json();",
-              "pm.test('Shape', () => { pm.expect(j.country.id).to.eql(Number(pm.environment.get('travel_country_id'))); pm.expect(j.place_count).to.eql(0); pm.expect(j.grade).to.eql(null); pm.expect(j.places).to.eql([]); });"
+              "pm.test('Shape', () => { pm.expect(j.country.id).to.eql(Number(pm.environment.get('travel_country_id'))); pm.expect(j.place_count).to.eql(0); pm.expect(j.grade).to.eql(null); pm.expect(j.places).to.eql([]); });",
+              "pm.test('Name tag is the lowercase name without accents', () => pm.expect(j.tag_name).to.eql(j.name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase()));"
             ],
             "type": "text/javascript"
           }
@@ -7658,7 +7659,8 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const j = pm.response.json();",
-              "pm.test('Lists its cities', () => pm.expect(j.cities.map(c => c.id)).to.include(Number(pm.environment.get('travel_city_id'))));"
+              "pm.test('Lists its cities', () => pm.expect(j.cities.map(c => c.id)).to.include(Number(pm.environment.get('travel_city_id'))));",
+              "pm.test('Name tag is the lowercase name without accents', () => pm.expect(j.tag_name).to.eql(j.name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase()));"
             ],
             "type": "text/javascript"
           }

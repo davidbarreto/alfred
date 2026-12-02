@@ -54,6 +54,8 @@ class CityDetail(LivedFields, CityRead):
     # It is the travel settings' home city.
     home: bool = False
     costs: LocationCosts = LocationCosts()
+    # The finance tag a charge here carries (its name, lowercase, no accents): what the tagged spend counts.
+    tag_name: str = ""
     # Derived, never stored: the mean of the grades of this city's graded places.
     grade: float | None = None
     grade_count: int = 0
@@ -82,6 +84,8 @@ class CountryDetail(LivedFields, CountryRead):
     """Travel's view of a country: the base country plus its cities' grades, trips and spend."""
 
     costs: LocationCosts = LocationCosts()
+    # The country's name tag; its tagged spend counts it or any of its cities' name tags.
+    tag_name: str = ""
     # The mean of the grades of this country's graded cities.
     grade: float | None = None
     grade_count: int = 0

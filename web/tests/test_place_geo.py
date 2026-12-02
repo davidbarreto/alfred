@@ -34,7 +34,7 @@ def _trips(n, album_every=0):
 
 def _travel_city(**kw):
     return {**_city(), "home": False, "grade": 4.5, "grade_count": 2, "place_count": 7, "places": [], "trips": _trips(7),
-            "nights": 12, "stay_count": 6, "leg_count": 0, "last_visit": "2026-03-01", "costs": _costs(), **kw}
+            "nights": 12, "stay_count": 6, "leg_count": 0, "last_visit": "2026-03-01", "costs": _costs(), "tag_name": "alpha", **kw}
 
 
 def _travel_country(**kw):
@@ -203,7 +203,7 @@ class TestCityPage:
         routes = {
             "/location/cities/4": _city(has_cover=True, cover_credit="Photo: A. Author, CC BY-SA 4.0, via Wikimedia Commons",
                                         cover_source_url="https://commons.wikimedia.org/wiki/File:A.jpg", latitude=38.7, longitude=-9.1,
-                                        default_tag_names="alpha"),
+                                        default_tag_names="beach"),
             "/travel/cities/4/links": [], "/travel/cities/4/legs": [], "/travel/cities/4": _travel_city(trips=_trips(7, album_every=1)),
             "/location/countries": [_country()], "/location/places": _home(99),
         }
@@ -239,7 +239,8 @@ class TestCityPage:
         assert 'href="/places/cities/4/trips"' in html and "See all 7 trips" in html
         assert 'href="/places/cities/4/albums"' in html and "See all 7 albums" in html
         assert 'data-owner-kind="city" data-owner-id="4"' in html and "38.7, -9.1" in html
-        assert "scope=city&id=4&part=tagged" in html
+        assert "scope=city&id=4&part=tagged" in html and "Finance tags: alpha, alpha" not in html
+        assert "Finance tags: alpha, beach" in html and "Extra finance tags" in html
 
     def test_zero_nights_still_shows_a_tile_on_a_travel_city(self, client, mock_api):
         self._routes(mock_api, **{"/travel/cities/4": _travel_city(nights=0, stay_count=0)})

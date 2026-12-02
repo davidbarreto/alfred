@@ -18,7 +18,8 @@ from app.features.travel.default_tags import (
     city_tag_groups,
     city_tag_names,
     city_tags,
-    country_tag_name,
+    country_tag_groups,
+    country_tag_names,
     parse_default_tag_names,
     stay_window,
 )
@@ -137,19 +138,22 @@ class TestCityTags:
         assert city_tag_names(_city(name=" Valencia ", default_tag_names="Spain, valencia")) == ["valencia", "spain"]
         assert city_tag_names(LEON) == ["leon"]
 
-    def test_spend_groups_are_the_name_alone_and_all_default_tags(self):
-        assert city_tag_groups(_city(default_tag_names="Spain, Beach")) == [["valencia"], ["spain", "beach"]]
-        assert city_tag_groups(_city(default_tag_names="valencia")) == [["valencia"]]
+    def test_spend_counts_the_name_tag_only(self):
+        assert city_tag_groups(_city(default_tag_names="Spain, Beach")) == [["valencia"]]
         assert city_tag_groups(LEON) == [["leon"]]
 
-    def test_country_tag_is_its_first_default_tag_else_its_plain_name(self):
-        assert country_tag_name(SimpleNamespace(name="United Kingdom", default_tag_names="UK, britain")) == "uk"
-        assert country_tag_name(SimpleNamespace(name="Österreich", default_tag_names=None)) == "osterreich"
-        assert country_tag_name(None) is None
+    def test_country_tags_are_its_plain_name_then_its_extras(self):
+        assert country_tag_names(SimpleNamespace(name="United Kingdom", default_tag_names="UK, united kingdom")) == ["united kingdom", "uk"]
+        assert country_tag_names(SimpleNamespace(name="Österreich", default_tag_names=None)) == ["osterreich"]
+        assert country_tag_names(None) == []
 
-    def test_city_tags_carry_the_country_and_the_old_accented_spelling(self):
-        tags = city_tags(LEON)
-        assert tags.all_names == ["leon", "spain"]
+    def test_country_spend_counts_its_name_or_any_city_name(self):
+        country = SimpleNamespace(name="España", default_tag_names="iberia")
+        assert country_tag_groups(country, [MADRID, LEON]) == [["espana"], ["madrid"], ["leon"]]
+
+    def test_city_tags_carry_the_country_extras_and_the_old_accented_spelling(self):
+        tags = city_tags(_city(6, "León", default_tag_names="mountains", country=SimpleNamespace(name="Spain", default_tag_names="iberia")))
+        assert tags.all_names == ["leon", "mountains", "spain", "iberia"]
         assert tags.stale == ("león",)
 
     def test_stay_window_runs_from_check_in_to_check_out_day_in_the_stay_zone(self):

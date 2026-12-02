@@ -139,6 +139,11 @@ def _compute_dedup_hash(account_id: int, row: ParsedRow, occurrence: int) -> str
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+
+def _place_text(row) -> str:
+    """The bank and user text that may name the town a charge was made in."""
+    return " ".join(p for p in (row.bank_description, row.description, row.merchant) if p)
+
 class _RuleRow(Protocol):
     date_posted: date
     bank_description: str
@@ -1060,7 +1065,7 @@ class ImportService:
                     deduplication_hash=row.deduplication_hash,
                     import_batch_id=batch.id,
                     installment_plan_id=row.installment_plan_id or row.supersedes_installment_plan_id,
-                    tags=merge_tag_names(request.tag_names, row.tag_names, windows.names_for(row.date_posted, row.type)),
+                    tags=merge_tag_names(request.tag_names, row.tag_names, windows.names_for(row.date_posted, row.type, _place_text(row))),
                 ),
                 amount_eur=amount_eur,
             )
@@ -1432,7 +1437,7 @@ class ImportService:
                         balance_after=row.balance_after,
                         deduplication_hash=row.deduplication_hash,
                         import_batch_id=batch.id,
-                        tags=merge_tag_names(request.tag_names, row.tag_names, windows.names_for(row.date_posted, row.type)),
+                        tags=merge_tag_names(request.tag_names, row.tag_names, windows.names_for(row.date_posted, row.type, _place_text(row))),
                     ),
                     amount_eur=amount_eur,
                 )

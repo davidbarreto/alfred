@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.travel.default_tags import TripDefaultTagService
 from app.features.travel.default_tags import parse_default_tag_names
 from app.features.travel.errors import TravelNotFoundError
 from app.features.travel.legs.repository import LegRepository
@@ -75,6 +76,7 @@ class TransactionLinkService:
         self._stay_repo = StayRepository(session)
         self._visit_repo = VisitRepository(session)
         self._settings = TravelSettingsService(session)
+        self._trip_tags = TripDefaultTagService(session)
 
     async def _require(self, kind: LinkKind, entity_id: int) -> None:
         if not await self._repo.entity_exists(kind, entity_id):
@@ -100,6 +102,8 @@ class TransactionLinkService:
             raise TransferNotLinkableError("Transfers can't be linked to a trip")
         await self._repo.link(kind, entity_id, transaction_id)
         logger.info("Transaction linked: kind=%s id=%d transaction_id=%d", kind, entity_id, transaction_id)
+        # Where it was spent follows what it pays for: a leg's destination, a stay's or visit's city.
+        await self._trip_tags.retag_transaction(transaction_id)
         return await self.get_linked(kind, entity_id)
 
     async def unlink(self, kind: LinkKind, entity_id: int, transaction_id: int) -> bool:
@@ -107,6 +111,7 @@ class TransactionLinkService:
         removed = await self._repo.unlink(kind, entity_id, transaction_id)
         if removed:
             logger.info("Transaction unlinked: kind=%s id=%d transaction_id=%d", kind, entity_id, transaction_id)
+            await self._trip_tags.retag_transaction(transaction_id)
         return removed
 
     async def get_trip_costs(self, trip_id: int) -> TripCosts | None:

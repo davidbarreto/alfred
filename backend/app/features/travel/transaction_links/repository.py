@@ -1,12 +1,14 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Select, and_, case, func, literal, select, union
+from sqlalchemy import Select, case, func, literal, select, union
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.features.finance.tags.tables import FinanceTag, transactions_tags
 from app.features.finance.transactions.tables import Transaction
+from app.features.location.cities.tables import City
 from app.features.travel.legs.tables import Leg
 from app.features.location.places.tables import Place
 from app.features.travel.stays.tables import Stay
@@ -280,14 +282,44 @@ class TransactionLinkRepository:
         )
         return [(row[0], bool(row[1])) for row in (await self._session.execute(stmt)).all()]
 
-    async def tag_expenses_between(self, start: datetime, end: datetime, tag_ids: list[int]) -> int:
-        """Give every expense dated in [start, end) each tag it does not carry yet; returns the rows added."""
-        added = 0
-        for tag_id in tag_ids:
-            candidates = select(Transaction.id, literal(tag_id)).where(
-                and_(Transaction.type == "expense", Transaction.date >= start, Transaction.date < end)
-            )
-            stmt = pg_insert(transactions_tags).from_select(["transaction_id", "tag_id"], candidates).on_conflict_do_nothing()
-            added += (await self._session.execute(stmt)).rowcount
-        await self._session.commit()
-        return added
+    async def get_expenses_between(self, start: datetime, end: datetime) -> list[Transaction]:
+        """Expenses dated in [start, end), with their tags loaded."""
+        stmt = (
+            select(Transaction).options(selectinload(Transaction.tags))
+            .where(Transaction.type == "expense", Transaction.date >= start, Transaction.date < end)
+            .order_by(Transaction.date, Transaction.id)
+        )
+        return list((await self._session.execute(stmt)).scalars().all())
+
+    async def get_expense(self, transaction_id: int) -> Transaction | None:
+        stmt = select(Transaction).options(selectinload(Transaction.tags)).where(
+            Transaction.id == transaction_id, Transaction.type == "expense",
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_linked_cities(self, transaction_ids: list[int]) -> dict[int, list[City | None]]:
+        """The city of everything each transaction is linked to: a leg's destination (None when it has no city), a
+        stay's or a visit's place."""
+        if not transaction_ids:
+            return {}
+        legs, stays, visits = legs_transactions, stays_transactions, visits_transactions
+        rows = [
+            *(await self._session.execute(
+                select(legs.c.transaction_id, Leg.destination_city_id).join(Leg, Leg.id == legs.c.leg_id)
+                .where(legs.c.transaction_id.in_(transaction_ids))
+            )).all(),
+            *(await self._session.execute(
+                select(stays.c.transaction_id, Place.city_id).join(Stay, Stay.id == stays.c.stay_id)
+                .join(Place, Place.id == Stay.place_id).where(stays.c.transaction_id.in_(transaction_ids))
+            )).all(),
+            *(await self._session.execute(
+                select(visits.c.transaction_id, Place.city_id).join(Visit, Visit.id == visits.c.visit_id)
+                .join(Place, Place.id == Visit.place_id).where(visits.c.transaction_id.in_(transaction_ids))
+            )).all(),
+        ]
+        ids = {city_id for _, city_id in rows if city_id is not None}
+        cities = {c.id: c for c in (await self._session.execute(select(City).where(City.id.in_(ids)))).scalars().all()} if ids else {}
+        found: dict[int, list[City | None]] = {}
+        for transaction_id, city_id in rows:
+            found.setdefault(transaction_id, []).append(cities.get(city_id) if city_id is not None else None)
+        return found

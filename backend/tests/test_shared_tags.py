@@ -4,7 +4,7 @@ from app.features.finance.tags.schemas import TagCreate, TagUpdate
 from app.features.organizer.notes.repository import NoteRepository
 from app.features.organizer.tasks.repository import TaskRepository
 from app.features.study.tags.repository import StudyTagRepository
-from app.shared.utils.tags import normalize_tag_name
+from app.shared.utils.tags import normalize_tag_name, plain_tag_name
 
 
 def _session_without_tags() -> MagicMock:
@@ -46,3 +46,9 @@ class TestOrganizerTags:
         session = _session_without_tags()
         tags = await NoteRepository(session)._resolve_tags(["Ideas"], "notion")
         assert [t.name for t in tags] == ["ideas"]
+
+
+def test_plain_tag_name_drops_accents_and_normalizes():
+    assert plain_tag_name(" São Gonçalo ") == "sao goncalo"
+    assert plain_tag_name("León") == "leon"
+    assert plain_tag_name("Kraków") == "krakow"

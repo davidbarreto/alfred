@@ -304,6 +304,14 @@ class TestTripDefaultTagService:
         tag_service._link_repo.get_expenses_between.return_value = [_expense(tags=["food"])]
         assert await tag_service.apply_to_existing(1) == ([], 0)
 
+    async def test_already_tagged_charges_still_name_their_tags(self, tag_service):
+        tag_service._trip_repo.get_trip.return_value = _summer_trip()
+        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
+        tag_service._stay_repo.get_stays_between.return_value = [_stay()]
+        tag_service._link_repo.get_expenses_between.return_value = [
+            _expense(day=date(2026, 8, 24), tags=["2026", "travel", "valencia", "spain"])]
+        assert await tag_service.apply_to_existing(1) == (["2026", "travel", "valencia", "spain"], 0)
+
     async def test_apply_unknown_trip(self, tag_service):
         tag_service._trip_repo.get_trip.return_value = None
         with pytest.raises(TravelNotFoundError):

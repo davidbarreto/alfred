@@ -234,7 +234,8 @@ class TripDefaultTagService:
 
     async def _retag(self, transactions: list[Transaction], windows: TripTagWindows, keep_choice: bool) -> tuple[list[str], int]:
         """Give each expense the trip tags of its day and exactly one place (see `TripTagWindows.where`), taking off
-        place tags that no longer apply. Other tags are left alone. Returns the names stamped and the rows added."""
+        place tags that no longer apply. Other tags are left alone. Returns every name the expenses should carry
+        (stamped now or already there) and the rows added."""
         home_city_id = await self._home_city_id()
         linked = await self._link_repo.get_linked_cities([t.id for t in transactions])
         plans: list[tuple[Transaction, list[str], set[str]]] = []
@@ -248,7 +249,7 @@ class TripDefaultTagService:
             plans.append((txn, wanted, drop))
         tags = {t.name.lower(): t for t in await self._tag_repo.resolve_tags(_dedupe([n for _, w, _ in plans for n in w]))}
         await self._session.flush()
-        names: list[str] = []
+        names = _dedupe([n for _, wanted, _ in plans for n in wanted])
         added = removed = 0
         for txn, wanted, drop in plans:
             have = {t.name.lower() for t in txn.tags}
@@ -258,7 +259,6 @@ class TripDefaultTagService:
             txn.tags = [t for t in txn.tags if t.name.lower() not in drop] + missing
             added += len(missing)
             removed += len(drop)
-            names += [n for n in wanted if n not in names]
         await self._session.commit()
         if added or removed:
             logger.info("Trip tags retagged: transactions=%d added=%d removed=%d", len(transactions), added, removed)

@@ -1805,7 +1805,7 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "pm.test('Every row has that amount in EUR', () => {",
-              "    const rows = pm.response.json();",
+              "    const rows = pm.response.json().result;",
               "    pm.expect(rows).to.be.an('array');",
               "    rows.forEach(r => pm.expect(Math.abs(Number(r.amount_eur))).to.eql(42.5));",
               "});"
@@ -1922,7 +1922,7 @@
               "pm.test('Status is 200 or 404 (no upcoming trip)', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
               "if (pm.response.code === 200) {",
               "    pm.test('Recurring events carry their dates', () => {",
-              "        const body = pm.response.json();",
+              "        const body = pm.response.json().result;",
               "        pm.expect(body.one_off).to.be.an('array');",
               "        body.recurring.forEach(e => pm.expect(e.dates).to.be.an('array').that.is.not.empty);",
               "    });",

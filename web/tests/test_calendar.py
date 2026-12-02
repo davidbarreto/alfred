@@ -1135,3 +1135,68 @@ class TestEventLocation:
         mock_api["post"].side_effect = _httpx.HTTPStatusError("409", request=response.request, response=response)
         resp = client.post("/calendar/", data={**self._FORM, "location_id": "new", "new_location_name": "Dentist"})
         assert resp.status_code == 422 and "already exists" in resp.text
+
+
+class TestSyncWithGoogle:
+    def test_empty_dates_keep_the_backend_defaults(self, client, mock_api):
+        mock_api["post"].return_value = {"created": 2, "updated": 5, "start": "2026-12-02", "end": "2027-03-02"}
+
+        resp = client.post("/calendar/sync", data={"start": "", "end": ""})
+
+        assert resp.status_code == 200
+        assert resp.json() == {"created": 2, "updated": 5, "start": "2026-12-02", "end": "2027-03-02"}
+        mock_api["post"].assert_awaited_once_with("/integration/google-calendar/sync", timeout=55.0)
+
+    def test_passes_the_chosen_range(self, client, mock_api):
+        mock_api["post"].return_value = {"created": 0, "updated": 1, "start": "2026-11-01", "end": "2026-11-30"}
+
+        resp = client.post("/calendar/sync", data={"start": "2026-11-01", "end": "2026-11-30"})
+
+        assert resp.status_code == 200
+        mock_api["post"].assert_awaited_once_with(
+            "/integration/google-calendar/sync?start=2026-11-01&end=2026-11-30", timeout=55.0
+        )
+
+    def test_only_a_start_date(self, client, mock_api):
+        mock_api["post"].return_value = {"created": 0, "updated": 0, "start": "2027-01-01", "end": "2027-04-01"}
+
+        client.post("/calendar/sync", data={"start": "2027-01-01"})
+
+        mock_api["post"].assert_awaited_once_with("/integration/google-calendar/sync?start=2027-01-01", timeout=55.0)
+
+    def test_rejects_an_end_before_the_start(self, client, mock_api):
+        resp = client.post("/calendar/sync", data={"start": "2026-12-10", "end": "2026-12-01"})
+
+        assert resp.status_code == 422
+        assert "on or after" in resp.text
+        mock_api["post"].assert_not_awaited()
+
+    def test_rejects_a_malformed_date(self, client, mock_api):
+        resp = client.post("/calendar/sync", data={"start": "12/10/2026"})
+
+        assert resp.status_code == 422
+        mock_api["post"].assert_not_awaited()
+
+    def test_relays_the_backend_message(self, client, mock_api):
+        mock_api["post"].side_effect = _http_error(503, "Google Calendar not authorized.")
+
+        resp = client.post("/calendar/sync", data={})
+
+        assert resp.status_code == 422
+        assert "not authorized" in resp.text
+
+    def test_backend_unreachable_is_a_422(self, client, mock_api):
+        mock_api["post"].side_effect = httpx.ReadTimeout("timed out")
+
+        resp = client.post("/calendar/sync", data={})
+
+        assert resp.status_code == 422
+        assert "Sync with Google Calendar failed." in resp.text
+
+    def test_page_has_the_sync_button(self, client, mock_api):
+        mock_api["get"].side_effect = _get_by_path()
+
+        resp = client.get("/calendar/")
+
+        assert 'onclick="openSyncGoogle()"' in resp.text
+        assert 'id="sync-google-modal"' in resp.text

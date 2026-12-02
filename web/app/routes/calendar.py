@@ -1,11 +1,13 @@
 import calendar as cal_lib
+import logging
 from datetime import date, datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import app.client as api
 from app.config import get_settings
@@ -15,7 +17,11 @@ from app.shared.location_kinds import EVERYDAY_PICK_KINDS
 from app.templates_config import templates
 from app.shared.timezone import local_today
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/calendar")
+
+_SYNC_TIMEOUT = 55.0  # the backend pulls the whole range from Google first; stays under nginx's 60 s proxy timeout
 
 
 def _app_timezone() -> str:
@@ -201,6 +207,33 @@ async def calendar_page(request: Request):
         "app_tz": _app_timezone(),
         "google_reauth_url": await google_reauth_url("google-calendar"),
     })
+
+
+@router.post("/sync")
+async def sync_with_google(
+    start: Annotated[str | None, Form()] = None,
+    end: Annotated[str | None, Form()] = None,
+):
+    """Pull events from Google Calendar into Alfred; empty dates keep the backend defaults (today, 3 months on)."""
+    params = {key: value.strip() for key, value in (("start", start), ("end", end)) if value and value.strip()}
+    try:
+        for value in params.values():
+            date.fromisoformat(value)
+    except ValueError:
+        return HTMLResponse("Dates must be YYYY-MM-DD.", status_code=422)
+    if "start" in params and "end" in params and params["end"] < params["start"]:
+        return HTMLResponse("The end date must be on or after the start date.", status_code=422)
+    path = "/integration/google-calendar/sync"
+    if params:
+        path += f"?{urlencode(params)}"
+    try:
+        result = await api.post(path, timeout=_SYNC_TIMEOUT)
+    except httpx.HTTPStatusError as e:
+        return HTMLResponse(_backend_detail(e, "Sync with Google Calendar failed."), status_code=422)
+    except httpx.HTTPError:
+        logger.warning("Calendar sync: backend unreachable or timed out")
+        return HTMLResponse("Sync with Google Calendar failed.", status_code=422)
+    return JSONResponse(result)
 
 
 def _add_occurrence_dates(events: list[dict]) -> None:

@@ -65,7 +65,7 @@ When the user gives several hints at once, research and confirm them one by one,
 - **Trip tags** (`tags`), all lowercase, one each of:
   - the **year** the trip starts (`2027`); a trip over New Year carries both years;
   - the **season** of the start date: `winter` (Dec–Feb), `spring` (Mar–May), `summer` (Jun–Aug), `autumn` (Sep–Nov);
-  - every **country** and every **city** stayed in, lowercase and without accents (`sao paulo`, `leon`); plus the **region** when the trip is named after one (`algarve`);
+  - every **country** and every **city** stayed in, by their full name in Alfred, lowercase and without accents (`sao paulo`, `leon`, `united kingdom`, never an abbreviation such as `uk`), the same tags Alfred puts on their charges; plus the **region** when the trip is named after one (`algarve`);
   - **who went**: `family` when kids come; `couple` for the two partners alone; `friends` for a trip with friends; on a solo trip, the owner's first name, lowercase (as it appears in the travelers field; ask when unsure); ask when it is neither;
   - `school holidays` when any day of the trip falls in August or September;
   - the **occasion**, when there is one: `concert`, `christmas`, `christmas markets`, `birthday`, `ski`, `visa`, `work`, ...; and `road trip` when the trip drives between several cities;

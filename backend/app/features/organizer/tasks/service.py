@@ -97,6 +97,9 @@ class TaskService:
                 or (t.deadline is None and t.recurrence_rule is None)
                 or (t.recurrence_rule is not None and is_due_today(t.recurrence_rule, today))
             ]
+        # Stable sort: pending tasks first, then done ones (DONE status or a recurring task
+        # already done this cycle), each group keeping the repository's urgency/priority order.
+        task_reads.sort(key=lambda t: t.status == "DONE" or t.is_done_in_cycle)
         return task_reads
 
     async def get_distinct_tags(self) -> list[str]:

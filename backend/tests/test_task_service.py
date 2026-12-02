@@ -39,6 +39,7 @@ def _make_task_orm(**kwargs):
     task.available_from = kwargs.get("available_from", None)
     task.tags = kwargs.get("tags", [])
     task.provider_id = kwargs.get("provider_id", "provider-1")
+    task.is_done_in_cycle = False
     return task
 
 
@@ -139,6 +140,22 @@ class TestGetTasks:
         result = await service.get_tasks(TaskFilters())
 
         assert result[0].is_done_in_cycle is True
+
+    async def test_done_tasks_sort_after_pending_ones_keeping_repo_order(self, service):
+        today = date.today()
+        service._repo.get_tasks.return_value = [
+            _make_task_orm(id=1, recurrence_rule="FREQ=MONTHLY"),
+            _make_task_orm(id=2, status="DONE"),
+            _make_task_orm(id=3),
+            _make_task_orm(id=4, recurrence_rule="FREQ=DAILY"),
+            _make_task_orm(id=5),
+        ]
+        service._repo.get_completed_task_ids_for_date.return_value = {4}
+        service._repo.get_completions_by_task.return_value = {1: [today.replace(day=1)], 4: [today]}
+
+        result = await service.get_tasks(TaskFilters(status="ALL"))
+
+        assert [t.id for t in result] == [3, 5, 1, 2, 4]
 
     async def test_due_today_excludes_dated_task_not_due_today(self, service):
         tomorrow = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from app.features.finance.transactions.bulk_edit import BulkWrite
 
 _PLACEHOLDER_NOTE_PREFIX = "Placeholder"
-_TXN_EXCLUDE = {"tags"}
+_TXN_EXCLUDE = {"tags", "trip_tags"}
 
 
 def _amount_column(currency: str):

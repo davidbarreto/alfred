@@ -3749,7 +3749,7 @@
       }
     },
     {
-      "name": "71b - Preview Default Tags",
+      "name": "71b - Preview Trip Tags",
       "event": [
         {
           "listen": "test",
@@ -3757,9 +3757,10 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const j = pm.response.json();",
-              "pm.test('Lists the trip tags and the candidate expenses', () => { pm.expect(j.tags).to.eql(['travel', 'hotel']); pm.expect(j.candidates).to.be.an('array'); });",
-              "pm.test('Each candidate says whether it starts marked and why', () => j.candidates.forEach((c) => { pm.expect(c.selected).to.be.a('boolean'); pm.expect(['linked', 'tagged', 'home', 'trip_day']).to.include(c.reason); }));",
-              "pm.environment.set('travel_marked_ids', JSON.stringify(j.candidates.filter((c) => c.selected).map((c) => c.transaction_id)));"
+              "pm.test('Lists the trip tags and the widened dates', () => { pm.expect(j.tags).to.eql(['travel', 'hotel']); pm.expect(j.first).to.eql('2031-12-16'); pm.expect(j.last).to.eql('2031-12-24'); });",
+              "pm.test('The stay city is one of the places to pick', () => pm.expect(j.cities.map((c) => c.name)).to.include('testville'));",
+              "pm.test('Every expense of the dates, each with a starting place', () => { pm.expect(j.candidates.length).to.be.above(0); j.candidates.forEach((c) => pm.expect(c.place).to.be.a('string')); });",
+              "pm.environment.set('travel_tag_items', JSON.stringify(j.candidates.map((c) => ({ transaction_id: c.transaction_id, marked: true }))));"
             ],
             "type": "text/javascript"
           }
@@ -3769,7 +3770,7 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/default-tags/preview",
+          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/default-tags/preview?before=1&after=0",
           "host": [
             "{{base_url}}"
           ],
@@ -3779,50 +3780,22 @@
             "{{travel_trip_id}}",
             "default-tags",
             "preview"
-          ]
-        }
-      }
-    },
-    {
-      "name": "72 - Apply Default Tags To Existing Expenses",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-              "const j = pm.response.json();",
-              "pm.test('Tags named: the trip tags, then the stay city and its country', () => pm.expect(j.tags).to.eql(['travel', 'hotel', 'testville', 'testland']));",
-              "pm.test('Already stamped expenses are not tagged twice', () => pm.expect(j.added).to.eql(0));"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/apply-default-tags",
-          "host": [
-            "{{base_url}}"
           ],
-          "path": [
-            "travel",
-            "trips",
-            "{{travel_trip_id}}",
-            "apply-default-tags"
+          "query": [
+            {
+              "key": "before",
+              "value": "1"
+            },
+            {
+              "key": "after",
+              "value": "0"
+            }
           ]
         }
       }
     },
     {
-      "name": "72b - Apply Default Tags To The Marked Charges",
+      "name": "72 - Apply Trip Tags To The Listed Expenses",
       "event": [
         {
           "listen": "test",
@@ -3830,7 +3803,9 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const j = pm.response.json();",
-              "pm.test('Marking the suggested charges again changes nothing', () => { pm.expect(j.added).to.eql(0); pm.expect(j.untagged).to.eql(0); });"
+              "pm.test('Names the trip tags', () => pm.expect(j.tags).to.eql(['travel', 'hotel']));",
+              "pm.test('Every listed expense is tagged, none untagged', () => { pm.expect(j.tagged).to.eql(JSON.parse(pm.environment.get('travel_tag_items')).length); pm.expect(j.untagged).to.eql(0); });",
+              "pm.test('Already stamped expenses are not tagged twice', () => pm.expect(j.added).to.eql(0));"
             ],
             "type": "text/javascript"
           }
@@ -3858,7 +3833,7 @@
         },
         "body": {
           "mode": "raw",
-          "raw": "{\"transaction_ids\": {{travel_marked_ids}}}",
+          "raw": "{\"before\": 1, \"after\": 0, \"items\": {{travel_tag_items}}}",
           "options": {
             "raw": {
               "language": "json"
@@ -3868,7 +3843,52 @@
       }
     },
     {
-      "name": "72c - Preview Default Tags Of An Unknown Trip",
+      "name": "72b - Apply Trip Tags To A Charge Outside The Dates",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+              "pm.test('Names the charge', () => pm.expect(pm.response.json().detail).to.include('999999999'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/apply-default-tags",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "{{travel_trip_id}}",
+            "apply-default-tags"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"items\": [{\"transaction_id\": 999999999}]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "72c - Preview Trip Tags Of An Unknown Trip",
       "event": [
         {
           "listen": "test",
@@ -3894,6 +3914,41 @@
             "999999",
             "default-tags",
             "preview"
+          ]
+        }
+      }
+    },
+    {
+      "name": "72d - Trip Tags Suggested For A Day",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('The trip tags, then the stay city and its country', () => pm.expect(pm.response.json().names).to.eql(['travel', 'hotel', 'testville', 'testland']));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/travel/trip-tags?day=2031-12-18",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trip-tags"
+          ],
+          "query": [
+            {
+              "key": "day",
+              "value": "2031-12-18"
+            }
           ]
         }
       }

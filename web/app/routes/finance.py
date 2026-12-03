@@ -520,6 +520,15 @@ def _parse_tags_field(raw: str | None) -> list[str]:
     return [t.strip() for t in raw.split(",") if t.strip()]
 
 
+@router.get("/trip-tags")
+async def trip_tags_for_day(date: str):
+    """The trip tags a new expense on `date` is offered, for the transaction form."""
+    try:
+        return await api.get("/travel/trip-tags", params={"day": date})
+    except httpx.HTTPError:
+        return {"names": []}
+
+
 @router.post("/transactions", response_class=HTMLResponse)
 async def create_transaction(
     request: Request,
@@ -532,6 +541,7 @@ async def create_transaction(
     description: Annotated[Optional[str], Form()] = None,
     tags: Annotated[Optional[str], Form()] = None,
     counterpart_account_id: Annotated[Optional[str], Form()] = None,
+    trip_tags: Annotated[Optional[str], Form()] = None,
 ):
     range_params = _range_params(request)
     currency = _resolve_currency(request)
@@ -541,6 +551,8 @@ async def create_transaction(
         "type": type,
         "account_id": int(account_id),
         "tags": _parse_tags_field(tags),
+        # The suggested trip tags, shown ticked on a trip day; the form sends 0 when the user unticks them.
+        "trip_tags": trip_tags != "0",
     }
     if category_id:
         payload["category_id"] = int(category_id)

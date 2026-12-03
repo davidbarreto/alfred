@@ -144,10 +144,10 @@ class TestImportPreview:
 
         assert 'name="tag_names_0" value="travel, work"' in resp.text
 
-    def test_suggested_trip_tags_are_a_checkbox_ticked_as_the_backend_says(self, client, mock_api):
+    def test_suggested_trip_tags_are_a_ticked_checkbox(self, client, mock_api):
         mock_api["post_multipart"].return_value = _preview([
-            _preview_row(trip_tag_names=["2026", "travel", "rome"], trip_tags_on=True),
-            _preview_row(trip_tag_names=["2026", "travel"], trip_tags_on=False),
+            _preview_row(trip_tag_names=["2026", "travel", "rome"]),
+            _preview_row(trip_tag_names=["2026", "travel"]),
             _preview_row(),
         ])
         mock_api["get"].side_effect = [[_account()], [_category()], [], _currencies()]
@@ -161,7 +161,7 @@ class TestImportPreview:
         html = resp.text
         assert 'name="trip_tag_names_0" value="2026, travel, rome"' in html
         assert 'name="trip_tags_0" class="checkbox checkbox-xs" data-trip-tags checked' in html
-        assert 'name="trip_tags_1" class="checkbox checkbox-xs" data-trip-tags />' in html
+        assert 'name="trip_tags_1" class="checkbox checkbox-xs" data-trip-tags checked' in html
         assert 'name="trip_tags_2"' not in html
         assert "Untick all" in html
 
@@ -1099,7 +1099,7 @@ class TestCommitGrouped:
 
     def test_grouped_review_shows_the_trip_tag_checkbox(self, client, mock_api):
         preview = _grouped_preview_response()
-        preview["groups"][0]["rows"] = [_preview_row(trip_tag_names=["travel"], trip_tags_on=True)]
+        preview["groups"][0]["rows"] = [_preview_row(trip_tag_names=["travel"])]
         mock_api["post_multipart"].return_value = preview
         mock_api["get"].return_value = [_category()]
         resp = client.post(

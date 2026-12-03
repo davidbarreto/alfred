@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, TypeAlias
 
@@ -95,7 +95,7 @@ class LocationCosts(BaseModel):
     overall: Cost = Cost()
 
 
-class ApplyDefaultTagsResult(BaseModel):
+class ApplyTripTagsResult(BaseModel):
     tags: list[str]
     # Transaction-tag rows added; expenses that already carried a tag are not counted for it.
     added: int
@@ -106,11 +106,20 @@ class ApplyDefaultTagsResult(BaseModel):
     untagged: int = 0
 
 
-TripTagReason: TypeAlias = Literal["linked", "tagged", "home", "trip_day"]
+class TripTagSuggestion(BaseModel):
+    """The trip tags and place an expense on a day is offered (empty when no trip covers it)."""
+    names: list[str]
+
+
+class TripTagCity(BaseModel):
+    """A city a row of *Apply trip tags* can be placed in: a stay city of the trip or the city of a link."""
+    id: int
+    name: str
+    tags: list[str]
 
 
 class TripTagCandidate(BaseModel):
-    """An expense *Apply default tags* may tag: dated in the trip or its stays, or linked to it."""
+    """An expense dated in the listed days of *Apply trip tags*. Every row starts marked."""
     transaction_id: int
     date: datetime
     amount: Decimal
@@ -118,28 +127,31 @@ class TripTagCandidate(BaseModel):
     text: str
     category_name: str | None = None
     tags: list[str]
-    add: list[str]
-    """What marking it adds: the trip tags of its day and its place."""
-    remove: list[str]
-    """What marking it takes off (place tags that no longer apply)."""
-    unmark_remove: list[str]
-    """What leaving it unmarked takes off (its trip and place tags); empty when it carries none."""
-    selected: bool
-    reason: TripTagReason
-    """Why it starts marked or not: `linked` to the trip, already `tagged` with it, looks like `home` life (its
-    merchant shows up often away from any trip), or a plain `trip_day` charge."""
+    place: str
+    """Where it starts: a city id (of `TripTagPreview.cities`), `none`, or `review` (`trip-review`, not certain)."""
 
 
 class TripTagPreview(BaseModel):
     trip_id: int
     tags: list[str]
+    first: date
+    last: date
+    cities: list[TripTagCity]
     candidates: list[TripTagCandidate]
 
 
-class ApplyDefaultTagsRequest(BaseModel):
-    transaction_ids: list[int] | None = None
-    """The charges to mark; the others listed by the preview lose the trip's tags. None marks the preview's default
-    selection, which never takes tags off."""
+class ApplyTripTagsItem(BaseModel):
+    transaction_id: int
+    marked: bool = True
+    place: str | None = None
+    """A city id, `none` or `review`; None keeps the place the row starts with."""
+
+
+class ApplyTripTagsRequest(BaseModel):
+    before: int = 0
+    after: int = 0
+    """Extra days listed before the trip's start and after its end, as in the preview."""
+    items: list[ApplyTripTagsItem]
 
 
 class TripSpend(BaseModel):

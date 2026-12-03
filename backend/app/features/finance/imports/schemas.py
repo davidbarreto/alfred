@@ -212,11 +212,8 @@ class ImportPreviewRow(BaseModel):
     """Tags from every matching rule (see ImportService._apply_rule_tags), shown editable in the review form and sent
     back as ImportCommitRow.tag_names."""
     trip_tag_names: list[str] = Field(default_factory=list)
-    """The trip tags and place an expense dated in a trip or stay would carry (TripDefaultTagService.suggest), offered
-    in the review form behind a checkbox; sent back as ImportCommitRow.trip_tag_names only when it is ticked."""
-    trip_tags_on: bool = False
-    """Whether that checkbox starts ticked: not when the charge looks like home life (its merchant text and currency
-    show up often away from any trip)."""
+    """The trip tags and place an expense dated in a trip would carry (TripDefaultTagService.suggest), offered in the
+    review form behind a checkbox that starts ticked; sent back as ImportCommitRow.trip_tag_names only when ticked."""
     installment_plan_id: int | None = None
     """Set by a matching ImportRule (see _apply_rules) -- links this row's eventual
     transaction to an installment plan (a real captured installment, inserted at its

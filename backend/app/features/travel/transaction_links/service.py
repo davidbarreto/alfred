@@ -111,6 +111,7 @@ class TransactionLinkService:
         removed = await self._repo.unlink(kind, entity_id, transaction_id)
         if removed:
             logger.info("Transaction unlinked: kind=%s id=%d transaction_id=%d", kind, entity_id, transaction_id)
+            # Placed again by the links it still has; with none left its tags stay as they are.
             await self._trip_tags.retag_transaction(transaction_id)
         return removed
 

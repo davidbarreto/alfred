@@ -982,6 +982,37 @@ class TestFinanceDashboardPeriods:
         assert txn_call["to_date"] == "2026-03-15"
 
 
+class TestNewTransactionTripTags:
+    async def _get(self, path, params=None):
+        return []
+
+    def _post(self, client, mock_api, **extra):
+        mock_api["get"].side_effect = self._get
+        mock_api["post"].return_value = {"id": 99}
+        client.post("/finance/transactions", data={
+            "amount": "10.00", "date": "2026-08-24", "type": "expense", "account_id": "1", **extra,
+        })
+        return mock_api["post"].await_args.kwargs["json"]
+
+    def test_trip_tags_are_kept_unless_unticked(self, client, mock_api):
+        assert self._post(client, mock_api)["trip_tags"] is True
+        mock_api["post"].reset_mock()
+        assert self._post(client, mock_api, trip_tags="1")["trip_tags"] is True
+        mock_api["post"].reset_mock()
+        assert self._post(client, mock_api, trip_tags="0")["trip_tags"] is False
+
+    def test_the_form_asks_for_the_day_trip_tags(self, client, mock_api):
+        mock_api["get"].return_value = {"names": ["2026", "travel"]}
+        assert client.get("/finance/trip-tags?date=2026-08-24").json() == {"names": ["2026", "travel"]}
+        mock_api["get"].assert_awaited_once_with("/travel/trip-tags", params={"day": "2026-08-24"})
+
+    def test_no_suggestion_when_the_backend_fails(self, client, mock_api):
+        import httpx
+
+        mock_api["get"].side_effect = httpx.ConnectError("down")
+        assert client.get("/finance/trip-tags?date=2026-08-24").json() == {"names": []}
+
+
 class TestUpdateTransaction:
     def _fake_get(self, calls, extra=None):
         extra = extra or {}

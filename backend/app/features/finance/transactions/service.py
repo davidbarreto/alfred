@@ -245,9 +245,8 @@ class TransactionService:
         )
 
     async def create(self, data: TransactionCreate) -> TransactionRead:
-        # An expense dated inside a trip picks up that trip's default tags next to the ones given.
-        text = " ".join(p for p in (data.bank_description, data.description, data.merchant) if p)
-        trip_tags = await self._trip_tags.names_for(data.date.date(), data.type, text)
+        # An expense dated inside a trip is offered that trip's tags and place; kept unless `trip_tags` is false.
+        trip_tags = await self._trip_tags.names_for(data.date.date(), data.type) if data.trip_tags else []
         if trip_tags:
             data = data.model_copy(update={"tags": merge_tag_names(data.tags, trip_tags)})
         amount_eur = await self._fx.convert_to_eur(data.amount, data.currency, data.date.date())

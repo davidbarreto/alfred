@@ -147,6 +147,9 @@ class TransactionBase(BaseModel):
 class TransactionCreate(TransactionBase):
     deduplication_hash: str | None = None
     import_batch_id: int | None = None
+    trip_tags: bool = True
+    """Add the trip tags an expense on a trip day is offered (its trip's tags and place); the portal's form sends
+    false when the user unticks them."""
 
 
 class TransactionUpdate(BaseModel):

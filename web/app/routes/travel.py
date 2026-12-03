@@ -300,14 +300,18 @@ async def delete_link(kind: str, entity_id: int, transaction_id: int):
 
 
 @router.get("/trips/{trip_id}/default-tags/preview")
-async def preview_default_tags(trip_id: int):
-    return await forward(api.get(f"/travel/trips/{trip_id}/default-tags/preview"), "Could not list the expenses.")
+async def preview_default_tags(trip_id: int, before: int = 0, after: int = 0):
+    return await forward(
+        api.get(f"/travel/trips/{trip_id}/default-tags/preview", params={"before": before, "after": after}),
+        "Could not list the expenses.",
+    )
 
 
 @router.post("/trips/{trip_id}/apply-default-tags")
 async def apply_default_tags(trip_id: int, request: Request):
-    body = await request.json() if await request.body() else None
-    return await forward(api.post(f"/travel/trips/{trip_id}/apply-default-tags", json=body), "Could not tag the expenses.")
+    return await forward(
+        api.post(f"/travel/trips/{trip_id}/apply-default-tags", json=await request.json()), "Could not tag the expenses.",
+    )
 
 
 @router.post("/trips/{trip_id}/visits/move")

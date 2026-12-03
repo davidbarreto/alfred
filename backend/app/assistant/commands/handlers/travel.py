@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import build_model, optional_int, parse_int, parse_tags, require_int
+from app.assistant.commands.handlers._utils import build_model, optional_int, parse_ids, parse_int, parse_tags, require_int
 from app.features.location.cities.schemas import CityFilters
 from app.features.location.cities.service import CityService
 from app.features.location.countries.service import CountryService
@@ -26,6 +26,7 @@ from app.features.travel.places.schemas import TravelPlaceCreate, TravelPlaceRea
 from app.features.travel.places.service import TravelPlaceService
 from app.features.travel.stays.schemas import StayCreate, StayRead, StayUpdate
 from app.features.travel.stays.service import StayService
+from app.features.travel.transaction_links.schemas import ApplyTripTagsItem
 from app.features.travel.transaction_links.service import TransactionLinkService, TransferNotLinkableError
 from app.features.travel.trips.schemas import TripCreate, TripFilters, TripRead, TripUpdate
 from app.features.travel.trips.service import TripService
@@ -477,12 +478,19 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
 
     if command == "apply_tags":
         trip_id = require_int(arguments, "id")
-        result = await services.default_tags.apply(trip_id)
-        if not result.tags:
-            return {"message": "The trip has no finance tags set", "tags": [], "added": 0, "tagged": 0}
+        ids = parse_ids(arguments.get("ids"))
+        before, after = optional_int(arguments, "before", 0), optional_int(arguments, "after", 0)
+        try:
+            result = await services.default_tags.apply(
+                trip_id, [ApplyTripTagsItem(transaction_id=i) for i in ids], before, after,
+            )
+        except TravelNotFoundError:
+            raise _not_found("Trip", trip_id)
+        except ValueError as exc:
+            raise _bad_request(str(exc))
         return {
-            "message": f"{result.added} tag(s) added to {result.tagged} expense(s) of the trip; charges that look like "
-                       "home life were left out (choose them in the portal's Apply default tags)",
+            "message": f"{result.tagged} expense(s) tagged with the trip's tags and their place ({result.added} tag(s) "
+                       "added); a place that is not certain is trip-review",
             "tags": result.tags, "added": result.added, "tagged": result.tagged,
         }
 

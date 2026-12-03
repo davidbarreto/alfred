@@ -1,11 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.api.auth import require_auth
 from app.dependencies import TransactionLinkServiceDep, TripDefaultTagServiceDep
+from app.features.travel.default_tags import MAX_EXTRA_DAYS, TAGGED_TYPE
 from app.features.travel.errors import TravelNotFoundError
 from app.features.travel.transaction_links.schemas import (
-    ApplyDefaultTagsRequest,
-    ApplyDefaultTagsResult,
+    ApplyTripTagsRequest,
+    ApplyTripTagsResult,
     ChargePart,
     LinkedTransaction,
     LinkedTransactions,
@@ -15,6 +19,7 @@ from app.features.travel.transaction_links.schemas import (
     TransactionLinkCreate,
     TripCosts,
     TripTagPreview,
+    TripTagSuggestion,
 )
 from app.features.travel.transaction_links.service import TransferNotLinkableError
 
@@ -59,26 +64,38 @@ async def get_tagged_transactions(trip_id: int, service: TransactionLinkServiceD
     return found
 
 
+@router.get("/trip-tags", response_model=TripTagSuggestion)
+async def suggest_trip_tags(day: date, service: TripDefaultTagServiceDep) -> TripTagSuggestion:
+    """The trip tags and place an expense on `day` is offered (the manual expense form shows them, ticked)."""
+    return TripTagSuggestion(names=await service.names_for(day, TAGGED_TYPE))
+
+
 @router.get("/trips/{trip_id}/default-tags/preview", response_model=TripTagPreview)
-async def preview_default_tags(trip_id: int, service: TripDefaultTagServiceDep) -> TripTagPreview:
-    """The expenses *Apply default tags* would tag (dated in the trip or its stays, or linked to it), each marked or
-    not by default: unmarked when it looks like home life."""
+async def preview_default_tags(
+    trip_id: int, service: TripDefaultTagServiceDep,
+    before: Annotated[int, Query(ge=0, le=MAX_EXTRA_DAYS)] = 0,
+    after: Annotated[int, Query(ge=0, le=MAX_EXTRA_DAYS)] = 0,
+) -> TripTagPreview:
+    """Every expense in the trip's dates, widened by `before` / `after` days, all marked, each with the place it
+    starts with (a city, none, or `review` when not certain)."""
     try:
-        return await service.preview(trip_id)
+        return await service.preview(trip_id, before, after)
     except TravelNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
-@router.post("/trips/{trip_id}/apply-default-tags", response_model=ApplyDefaultTagsResult)
+@router.post("/trips/{trip_id}/apply-default-tags", response_model=ApplyTripTagsResult)
 async def apply_default_tags(
-    trip_id: int, service: TripDefaultTagServiceDep, body: ApplyDefaultTagsRequest | None = None,
-) -> ApplyDefaultTagsResult:
-    """Tag the marked expenses (`transaction_ids`, else the preview's default selection); the listed ones left
-    unmarked lose the trip's and place tags."""
+    trip_id: int, body: ApplyTripTagsRequest, service: TripDefaultTagServiceDep,
+) -> ApplyTripTagsResult:
+    """Tag the marked expenses with the trip's tags and their place; an unmarked one carrying the trip's tags loses
+    them. Every item must be an expense of the listed dates (400 otherwise)."""
     try:
-        return await service.apply(trip_id, body.transaction_ids if body else None)
+        return await service.apply(trip_id, body.items, body.before, body.after)
     except TravelNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 @router.get("/places/{place_id}/costs", response_model=PlaceCosts)

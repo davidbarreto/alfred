@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, Select, cast, case, exists, func, literal, select, tuple_, union
+from sqlalchemy import Select, case, func, literal, select, union
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,7 +13,6 @@ from app.features.travel.legs.tables import Leg
 from app.features.location.places.tables import Place
 from app.features.travel.stays.tables import Stay
 from app.features.travel.transaction_links.tables import LINK_TABLES, legs_transactions, stays_transactions, visits_transactions
-from app.features.travel.trips.tables import Trip
 from app.features.travel.visits.tables import Visit
 
 _ENTITIES = {"legs": Leg, "stays": Stay, "visits": Visit}
@@ -47,16 +46,6 @@ def _carrying_all(lowered: list[str]):
         .group_by(transactions_tags.c.transaction_id)
         .having(func.count(func.distinct(func.lower(FinanceTag.name))) == len(names))
     )
-
-
-def charge_key_sql(length: int):
-    """`default_tags.charge_key` in SQL, over the bank text, else the merchant, else the description."""
-    text = func.coalesce(
-        func.nullif(Transaction.bank_description, ""), func.nullif(Transaction.merchant, ""),
-        func.nullif(Transaction.description, ""), "",
-    )
-    cleaned = func.regexp_replace(func.regexp_replace(func.lower(text), "[0-9*]+", "", "g"), r"\s+", " ", "g")
-    return func.left(func.btrim(cleaned, " "), length)
 
 
 class TransactionLinkRepository:
@@ -335,17 +324,6 @@ class TransactionLinkRepository:
             found.setdefault(transaction_id, []).append(cities.get(city_id) if city_id is not None else None)
         return found
 
-    async def get_expenses(self, transaction_ids: set[int]) -> list[Transaction]:
-        """These expenses, with their tags loaded."""
-        if not transaction_ids:
-            return []
-        stmt = (
-            select(Transaction).options(selectinload(Transaction.tags), selectinload(Transaction.category))
-            .where(Transaction.id.in_(sorted(transaction_ids)), Transaction.type == "expense")
-            .order_by(Transaction.date, Transaction.id)
-        )
-        return list((await self._session.execute(stmt)).scalars().all())
-
     async def get_linked_trip_ids(self, transaction_id: int) -> set[int]:
         """The trips of the legs, stays and visits a transaction is linked to."""
         ids = union(
@@ -357,20 +335,3 @@ class TransactionLinkRepository:
             .where(visits_transactions.c.transaction_id == transaction_id),
         ).subquery()
         return {i for i in (await self._session.scalars(select(ids.c.trip_id))).all() if i is not None}
-
-    async def count_home_repeats(self, charges: list[tuple[str, str]], key_length: int, margin_days: int) -> dict[tuple[str, str], int]:
-        """(charge key, currency) -> how many expenses with that key and currency are dated away from every trip
-        (more than `margin_days` before its start or after its end)."""
-        if not charges:
-            return {}
-        key = charge_key_sql(key_length)
-        day = cast(Transaction.date, Date)
-        near_trip = exists(select(Trip.id).where(
-            day >= Trip.start_date - margin_days, day <= Trip.end_date + margin_days,
-        ))
-        stmt = (
-            select(key, Transaction.currency, func.count())
-            .where(Transaction.type == "expense", tuple_(key, Transaction.currency).in_(charges), ~near_trip)
-            .group_by(key, Transaction.currency)
-        )
-        return {(row[0], row[1]): int(row[2]) for row in (await self._session.execute(stmt)).all()}

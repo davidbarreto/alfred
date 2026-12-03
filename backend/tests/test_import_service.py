@@ -16,7 +16,6 @@ from app.features.finance.imports.schemas import (
     InstallmentPlanActionCommit,
 )
 from app.features.finance.tags.names import merge_tag_names
-from app.features.travel.default_tags import Charge, TripTagSuggestion
 from app.features.finance.imports.service import (
     ImportService,
     InvalidGroupedImportError,
@@ -121,7 +120,7 @@ def _service(statement: ParsedStatement | None = None, llm=None, files=None) -> 
     service._installment_plan_repo = AsyncMock()
     service._installment_plans = AsyncMock()
     service._trip_tags = AsyncMock()
-    service._trip_tags.suggest.side_effect = lambda charges: [None] * len(charges)
+    service._trip_tags.suggest.side_effect = lambda days: [[] for _ in days]
     service._finance_settings = AsyncMock()
     service._finance_settings.get.return_value = FinanceSettingsRead(cycle_start_day=1)
     service._repo.list_rules.return_value = []
@@ -355,28 +354,25 @@ class TestRuleTags:
         assert preview.rows[0].tag_names == []
 
     @pytest.mark.asyncio
-    async def test_preview_offers_trip_tags_per_row_with_their_default_tick(self):
+    async def test_preview_offers_trip_tags_per_row(self):
         service = _service(_statement([_row(), _row(balance_after=Decimal("5"))]))
-        service._trip_tags.suggest.side_effect = lambda charges: [TripTagSuggestion(["2026", "travel"], False), None]
+        service._trip_tags.suggest.side_effect = lambda days: [["2026", "travel"], []]
 
         preview = await service.preview(1, "x.csv", b"", provider="fakebank")
 
-        assert (preview.rows[0].trip_tag_names, preview.rows[0].trip_tags_on) == (["2026", "travel"], False)
-        assert (preview.rows[1].trip_tag_names, preview.rows[1].trip_tags_on) == ([], False)
-        charges = service._trip_tags.suggest.await_args.args[0]
-        assert isinstance(charges[0], Charge) and charges[0].currency == preview.currency
-        assert charges[0].bank_description == preview.rows[0].bank_description
+        assert [r.trip_tag_names for r in preview.rows] == [["2026", "travel"], []]
+        days = service._trip_tags.suggest.await_args.args[0]
+        assert days[0] == (preview.rows[0].date_posted, preview.rows[0].type)
 
     @pytest.mark.asyncio
-    async def test_grouped_preview_suggests_trip_tags_in_each_group_currency(self):
+    async def test_grouped_preview_suggests_trip_tags_in_each_group(self):
         rows = [_row(currency="EUR"), _row(currency="PLN", balance_after=Decimal("10"))]
         service = _service(_statement(rows))
         service._account_repo.list.return_value = [_account(1, "EUR Acc", "EUR"), _account(2, "PLN Acc", "PLN")]
 
         await service.preview_grouped({"EUR": 1, "PLN": 2}, "x.csv", b"", provider="fakebank")
 
-        currencies = [call.args[0][0].currency for call in service._trip_tags.suggest.await_args_list]
-        assert currencies == ["EUR", "PLN"]
+        assert service._trip_tags.suggest.await_count == 2
 
     @pytest.mark.asyncio
     async def test_grouped_preview_matches_each_group_against_its_own_account(self):

@@ -50,7 +50,7 @@ class _StatefulTransactionRepo:
     async def create(self, data: TransactionCreate, amount_eur: Decimal | None = None) -> Transaction:
         txn = Transaction(
             id=self._next_id, created_at=datetime(2026, 1, 1), amount_eur=amount_eur,
-            **data.model_dump(),
+            **data.model_dump(exclude={"trip_tags"}),
         )
         self._next_id += 1
         self.created.append(txn)

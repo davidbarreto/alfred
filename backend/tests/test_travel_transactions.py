@@ -11,16 +11,12 @@ from app.features.finance.transactions.schemas import TransactionCreate
 from app.features.travel.settings_schemas import TravelSettingsRead
 from app.features.travel.calendar_import.service import CalendarImportService
 from app.features.travel.default_tags import (
-    PENDING_CITY_TAG,
-    Charge,
+    TRIP_REVIEW_TAG,
     TripDefaultTagService,
-    TripTagSuggestion,
     TripTagWindow,
     TripTagWindows,
     city_tag_groups,
     city_tag_names,
-    charge_key,
-    charge_text,
     city_tags,
     country_tag_groups,
     country_tag_names,
@@ -33,6 +29,7 @@ from app.features.travel.legs.service import LegService
 from app.features.travel.stays.schemas import StayCreate
 from app.features.travel.stays.service import StayService
 from app.features.travel.transaction_links.repository import TransactionLinkRepository
+from app.features.travel.transaction_links.schemas import ApplyTripTagsItem
 from app.features.travel.transaction_links.service import TransactionLinkService, TransferNotLinkableError
 
 
@@ -170,7 +167,7 @@ class TestCityTags:
         window = stay_window(_stay(check_out=datetime(2026, 8, 25, 23, 30, tzinfo=timezone.utc)), [], None)
         assert (window.start, window.end) == (date(2026, 8, 23), date(2026, 8, 26))
         windows = TripTagWindows([], [window])
-        assert windows.names_for(date(2026, 8, 26), "expense") == ["valencia", "spain"]
+        assert windows.where(date(2026, 8, 26)) == ["valencia", "spain"]
         assert windows.names_for(date(2026, 8, 27), "expense") == []
         assert windows.names_for(date(2026, 8, 24), "income") == []
 
@@ -188,35 +185,29 @@ class TestWhere:
     def test_a_day_with_one_stay_city_gets_that_city_and_country(self):
         assert _moving_day_windows().names_for(date(2026, 8, 24), "expense") == ["2026", "travel", "valencia", "spain"]
 
-    def test_a_shared_day_is_pending_with_the_country_both_cities_share(self):
-        assert _moving_day_windows().where(date(2026, 8, 26)) == [PENDING_CITY_TAG, "spain"]
-
-    def test_a_shared_day_across_borders_is_pending_without_a_country(self):
+    def test_a_day_shared_by_two_cities_is_for_review(self):
+        assert _moving_day_windows().where(date(2026, 8, 26)) == [TRIP_REVIEW_TAG]
         windows = _moving_day_windows(second=_city(7, "Rovaniemi", country=FINLAND))
-        assert windows.where(date(2026, 8, 26)) == [PENDING_CITY_TAG]
+        assert windows.where(date(2026, 8, 26)) == [TRIP_REVIEW_TAG]
 
-    def test_the_bank_text_naming_one_of_the_towns_settles_it(self):
-        assert _moving_day_windows().where(date(2026, 8, 26), "CAFE SOL MADRID ES") == ["madrid", "spain"]
-        assert _moving_day_windows().where(date(2026, 8, 26), "MADRIDEJOS") == [PENDING_CITY_TAG, "spain"]
+    def test_a_day_with_no_stay_has_no_place(self):
+        assert _moving_day_windows().where(date(2026, 8, 21)) == []
+        assert _moving_day_windows().names_for(date(2026, 8, 21), "expense") == ["2026", "travel"]
 
-    def test_a_city_already_picked_by_hand_is_kept(self):
-        assert _moving_day_windows().where(date(2026, 8, 26), current={"valencia", "travel"}) == ["valencia", "spain"]
-        both = {"valencia", "madrid"}
-        assert _moving_day_windows().where(date(2026, 8, 26), current=both) == [PENDING_CITY_TAG, "spain"]
-        pending = {"valencia", PENDING_CITY_TAG}
-        assert _moving_day_windows().where(date(2026, 8, 26), current=pending) == [PENDING_CITY_TAG, "spain"]
+    def test_outside_every_trip_nothing_is_offered(self):
+        assert _moving_day_windows().names_for(date(2026, 9, 2), "expense") == []
 
     def test_a_link_wins_over_the_day(self):
         rovaniemi = city_tags(_city(7, "Rovaniemi", country=FINLAND))
         assert _moving_day_windows().where(date(2026, 8, 24), linked=[rovaniemi]) == ["rovaniemi", "finland"]
         # A leg back home: no place at all.
         assert _moving_day_windows().where(date(2026, 8, 24), linked=[None]) == []
-        # Links to two cities don't settle it: the day does.
-        assert _moving_day_windows().where(date(2026, 8, 24), linked=[rovaniemi, city_tags(MADRID)]) == ["valencia", "spain"]
+        # Links to two cities are not certain.
+        assert _moving_day_windows().where(date(2026, 8, 24), linked=[rovaniemi, city_tags(MADRID)]) == [TRIP_REVIEW_TAG]
 
-    def test_vocabulary_holds_every_place_tag_and_old_spelling(self):
+    def test_vocabulary_holds_every_place_tag_old_spelling_and_the_review_tags(self):
         windows = _moving_day_windows(second=LEON)
-        assert windows.place_vocabulary() == {PENDING_CITY_TAG, "valencia", "leon", "león", "spain"}
+        assert windows.place_vocabulary() == {TRIP_REVIEW_TAG, "pending-city", "valencia", "leon", "león", "spain"}
 
 
 def _trip(**kw):
@@ -235,189 +226,100 @@ class TestTripDefaultTagService:
         windows = await tag_service.windows_for(date(2026, 8, 1), date(2026, 8, 31))
         assert windows.names_for(date(2026, 8, 21), "expense") == ["2026", "travel"]
 
-    async def test_names_for_one_day_queries_that_day_and_reads_the_text(self, tag_service):
-        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
-                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
-        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
-        assert await tag_service.names_for(date(2026, 8, 26), "expense", "BAR VALENCIA") == ["valencia", "spain"]
+    async def test_names_for_one_day_queries_that_day(self, tag_service):
+        _two_cities(tag_service)
+        assert await tag_service.names_for(date(2026, 8, 26), "expense") == ["2026", "travel", TRIP_REVIEW_TAG]
         assert tag_service._trip_repo.get_trips_in_window.await_args.args == (date(2026, 8, 26), date(2026, 8, 26))
 
     async def test_windows_leave_out_the_home_city(self, tag_service):
+        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
         tag_service._stay_repo.get_stays_between.return_value = [_stay(), _stay(2, city=_city(99, "Hometown"))]
         windows = await tag_service.windows_for(date(2026, 8, 1), date(2026, 8, 31))
-        assert windows.names_for(date(2026, 8, 24), "expense") == ["valencia", "spain"]
+        assert windows.names_for(date(2026, 8, 24), "expense") == ["2026", "travel", "valencia", "spain"]
         start, end = tag_service._stay_repo.get_stays_between.await_args.args
         assert (start, end) == (datetime(2026, 7, 31, tzinfo=timezone.utc), datetime(2026, 9, 2, tzinfo=timezone.utc))
 
-    async def test_apply_puts_one_place_on_each_charge_and_keeps_other_tags(self, tag_service):
-        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
-                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
-        tag_service._trip_repo.get_trip.return_value = _summer_trip()
-        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
-        tag_service._stay_repo.get_stays.return_value = [_stay(), madrid]
-        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
-        shared = _expense(1, tags=["valencia", "madrid", "food"])
-        named = _expense(2, tags=["valencia", "madrid"], bank_description="TAPAS MADRID")
-        before = _expense(3, day=date(2026, 8, 24), tags=["madrid"])
-        tag_service._link_repo.get_expenses_between.return_value = [shared, named, before]
+    async def test_suggest_offers_each_trip_day_expense_its_tags(self, tag_service):
+        _two_cities(tag_service)
+        found = await tag_service.suggest([
+            (date(2026, 8, 24), "expense"), (date(2026, 8, 26), "expense"), (date(2026, 8, 24), "income"),
+            (date(2026, 9, 9), "expense"),
+        ])
+        assert found == [["2026", "travel", "valencia", "spain"], ["2026", "travel", TRIP_REVIEW_TAG], [], []]
 
-        result = await tag_service.apply(1)
+    async def test_suggest_without_expenses_asks_nothing(self, tag_service):
+        assert await tag_service.suggest([(date(2026, 8, 24), "transfer")]) == [[]]
+        tag_service._trip_repo.get_trips_in_window.assert_not_awaited()
 
-        assert {t.name for t in shared.tags} == {"food", "2026", "travel", PENDING_CITY_TAG, "spain"}
-        assert {t.name for t in named.tags} == {"madrid", "2026", "travel", "spain"}
-        assert {t.name for t in before.tags} == {"valencia", "spain", "2026", "travel"}
-        assert result.added == 11 and "pending-city" in result.tags and result.tagged == 3
+    async def test_preview_lists_every_expense_of_the_widened_dates_with_its_starting_place(self, tag_service):
+        _two_cities(tag_service)
+        valencia_day = _expense(1, day=date(2026, 8, 24))
+        moving_day = _expense(2)
+        picked = _expense(3, tags=["madrid", "food"])
+        review = _expense(4, day=date(2026, 8, 18), tags=["pending-city"])
+        linked = _expense(5, day=date(2026, 8, 21))
+        tag_service._link_repo.get_expenses_between.return_value = [review, linked, valencia_day, moving_day, picked]
+        tag_service._link_repo.get_linked_cities.return_value = {5: [_city(7, "Rovaniemi", country=FINLAND)]}
+
+        preview = await tag_service.preview(1, before=2, after=1)
+
+        places = {c.transaction_id: c.place for c in preview.candidates}
+        assert places == {1: "4", 2: "review", 3: "5", 4: "review", 5: "7"}
+        assert {c.id: c.tags for c in preview.cities} == {
+            4: ["valencia", "spain"], 5: ["madrid", "spain"], 7: ["rovaniemi", "finland"],
+        }
+        assert (preview.first, preview.last, preview.tags) == (date(2026, 8, 18), date(2026, 8, 31), ["2026", "travel"])
         start, end = tag_service._link_repo.get_expenses_between.await_args.args
-        assert (start, end) == (datetime(2026, 8, 20), datetime(2026, 8, 31))
+        assert (start, end) == (datetime(2026, 8, 18), datetime(2026, 9, 1))
 
-    async def test_a_linked_charge_takes_the_city_of_what_it_pays_for(self, tag_service):
-        tag_service._stay_repo.get_stays_between.return_value = [_stay()]
-        txn = _expense(day=date(2026, 8, 24), tags=["valencia", "spain"])
-        tag_service._link_repo.get_expense.return_value = txn
-        tag_service._link_repo.get_linked_cities.return_value = {1: [MADRID]}
+    async def test_preview_refuses_a_window_too_wide(self, tag_service):
+        _two_cities(tag_service)
+        with pytest.raises(ValueError):
+            await tag_service.preview(1, before=32)
 
-        await tag_service.retag_transaction(1)
+    async def test_apply_tags_the_marked_with_their_place_and_untags_unmarked_trip_charges(self, tag_service):
+        _two_cities(tag_service)
+        moving_day = _expense(1, tags=["pending-city", "food"])
+        chosen = _expense(2, tags=["valencia", "spain"])
+        gym = _expense(3, day=date(2026, 8, 24), tags=["2026", "travel", "valencia", "spain", "sport"])
+        other_trip = _expense(4, day=date(2026, 8, 24), tags=["2026", "prague"])
+        tag_service._link_repo.get_expenses_between.return_value = [moving_day, chosen, gym, other_trip]
 
-        assert {t.name for t in txn.tags} == {"madrid", "spain"}
+        result = await tag_service.apply(1, [
+            ApplyTripTagsItem(transaction_id=1), ApplyTripTagsItem(transaction_id=2, place="5"),
+            ApplyTripTagsItem(transaction_id=3, marked=False), ApplyTripTagsItem(transaction_id=4, marked=False),
+        ])
 
-    async def test_a_charge_linked_to_the_leg_home_has_no_place(self, tag_service):
-        tag_service._stay_repo.get_stays_between.return_value = [_stay()]
-        txn = _expense(day=date(2026, 8, 26), tags=["valencia", "spain", "travel"])
-        tag_service._link_repo.get_expense.return_value = txn
-        tag_service._link_repo.get_linked_cities.return_value = {1: [_city(99, "Hometown")]}
+        assert {t.name for t in moving_day.tags} == {"food", "2026", "travel", TRIP_REVIEW_TAG}
+        assert {t.name for t in chosen.tags} == {"spain", "2026", "travel", "madrid"}
+        assert [t.name for t in gym.tags] == ["sport"]
+        assert [t.name for t in other_trip.tags] == ["2026", "prague"]
+        assert (result.tagged, result.untagged, result.tags) == (2, 1, ["2026", "travel"])
 
-        await tag_service.retag_transaction(1)
-
-        assert [t.name for t in txn.tags] == ["travel"]
-
-    async def test_retag_of_a_missing_expense_does_nothing(self, tag_service):
-        tag_service._link_repo.get_expense.return_value = None
-        await tag_service.retag_transaction(1)
-        tag_service._link_repo.get_linked_cities.assert_not_awaited()
-
-    async def test_a_new_stay_reopens_a_shared_day_picked_before(self, tag_service):
-        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
-                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
-        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
-        txn = _expense(tags=["valencia", "spain"])
+    async def test_apply_no_place_takes_the_place_tags_off(self, tag_service):
+        _two_cities(tag_service)
+        txn = _expense(1, day=date(2026, 8, 24), tags=["valencia", "spain"])
         tag_service._link_repo.get_expenses_between.return_value = [txn]
+        await tag_service.apply(1, [ApplyTripTagsItem(transaction_id=1, place="none")])
+        assert {t.name for t in txn.tags} == {"2026", "travel"}
 
-        await tag_service.apply_to_stay(madrid)
-
-        assert {t.name for t in txn.tags} == {PENDING_CITY_TAG, "spain"}
-        start, end = tag_service._link_repo.get_expenses_between.await_args.args
-        assert (start, end) == (datetime(2026, 8, 26), datetime(2026, 8, 29))
-
-    async def test_unchanged_charges_are_left_alone(self, tag_service):
-        tag_service._trip_repo.get_trip.return_value = _trip(default_tag_names=None)
-        tag_service._link_repo.get_expenses_between.return_value = [_expense(tags=["food"])]
-        result = await tag_service.apply(1)
-        assert (result.tags, result.added, result.tagged) == ([], 0, 0)
-
-    async def test_already_tagged_charges_still_name_their_tags(self, tag_service):
-        _trip_with_valencia(tag_service)
-        tag_service._link_repo.get_expenses_between.return_value = [
-            _expense(day=date(2026, 8, 24), tags=["2026", "travel", "valencia", "spain"])]
-        result = await tag_service.apply(1)
-        assert (result.tags, result.added) == (["2026", "travel", "valencia", "spain"], 0)
+    async def test_apply_refuses_charges_outside_the_dates_and_unknown_cities(self, tag_service):
+        _two_cities(tag_service)
+        tag_service._link_repo.get_expenses_between.return_value = [_expense(1)]
+        with pytest.raises(ValueError, match="9"):
+            await tag_service.apply(1, [ApplyTripTagsItem(transaction_id=9)])
+        with pytest.raises(ValueError, match="City 77"):
+            await tag_service.apply(1, [ApplyTripTagsItem(transaction_id=1, place="77")])
 
     async def test_apply_unknown_trip(self, tag_service):
         tag_service._trip_repo.get_trip.return_value = None
         with pytest.raises(TravelNotFoundError):
-            await tag_service.apply(9)
+            await tag_service.apply(9, [])
         with pytest.raises(TravelNotFoundError):
             await tag_service.preview(9)
 
-    async def test_preview_starts_home_life_unmarked_and_lists_linked_charges_of_any_date(self, tag_service):
-        _trip_with_valencia(tag_service)
-        gym = _expense(1, day=date(2026, 8, 24), bank_description="DD GYM 123")
-        tapas = _expense(2, day=date(2026, 8, 24), bank_description="TAPAS BAR")
-        tagged = _expense(3, day=date(2026, 8, 24), tags=["2026", "travel", "valencia", "spain"], bank_description="DD GYM 9")
-        flight = _expense(4, day=date(2026, 5, 2), bank_description="AIRLINE 77")
-        tag_service._link_repo.get_expenses_between.return_value = [gym, tapas, tagged]
-        tag_service._link_repo.get_trip_linked_ids.return_value = {4}
-        tag_service._link_repo.get_expenses.return_value = [flight]
-        tag_service._link_repo.get_linked_cities.return_value = {4: [_city(7, "Rovaniemi", country=FINLAND)]}
-        tag_service._link_repo.count_home_repeats.return_value = {("dd gym", "EUR"): 12}
-
-        preview = await tag_service.preview(1)
-
-        rows = {c.transaction_id: c for c in preview.candidates}
-        assert [c.transaction_id for c in preview.candidates] == [4, 1, 2, 3]
-        assert (rows[1].selected, rows[1].reason) == (False, "home")
-        assert (rows[2].selected, rows[2].reason, rows[2].add) == (True, "trip_day", ["2026", "travel", "valencia", "spain"])
-        assert (rows[3].selected, rows[3].reason, rows[3].add) == (True, "tagged", [])
-        assert rows[3].unmark_remove == ["2026", "spain", "travel", "valencia"]
-        assert (rows[4].selected, rows[4].reason, rows[4].add) == (True, "linked", ["2026", "travel", "rovaniemi", "finland"])
-        assert preview.tags == ["2026", "travel"]
-        keys = tag_service._link_repo.count_home_repeats.await_args.args[0]
-        assert ("dd gym", "EUR") in keys and ("tapas bar", "EUR") in keys
-
-    async def test_unmarked_charges_lose_the_trip_and_place_tags_and_keep_their_own(self, tag_service):
-        _trip_with_valencia(tag_service)
-        home = _expense(1, day=date(2026, 8, 24), tags=["2026", "travel", "valencia", "spain", "groceries"])
-        trip = _expense(2, day=date(2026, 8, 24))
-        tag_service._link_repo.get_expenses_between.return_value = [home, trip]
-
-        result = await tag_service.apply(1, [2])
-
-        assert [t.name for t in home.tags] == ["groceries"]
-        assert {t.name for t in trip.tags} == {"2026", "travel", "valencia", "spain"}
-        assert (result.tagged, result.untagged, result.removed, result.added) == (1, 1, 4, 4)
-
-    async def test_the_default_selection_never_takes_tags_off(self, tag_service):
-        _trip_with_valencia(tag_service)
-        gym = _expense(1, day=date(2026, 8, 24), tags=["valencia"], bank_description="DD GYM 123")
-        tag_service._link_repo.get_expenses_between.return_value = [gym]
-        tag_service._link_repo.count_home_repeats.return_value = {("dd gym", "EUR"): 12}
-
-        result = await tag_service.apply(1)
-
-        assert [t.name for t in gym.tags] == ["valencia"] and result.untagged == 0
-
-    async def test_a_home_merchant_naming_a_stay_town_is_still_home_life_and_names_no_town(self, tag_service):
-        # An airline or ride app's text names its head office ("Dublin") even when charged at home.
-        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
-                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
-        tag_service._trip_repo.get_trip.return_value = _summer_trip()
-        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
-        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
-        airline = _expense(1, day=date(2026, 8, 26), bank_description="AIRLINE MADRID ES")
-        cafe = _expense(2, day=date(2026, 8, 26), bank_description="CAFE SOL MADRID ES")
-        tag_service._link_repo.get_expenses_between.return_value = [airline, cafe]
-        tag_service._link_repo.count_home_repeats.return_value = {("airline madrid es", "EUR"): 40}
-
-        rows = {c.transaction_id: c for c in (await tag_service.preview(1)).candidates}
-
-        assert (rows[1].selected, rows[1].reason) == (False, "home")
-        assert rows[1].add == ["2026", "travel", PENDING_CITY_TAG, "spain"]
-        assert rows[2].selected and rows[2].add == ["2026", "travel", "madrid", "spain"]
-
-    async def test_suggest_takes_no_town_from_a_home_merchant(self, tag_service):
-        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
-                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
-        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
-        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
-        tag_service._link_repo.count_home_repeats.return_value = {("ride app madrid", "EUR"): 5}
-
-        found = await tag_service.suggest([Charge(date(2026, 8, 26), "expense", "EUR", "RIDE APP MADRID")])
-
-        assert found[0] == TripTagSuggestion(["2026", "travel", PENDING_CITY_TAG, "spain"], False)
-
-    async def test_a_stay_change_leaves_charges_outside_the_trip_alone(self, tag_service):
-        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
-        tag_service._stay_repo.get_stays_between.return_value = [_stay()]
-        home = _expense(1, day=date(2026, 8, 24), tags=["groceries"])
-        tripped = _expense(2, day=date(2026, 8, 24), tags=["2026", "travel"])
-        tag_service._link_repo.get_expenses_between.return_value = [home, tripped]
-
-        await tag_service.apply_to_stay(_stay())
-
-        assert [t.name for t in home.tags] == ["groceries"]
-        assert {t.name for t in tripped.tags} == {"2026", "travel", "valencia", "spain"}
-
-    async def test_linking_gives_the_trip_tags_whatever_the_date(self, tag_service):
-        txn = _expense(day=date(2026, 5, 2), bank_description="AIRLINE")
+    async def test_linking_gives_the_trip_tags_and_the_link_city_whatever_the_date(self, tag_service):
+        txn = _expense(day=date(2026, 5, 2), tags=["valencia", "food"])
         tag_service._link_repo.get_expense.return_value = txn
         tag_service._link_repo.get_linked_trip_ids.return_value = {1}
         tag_service._trip_repo.get_trip.return_value = _summer_trip()
@@ -425,70 +327,59 @@ class TestTripDefaultTagService:
 
         await tag_service.retag_transaction(1)
 
-        assert [t.name for t in txn.tags] == ["2026", "travel", "madrid", "spain"]
+        assert {t.name for t in txn.tags} == {"food", "valencia", "2026", "travel", "madrid", "spain"}
 
-    async def test_unlinking_a_charge_outside_any_trip_changes_nothing(self, tag_service):
-        txn = _expense(day=date(2026, 5, 2), tags=["food"])
+    async def test_links_to_two_cities_are_for_review(self, tag_service):
+        _two_cities(tag_service)
+        txn = _expense(day=date(2026, 8, 24), tags=["valencia", "spain"])
+        tag_service._link_repo.get_expense.return_value = txn
+        tag_service._link_repo.get_linked_trip_ids.return_value = {1}
+        tag_service._link_repo.get_linked_cities.return_value = {1: [MADRID, _city()]}
+
+        await tag_service.retag_transaction(1)
+
+        assert {t.name for t in txn.tags} == {"2026", "travel", TRIP_REVIEW_TAG}
+
+    async def test_a_charge_linked_to_the_leg_home_has_no_place(self, tag_service):
+        _two_cities(tag_service)
+        txn = _expense(day=date(2026, 8, 24), tags=["valencia", "spain"])
+        tag_service._link_repo.get_expense.return_value = txn
+        tag_service._link_repo.get_linked_trip_ids.return_value = {1}
+        tag_service._link_repo.get_linked_cities.return_value = {1: [_city(99, "Hometown")]}
+
+        await tag_service.retag_transaction(1)
+
+        assert {t.name for t in txn.tags} == {"2026", "travel"}
+
+    async def test_unlinked_or_missing_charges_are_left_alone(self, tag_service):
+        txn = _expense(day=date(2026, 8, 24), tags=["2026", "travel", "valencia"])
         tag_service._link_repo.get_expense.return_value = txn
         await tag_service.retag_transaction(1)
-        assert [t.name for t in txn.tags] == ["food"]
+        assert [t.name for t in txn.tags] == ["2026", "travel", "valencia"]
+        tag_service._link_repo.get_expense.return_value = None
+        await tag_service.retag_transaction(1)
         tag_service._tag_repo.resolve_tags.assert_not_awaited()
 
-    async def test_suggest_offers_trip_tags_unticked_for_home_life(self, tag_service):
-        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
-        tag_service._stay_repo.get_stays_between.return_value = [_stay()]
-        tag_service._link_repo.count_home_repeats.return_value = {("compra pingo", "EUR"): 3}
-        day = date(2026, 8, 24)
 
-        found = await tag_service.suggest([
-            Charge(day, "expense", "EUR", "COMPRA 1234 PINGO"),
-            Charge(day, "expense", "EUR", "TAPAS"),
-            Charge(day, "income", "EUR", "REFUND"),
-            Charge(date(2026, 9, 9), "expense", "EUR", "LATER"),
-        ])
-
-        assert found[0] == TripTagSuggestion(["2026", "travel", "valencia", "spain"], False)
-        assert found[1].on and found[2] is None and found[3] is None
-
-    async def test_suggest_without_expenses_asks_nothing(self, tag_service):
-        assert await tag_service.suggest([Charge(date(2026, 8, 24), "transfer", "EUR", "TRF")]) == [None]
-        tag_service._trip_repo.get_trips_in_window.assert_not_awaited()
-
-
-def _trip_with_valencia(tag_service):
+def _two_cities(tag_service):
+    """The summer trip (20-30 Aug) with Valencia 23-26 Aug then Madrid 26-28 Aug."""
+    madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
+                   check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
     tag_service._trip_repo.get_trip.return_value = _summer_trip()
     tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
-    tag_service._stay_repo.get_stays_between.return_value = [_stay()]
+    tag_service._stay_repo.get_stays.return_value = [_stay(), madrid]
+    tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
 
 
-class TestChargeKey:
-    def test_drops_digits_stars_and_case(self):
-        assert charge_key("COMPRA 2876 PINGO  DOCE *123") == charge_key("compra 8597 pingo doce")
-        assert charge_key("  ") == "" and charge_key(None) == ""
-        assert len(charge_key("x" * 80)) == 30
-
-    def test_the_text_is_the_bank_one_first(self):
-        assert charge_text(None, "Shop", "desc") == "Shop" and charge_text("BANK", "Shop", None) == "BANK"
-
-    async def test_home_repeats_sql_mirrors_the_key_and_skips_trip_days(self):
-        sql = await _sql(lambda repo: repo.count_home_repeats([("dd gym", "EUR")], 30, 3))
-        assert "regexp_replace(lower(coalesce(nullif(finance.transactions.bank_description, '')" in sql
-        assert "'[0-9*]+', '', 'g'" in sql and "left(btrim(" in sql
-        assert "travel.trips.start_date - 3" in sql and "travel.trips.end_date + 3" in sql
-        assert "NOT (EXISTS" in sql and "('dd gym', 'EUR')" in sql
-
-    async def test_no_charges_no_query(self):
-        session = AsyncMock()
-        assert await TransactionLinkRepository(session).count_home_repeats([], 30, 3) == {}
-        session.execute.assert_not_awaited()
-
+class TestLinkRepositorySql:
     async def test_linked_trip_ids_sql(self):
         sql = await _sql(lambda repo: repo.get_linked_trip_ids(9))
         assert "travel.legs.trip_id" in sql and "travel.stays.trip_id" in sql and "travel.visits.trip_id" in sql
 
 
 class TestManualTransactionHook:
-    async def test_expense_in_a_trip_picks_up_the_trip_tags(self):
+    @staticmethod
+    def _service():
         from app.features.finance.transactions.service import TransactionService
 
         svc = TransactionService.__new__(TransactionService)
@@ -504,12 +395,25 @@ class TestManualTransactionHook:
             source=None, counterpart_account_id=None, counterpart_transaction_id=None, balance_after=None,
             import_batch_id=None, installment_plan_id=None, tags=[], created_at=datetime(2026, 12, 18),
         )
+        return svc
+
+    async def test_expense_in_a_trip_picks_up_the_trip_tags(self):
+        svc = self._service()
         await svc.create(TransactionCreate(
             account_id=1, date=datetime(2026, 12, 18), amount=Decimal("10"), currency="EUR", type="expense", tags=["travel", "Rome"],
         ))
         created = svc._repo.create.await_args.args[0]
         assert created.tags == ["travel", "Rome", "Hotel"]
-        svc._trip_tags.names_for.assert_awaited_once_with(date(2026, 12, 18), "expense", "")
+        svc._trip_tags.names_for.assert_awaited_once_with(date(2026, 12, 18), "expense")
+
+    async def test_unticked_trip_tags_are_not_added(self):
+        svc = self._service()
+        await svc.create(TransactionCreate(
+            account_id=1, date=datetime(2026, 12, 18), amount=Decimal("10"), currency="EUR", type="expense",
+            tags=["food"], trip_tags=False,
+        ))
+        assert svc._repo.create.await_args.args[0].tags == ["food"]
+        svc._trip_tags.names_for.assert_not_awaited()
 
 
 @pytest.fixture

@@ -1,16 +1,14 @@
 """Finance tags for trip expenses: a trip's (`trips.default_tag_names`) and one place, a city (its name, lowercase,
 plus its `default_tag_names`) and its country.
 
-Trip tags are suggested, not forced: an import offers them per row, the trip's *Apply default tags* lists the charges to
-mark or unmark, and only a link puts them on by itself. A charge that looks like home life (its merchant text and
-currency show up often away from any trip) is offered unmarked, and the town its text names is not taken as where it
-was spent: a merchant's text often names its head office (an airline or a ride app "Dublin" charged at home).
+Nothing is guessed. The trip's *Apply trip tags* lists every expense in its dates (widened by a few days on request),
+all marked, each with a place the user can change; an import row and a manual expense on a trip day are offered the
+trip tags, ticked; a link to a leg, stay or visit adds its trip's tags and city. Whenever the place is not certain
+(two stay cities that day, links to two cities) the charge gets `trip-review` instead, for the user to settle.
 
 A city is never stamped on a day the user lived there (`location.residences`), nor when it is the Home place's city.
 """
 import logging
-import re
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -27,36 +25,26 @@ from app.features.travel.errors import TravelNotFoundError
 from app.features.travel.stays.repository import StayRepository
 from app.features.travel.stays.tables import Stay
 from app.features.travel.transaction_links.repository import TransactionLinkRepository
-from app.features.travel.transaction_links.schemas import ApplyDefaultTagsResult, TripTagCandidate, TripTagPreview
+from app.features.travel.transaction_links.schemas import (
+    ApplyTripTagsItem, ApplyTripTagsResult, TripTagCandidate, TripTagCity, TripTagPreview,
+)
 from app.features.travel.trips.repository import TripRepository
 from app.features.travel.zones import to_local
 from app.shared.utils.tags import normalize_tag_name, plain_tag_name
 
 logger = logging.getLogger(__name__)
 
-# Only spending is stamped: a refund or a transfer inside a trip is not a trip expense by itself.
+# Only spending is offered trip tags: a refund or a transfer inside a trip is not a trip expense by itself.
 TAGGED_TYPE = "expense"
-# A charge on a day shared by two stay cities, when nothing says which: for the user to settle by hand.
-PENDING_CITY_TAG = "pending-city"
-# A charge whose merchant text and currency show up this often away from every trip looks like home life (a gym direct
-# debit, the corner supermarket): its trip tags are offered unmarked.
-HOME_REPEATS = 3
-# Days around a trip that do not count as "away from it": card charges post a day or two late.
-TRIP_MARGIN_DAYS = 3
-# How much of the cleaned text identifies a merchant.
-CHARGE_KEY_LENGTH = 30
-
-
-def charge_text(bank_description: str | None, merchant: str | None, description: str | None) -> str:
-    """The text that names a charge's merchant: the bank's, else the merchant, else the description."""
-    return bank_description or merchant or description or ""
-
-
-def charge_key(text: str | None) -> str:
-    """The text a charge repeats every time at the same merchant: lowercase, without digits and `*` (card numbers,
-    references), spaces collapsed, first `CHARGE_KEY_LENGTH` characters. Mirrors `charge_key_sql`."""
-    cleaned = re.sub(r"\s+", " ", re.sub(r"[0-9*]+", "", (text or "").lower())).strip(" ")
-    return cleaned[:CHARGE_KEY_LENGTH]
+# The one tag for "not sure": the place (or, for past trips, the charge itself) is for the user to settle.
+TRIP_REVIEW_TAG = "trip-review"
+# The tag older versions used for an unsettled place: cleared like any other place tag.
+_OLD_PENDING_TAG = "pending-city"
+# How far *Apply trip tags* may widen the trip's dates, each side.
+MAX_EXTRA_DAYS = 31
+# A row's place in *Apply trip tags*: a city id, no place, or `trip-review`.
+PLACE_NONE = "none"
+PLACE_REVIEW = "review"
 
 
 def parse_default_tag_names(text: str | None) -> list[str]:
@@ -156,20 +144,13 @@ def stay_window(stay: Stay, lived: list[Period], home_city_id: int | None) -> St
     return StayWindow(start, end, tags, skip) if len(skip) < len(days) else None
 
 
-def _names_town(text: str, plain_name: str) -> bool:
-    return bool(plain_name) and re.search(rf"\b{re.escape(plain_name)}\b", plain_tag_name(text)) is not None
-
-
 def _dedupe(names: list[str]) -> list[str]:
     seen: set[str] = set()
     return [n for n in names if not (n.lower() in seen or seen.add(n.lower()))]
 
 
 class TripTagWindows:
-    """The default tags of every trip and the stays around a date range, loaded once and queried per transaction.
-
-    A charge gets every covering trip's default tags plus one place (`where`): a city and its country, or
-    `pending-city` when two cities share the day and nothing says which one it was."""
+    """The default tags of every trip and the stays around a date range, loaded once and queried per transaction."""
 
     def __init__(self, windows: list[TripTagWindow], stays: list[StayWindow] | None = None):
         self._windows = windows
@@ -178,92 +159,54 @@ class TripTagWindows:
     def trip_names(self, day: date) -> list[str]:
         return _dedupe([n for w in self._windows if w.start <= day <= w.end and day not in w.skip for n in w.names])
 
-    def where(
-        self, day: date, text: str | None = None, linked: list[CityTags | None] | None = None,
-        current: set[str] | None = None,
-    ) -> list[str]:
-        """The place tags of a charge on `day`, from the first rule that settles it: the city of what it is linked to
-        (a leg's destination, a stay's or visit's place; None is the home city: no place), the only stay city that
-        day, the stay city the bank text names, the one stay city it already carries (`current`, a choice made by
-        hand), else `pending-city` (plus the country when both cities share it)."""
+    def stay_cities(self, day: date) -> list[CityTags]:
+        return list({s.city.city_id: s.city for s in self._stays if s.covers(day)}.values())
+
+    def where(self, day: date, linked: list[CityTags | None] | None = None) -> list[str]:
+        """The place tags of a charge on `day`: the city of what it is linked to (a leg's destination, a stay's or
+        visit's place; None is the home city: no place), else the only stay city that day, else nothing. Links to two
+        cities, or two stay cities on the day, are not certain: `trip-review`."""
         if linked:
             cities = {c.city_id if c else None: c for c in linked}
-            if len(cities) == 1:
-                only = next(iter(cities.values()))
-                return only.all_names if only else []
-        candidates = list({s.city.city_id: s.city for s in self._stays if s.covers(day)}.values())
-        if not candidates:
-            return []
-        if len(candidates) == 1:
-            return candidates[0].all_names
-        named = [c for c in candidates if text and _names_town(text, c.plain_name)]
-        if len(named) == 1:
-            return named[0].all_names
-        if current is not None and PENDING_CITY_TAG not in current:
-            chosen = [c for c in candidates if c.names[0] in current]
-            if len(chosen) == 1:
-                return chosen[0].all_names
-        countries = {c.country for c in candidates}
-        return [PENDING_CITY_TAG] + (list(countries.pop()) if len(countries) == 1 else [])
+            if len(cities) > 1:
+                return [TRIP_REVIEW_TAG]
+            only = next(iter(cities.values()))
+            return only.all_names if only else []
+        candidates = self.stay_cities(day)
+        if len(candidates) > 1:
+            return [TRIP_REVIEW_TAG]
+        return candidates[0].all_names if candidates else []
 
     def place_vocabulary(self, extra: list[CityTags | None] = ()) -> set[str]:
         """Every place tag these windows (and `extra` cities) can stamp, old spellings included: what a retag may
         take off a charge."""
-        vocabulary = {PENDING_CITY_TAG}
+        vocabulary = {TRIP_REVIEW_TAG, _OLD_PENDING_TAG}
         for city in [s.city for s in self._stays] + [c for c in extra if c]:
             vocabulary |= set(city.all_names) | set(city.stale)
         return vocabulary
 
-    def names_for(self, day: date, transaction_type: str, text: str | None = None) -> list[str]:
+    def names_for(self, day: date, transaction_type: str) -> list[str]:
+        """The trip tags and place an expense on `day` is offered (an import row, a manual expense)."""
         if transaction_type != TAGGED_TYPE:
             return []
-        return _dedupe(self.trip_names(day) + self.where(day, text))
+        names = self.trip_names(day)
+        return _dedupe(names + self.where(day)) if names else []
 
 
-@dataclass(frozen=True)
-class Charge:
-    """What a not-yet-saved charge (an import row) says about itself."""
-    day: date
-    type: str
-    currency: str
-    bank_description: str | None = None
-    merchant: str | None = None
-    description: str | None = None
-
-    @property
-    def place_text(self) -> str:
-        return " ".join(p for p in (self.bank_description, self.description, self.merchant) if p)
-
-    @property
-    def key(self) -> str:
-        return charge_key(charge_text(self.bank_description, self.merchant, self.description))
-
-
-@dataclass(frozen=True)
-class TripTagSuggestion:
-    """The trip tags a charge would carry (its day's trip tags and its place) and whether to apply them by default."""
-    names: list[str]
-    on: bool
-
-
-@dataclass
-class _Plan:
-    txn: Transaction
-    wanted: list[str]
-    drop: set[str]
-    vocabulary: set[str]
-
-
-def _place_text(txn: Transaction) -> str:
-    return " ".join(p for p in (txn.bank_description, txn.description, txn.merchant) if p)
-
-
-def _key(txn: Transaction) -> str:
-    return charge_key(charge_text(txn.bank_description, txn.merchant, txn.description))
+def charge_text(txn: Transaction) -> str:
+    """The text that names a charge's merchant: the bank's, else the merchant, else the description."""
+    return txn.bank_description or txn.merchant or txn.description or ""
 
 
 def _current(txn: Transaction) -> set[str]:
     return {t.name.lower() for t in txn.tags}
+
+
+@dataclass
+class _Row:
+    txn: Transaction
+    place: str
+    """The place the row starts with: a city id (as text), `none` or `review`."""
 
 
 class TripDefaultTagService:
@@ -301,198 +244,158 @@ class TripDefaultTagService:
             await self._stay_windows(stays),
         )
 
-    async def names_for(self, day: date, transaction_type: str, text: str | None = None) -> list[str]:
-        return (await self.windows_for(day, day)).names_for(day, transaction_type, text)
+    async def names_for(self, day: date, transaction_type: str) -> list[str]:
+        return (await self.windows_for(day, day)).names_for(day, transaction_type)
 
-    async def _home_repeats(self, keys: list[tuple[str, str]]) -> dict[tuple[str, str], int]:
-        wanted = sorted({(k, c) for k, c in keys if k})
-        return await self._link_repo.count_home_repeats(wanted, CHARGE_KEY_LENGTH, TRIP_MARGIN_DAYS) if wanted else {}
+    async def suggest(self, days: list[tuple[date, str]]) -> list[list[str]]:
+        """For each (day, type), the trip tags and place it is offered; empty when no trip covers it."""
+        expense_days = [d for d, kind in days if kind == TAGGED_TYPE]
+        if not expense_days:
+            return [[] for _ in days]
+        windows = await self.windows_for(min(expense_days), max(expense_days))
+        return [windows.names_for(d, kind) for d, kind in days]
 
-    @staticmethod
-    def _looks_like_home(repeats: dict[tuple[str, str], int], key: str, currency: str) -> bool:
-        """Whether a charge's merchant text and currency show up often away from every trip. A town the text names
-        does not change that: it is often the merchant's head office."""
-        return repeats.get((key, currency), 0) >= HOME_REPEATS
-
-    async def _home_ids(self, transactions: list[Transaction]) -> set[int]:
-        repeats = await self._home_repeats([(_key(t), t.currency) for t in transactions])
-        return {t.id for t in transactions if self._looks_like_home(repeats, _key(t), t.currency)}
-
-    async def suggest(self, charges: list[Charge]) -> list[TripTagSuggestion | None]:
-        """For each charge, the trip tags it would carry and whether to apply them by default (not when it looks
-        like home life); None when no trip or stay covers it."""
-        expenses = [c for c in charges if c.type == TAGGED_TYPE]
-        if not expenses:
-            return [None] * len(charges)
-        days = [c.day for c in expenses]
-        windows = await self.windows_for(min(days), max(days))
-        repeats = await self._home_repeats([(c.key, c.currency) for c in expenses])
-        found: list[TripTagSuggestion | None] = []
-        for c in charges:
-            home = self._looks_like_home(repeats, c.key, c.currency)
-            names = windows.names_for(c.day, c.type, None if home else c.place_text)
-            found.append(TripTagSuggestion(names, not home) if names else None)
-        return found
-
-    async def _plans(
-        self, transactions: list[Transaction], windows: TripTagWindows, keep_choice: bool,
-        trip_names: Callable[[Transaction], list[str]], home_ids: set[int] = frozenset(),
-    ) -> list[_Plan]:
-        """What each expense should carry: `trip_names` plus exactly one place (see `TripTagWindows.where`; the bank
-        text of a charge in `home_ids` names no town), and the place tags to take off because they no longer apply."""
+    async def _linked_city_tags(self, transaction_ids: list[int]) -> dict[int, list[CityTags | None]]:
         home_city_id = await self._home_city_id()
-        linked = await self._link_repo.get_linked_cities([t.id for t in transactions])
-        plans: list[_Plan] = []
-        for txn in transactions:
-            cities = [None if c is None or c.id == home_city_id else city_tags(c) for c in linked.get(txn.id, [])]
-            current = _current(txn)
-            day = txn.date.date()
-            text = None if txn.id in home_ids else _place_text(txn)
-            wanted = _dedupe(trip_names(txn) + windows.where(day, text, cities, current if keep_choice else None))
-            vocabulary = windows.place_vocabulary(cities)
-            plans.append(_Plan(txn, wanted, (vocabulary - {n.lower() for n in wanted}) & current, vocabulary))
-        return plans
+        linked = await self._link_repo.get_linked_cities(transaction_ids)
+        return {
+            tid: [None if c is None or c.id == home_city_id else city_tags(c) for c in cities]
+            for tid, cities in linked.items()
+        }
 
-    async def _write(self, marked: list[_Plan], unmarked: list[tuple[Transaction, set[str]]] = ()) -> tuple[list[str], int, int]:
-        """Give each marked expense its wanted tags (taking off its stale place tags) and take `names` off each
-        unmarked one. Other tags are left alone. Returns every name the marked expenses carry, rows added and
-        rows removed."""
-        tags = {t.name.lower(): t for t in await self._tag_repo.resolve_tags(_dedupe([n for p in marked for n in p.wanted]))}
-        await self._session.flush()
-        added = removed = 0
-        for plan in marked:
-            have = _current(plan.txn)
-            missing = [tags[n.lower()] for n in plan.wanted if n.lower() not in have]
-            if missing or plan.drop:
-                plan.txn.tags = [t for t in plan.txn.tags if t.name.lower() not in plan.drop] + missing
-                added += len(missing)
-                removed += len(plan.drop)
-        for txn, names in unmarked:
-            kept = [t for t in txn.tags if t.name.lower() not in names]
-            removed += len(txn.tags) - len(kept)
-            txn.tags = kept
-        await self._session.commit()
-        if added or removed:
-            logger.info("Trip tags retagged: transactions=%d added=%d removed=%d", len(marked) + len(unmarked), added, removed)
-        return _dedupe([n for p in marked for n in p.wanted]), added, removed
-
-    async def _trip_candidates(self, trip_id: int) -> tuple[list[str], list[tuple[_Plan, set[str], bool, str]]]:
-        """The trip's tags and every expense *Apply default tags* lists: dated in the trip or its stays, or linked to
-        it; each with its plan, what unmarking takes off, whether it starts marked and why."""
+    async def _trip_rows(
+        self, trip_id: int, before: int, after: int,
+    ) -> tuple[list[str], date, date, dict[str, CityTags], set[str], list[_Row]]:
+        """The trip's tags, the listed dates, the cities a row may be placed in (by id), the place tags a retag may
+        take off, and every expense in the dates with the place it starts with."""
+        if not (0 <= before <= MAX_EXTRA_DAYS and 0 <= after <= MAX_EXTRA_DAYS):
+            raise ValueError(f"Extra days must be between 0 and {MAX_EXTRA_DAYS}")
         trip = await self._trip_repo.get_trip(trip_id)
         if trip is None:
             raise TravelNotFoundError(f"Trip {trip_id} not found")
         own = parse_default_tag_names(trip.default_tag_names)
-        days = [trip.start_date, trip.end_date] + [
-            d for w in await self._stay_windows(await self._stay_repo.get_stays(trip_id)) for d in (w.start, w.end)
-        ]
-        first, last = min(days), max(days)
-        dated = await self._link_repo.get_expenses_between(
+        first, last = trip.start_date - timedelta(days=before), trip.end_date + timedelta(days=after)
+        transactions = await self._link_repo.get_expenses_between(
             datetime.combine(first, time.min), datetime.combine(last + timedelta(days=1), time.min),
         )
-        linked_ids = await self._link_repo.get_trip_linked_ids(trip_id)
-        transactions = sorted(
-            dated + await self._link_repo.get_expenses(linked_ids - {t.id for t in dated}), key=lambda t: (t.date, t.id),
-        )
-        all_days = [first, last] + [t.date.date() for t in transactions]
-        windows = await self.windows_for(min(all_days), max(all_days))
-        home_ids = await self._home_ids(transactions)
-        plans = await self._plans(
-            transactions, windows, True, lambda t: _dedupe(own + windows.trip_names(t.date.date())), home_ids,
-        )
-        found = []
-        for plan in plans:
-            txn, current = plan.txn, _current(plan.txn)
-            if not plan.wanted:
-                continue
-            places = [n for n in plan.wanted if n.lower() in plan.vocabulary]
-            in_trip = all(n in current for n in own) if own else any(n.lower() in current for n in places)
-            unmark = ({n.lower() for n in plan.wanted} | plan.vocabulary) & current
-            if txn.id in linked_ids:
-                selected, reason = True, "linked"
-            elif in_trip:
-                selected, reason = True, "tagged"
-            elif txn.id in home_ids:
-                selected, reason = False, "home"
-            else:
-                selected, reason = True, "trip_day"
-            found.append((plan, unmark, selected, reason))
-        return own, found
-
-    async def preview(self, trip_id: int) -> TripTagPreview:
-        """The expenses *Apply default tags* would tag, each marked or not by default, for the user to choose."""
-        own, found = await self._trip_candidates(trip_id)
-        candidates = []
-        for plan, unmark, selected, reason in found:
-            txn, current = plan.txn, _current(plan.txn)
-            candidates.append(TripTagCandidate(
-                transaction_id=txn.id, date=txn.date, amount=txn.amount, currency=txn.currency,
-                text=charge_text(txn.bank_description, txn.merchant, txn.description),
-                category_name=txn.category.name if txn.category else None,
-                tags=sorted(t.name for t in txn.tags),
-                add=[n for n in plan.wanted if n.lower() not in current], remove=sorted(plan.drop),
-                unmark_remove=sorted(unmark), selected=selected, reason=reason,
-            ))
-        return TripTagPreview(trip_id=trip_id, tags=own, candidates=candidates)
-
-    async def apply(self, trip_id: int, transaction_ids: list[int] | None = None) -> ApplyDefaultTagsResult:
-        """Tag the marked expenses of the trip (`transaction_ids`, else the default selection) with its tags and their
-        place; the listed ones left unmarked lose the trip's and place tags they carry."""
-        own, found = await self._trip_candidates(trip_id)
-        chosen = {plan.txn.id for plan, _, selected, _ in found if selected} if transaction_ids is None else set(transaction_ids)
-        marked = [plan for plan, _, _, _ in found if plan.txn.id in chosen]
-        unmarked = [] if transaction_ids is None else [
-            (plan.txn, unmark) for plan, unmark, _, _ in found if plan.txn.id not in chosen and unmark
-        ]
-        names, added, removed = await self._write(marked, unmarked)
-        logger.info(
-            "Trip default tags applied: trip_id=%d marked=%d unmarked=%d added=%d removed=%d",
-            trip_id, len(marked), len(unmarked), added, removed,
-        )
-        return ApplyDefaultTagsResult(
-            tags=names or own, added=added, removed=removed, tagged=len(marked), untagged=len(unmarked),
-        )
-
-    async def apply_to_stay(self, stay: Stay) -> int:
-        """Place again the expenses on a new or changed stay's days that are already in a trip (they carry its tags)
-        or linked; nothing is added to the others. A day it now shares with another city goes back to
-        `pending-city` unless a link or the bank text (not a home-life merchant's) settles it."""
-        start, end = to_local(stay.check_in_at, stay.timezone).date(), to_local(stay.check_out_at, stay.timezone).date()
-        windows = await self.windows_for(start, end)
-        transactions = await self._link_repo.get_expenses_between(
-            datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min),
-        )
-        plans = await self._plans(transactions, windows, False, lambda t: [], await self._home_ids(transactions))
-        linked = await self._link_repo.get_linked_cities([t.id for t in transactions])
-        kept = [p for p in plans if p.txn.id in linked or self._in_trip(p, windows)]
-        names, added, _ = await self._write(kept)
-        if names:
-            logger.info("Stay city tags applied: stay_id=%d tags=%d added=%d", stay.id, len(names), added)
-        return added
+        windows = await self.windows_for(first, last)
+        trip_stays = await self._stay_windows(await self._stay_repo.get_stays(trip_id))
+        linked = await self._linked_city_tags([t.id for t in transactions])
+        cities = {str(w.city.city_id): w.city for w in trip_stays}
+        for found in linked.values():
+            cities.update({str(c.city_id): c for c in found if c})
+        vocabulary = windows.place_vocabulary(list(cities.values()))
+        rows = []
+        for txn in transactions:
+            rows.append(_Row(txn, self._start_place(txn, windows, linked.get(txn.id), cities)))
+        return own, first, last, cities, vocabulary, rows
 
     @staticmethod
-    def _in_trip(plan: _Plan, windows: TripTagWindows) -> bool:
-        """Whether an expense already counts for its day's trip (it carries the trip tags), or, on a day no trip
-        covers, for a place (it carries a place tag)."""
-        current = _current(plan.txn)
-        day_names = windows.trip_names(plan.txn.date.date())
-        if day_names:
-            return all(n.lower() in current for n in day_names)
-        return bool(plan.vocabulary & current)
+    def _start_place(
+        txn: Transaction, windows: TripTagWindows, linked: list[CityTags | None] | None, cities: dict[str, CityTags],
+    ) -> str:
+        """Where a row starts: the place it already carries (a city of the list, or `trip-review`), else what it is
+        linked to, else the only stay city of its day; `review` when not certain, `none` when there is no place."""
+        current = _current(txn)
+        if TRIP_REVIEW_TAG in current or _OLD_PENDING_TAG in current:
+            return PLACE_REVIEW
+        carried = [cid for cid, c in cities.items() if c.names[0] in current]
+        if len(carried) == 1:
+            return carried[0]
+        names = windows.where(txn.date.date(), linked)
+        if names == [TRIP_REVIEW_TAG] or len(carried) > 1:
+            return PLACE_REVIEW
+        chosen = [cid for cid, c in cities.items() if names and c.names[0] == names[0]]
+        return chosen[0] if chosen else PLACE_NONE
+
+    async def preview(self, trip_id: int, before: int = 0, after: int = 0) -> TripTagPreview:
+        """Every expense in the trip's dates (plus `before` / `after` days), all marked, each with the place it
+        starts with, for the user to mark, unmark and place."""
+        own, first, last, cities, _, rows = await self._trip_rows(trip_id, before, after)
+        return TripTagPreview(
+            trip_id=trip_id, tags=own, first=first, last=last,
+            cities=[TripTagCity(id=int(cid), name=c.names[0], tags=c.all_names) for cid, c in cities.items()],
+            candidates=[
+                TripTagCandidate(
+                    transaction_id=r.txn.id, date=r.txn.date, amount=r.txn.amount, currency=r.txn.currency,
+                    text=charge_text(r.txn), category_name=r.txn.category.name if r.txn.category else None,
+                    tags=sorted(t.name for t in r.txn.tags), place=r.place,
+                )
+                for r in rows
+            ],
+        )
+
+    @staticmethod
+    def _place_names(place: str, cities: dict[str, CityTags]) -> list[str]:
+        if place == PLACE_NONE:
+            return []
+        if place == PLACE_REVIEW:
+            return [TRIP_REVIEW_TAG]
+        if place not in cities:
+            raise ValueError(f"City {place} is not one of the trip's")
+        return cities[place].all_names
+
+    async def apply(
+        self, trip_id: int, items: list[ApplyTripTagsItem], before: int = 0, after: int = 0,
+    ) -> ApplyTripTagsResult:
+        """Give each marked expense the trip's tags and its chosen place (taking off the other place tags); an
+        unmarked one that carries all the trip's tags loses them and its place tags. Other tags are left alone, and
+        an unmarked charge that is not in the trip is not touched (it may belong to another trip on the same day)."""
+        own, _, _, cities, vocabulary, rows = await self._trip_rows(trip_id, before, after)
+        by_id = {r.txn.id: r for r in rows}
+        unknown = [i.transaction_id for i in items if i.transaction_id not in by_id]
+        if unknown:
+            raise ValueError(f"Not an expense in the listed dates: {', '.join(str(i) for i in unknown)}")
+        wanted = {
+            i.transaction_id: _dedupe(own + self._place_names(i.place or by_id[i.transaction_id].place, cities))
+            for i in items if i.marked
+        }
+        resolved = {t.name.lower(): t for t in await self._tag_repo.resolve_tags(_dedupe([n for w in wanted.values() for n in w]))}
+        await self._session.flush()
+        added = removed = tagged = untagged = 0
+        for item in items:
+            txn = by_id[item.transaction_id].txn
+            current = _current(txn)
+            if item.marked:
+                names = wanted[txn.id]
+                drop = (vocabulary - {n.lower() for n in names}) & current
+                missing = [resolved[n.lower()] for n in names if n.lower() not in current]
+                txn.tags = [t for t in txn.tags if t.name.lower() not in drop] + missing
+                added, removed, tagged = added + len(missing), removed + len(drop), tagged + 1
+            elif own and all(n in current for n in own):
+                drop = (set(own) | vocabulary) & current
+                txn.tags = [t for t in txn.tags if t.name.lower() not in drop]
+                removed, untagged = removed + len(drop), untagged + 1
+        await self._session.commit()
+        logger.info(
+            "Trip tags applied: trip_id=%d tagged=%d untagged=%d added=%d removed=%d",
+            trip_id, tagged, untagged, added, removed,
+        )
+        return ApplyTripTagsResult(tags=own, added=added, removed=removed, tagged=tagged, untagged=untagged)
 
     async def retag_transaction(self, transaction_id: int) -> None:
-        """After a link change: a linked expense gets the tags of the trips it is linked to and its link's place,
-        whatever its date; one no longer linked is placed again only if it is still in a trip."""
+        """After a link: the expense gets the tags of the trips it is linked to and its link's city (`trip-review`
+        when its links name two cities), taking off the other place tags. Unlinking changes nothing."""
         txn = await self._link_repo.get_expense(transaction_id)
         if txn is None:
             return
-        day = txn.date.date()
-        windows = await self.windows_for(day, day)
         own: list[str] = []
         for trip_id in sorted(await self._link_repo.get_linked_trip_ids(transaction_id)):
             trip = await self._trip_repo.get_trip(trip_id)
             own += parse_default_tag_names(trip.default_tag_names) if trip else []
-        plans = await self._plans([txn], windows, True, lambda t: _dedupe(own), await self._home_ids([txn]))
-        linked = await self._link_repo.get_linked_cities([txn.id])
-        if own or txn.id in linked or self._in_trip(plans[0], windows):
-            await self._write(plans)
+        if not own:
+            return
+        linked = (await self._linked_city_tags([txn.id])).get(txn.id, [])
+        day = txn.date.date()
+        windows = await self.windows_for(day, day)
+        names = _dedupe(own + windows.where(day, linked))
+        vocabulary = windows.place_vocabulary(linked)
+        current = _current(txn)
+        drop = (vocabulary - {n.lower() for n in names}) & current
+        missing = [n for n in names if n.lower() not in current]
+        if not (missing or drop):
+            return
+        resolved = {t.name.lower(): t for t in await self._tag_repo.resolve_tags(missing)}
+        txn.tags = [t for t in txn.tags if t.name.lower() not in drop] + [resolved[n.lower()] for n in missing]
+        await self._session.commit()
+        logger.info("Link trip tags applied: transaction_id=%d added=%d removed=%d", txn.id, len(missing), len(drop))

@@ -71,3 +71,20 @@ def parse_int(value: Any, name: str) -> int | None:
         return int(str(value).strip())
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{name} must be a whole number, got {value!r}")
+
+
+def parse_ids(value: str | None) -> list[int]:
+    """Comma- or space-separated transaction ids (a leading `#` allowed), each once; 400 when none or not a number."""
+    ids: list[int] = []
+    for part in (value or "").replace(" ", ",").split(","):
+        if not part:
+            continue
+        try:
+            number = int(part.lstrip("#"))
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Not a transaction id: {part!r}")
+        if number not in ids:
+            ids.append(number)
+    if not ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give the transaction ids, comma-separated")
+    return ids

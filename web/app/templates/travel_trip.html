@@ -34,7 +34,7 @@
           </div>
           <button class="btn btn-xs btn-outline" id="import-calendar">Import from calendar</button>
           <button class="btn btn-xs btn-outline" id="generate-checklist" title="Create the template's tasks for this trip">Generate checklist</button>
-          {% if trip.default_tag_names or trip.stays %}<button class="btn btn-xs btn-outline" id="apply-tags" title="Choose which expenses of this trip (dated in it or its stays, or linked to it) carry its default tags and their city">Apply default tags</button>{% endif %}
+          {% if trip.default_tag_names or trip.stays %}<button class="btn btn-xs btn-outline" id="apply-tags" title="List the expenses in the trip's dates and choose which carry its tags, and in which city">Apply trip tags</button>{% endif %}
           {% if trip.photo_album_url %}<a class="btn btn-xs btn-outline" id="trip-photos" href="{{ trip.photo_album_url }}" target="_blank" rel="noopener noreferrer"><i class="ti ti-photo"></i> {{ trip.photo_album_label }}</a>{% endif %}
           <button class="btn btn-xs btn-outline" onclick="document.getElementById('edit-trip-wrap').classList.toggle('hidden')">Edit</button>
           <button class="btn btn-xs btn-outline btn-error" id="delete-trip">Delete</button>
@@ -383,12 +383,16 @@
 
   <dialog id="tags-dialog" class="modal">
     <div class="modal-box max-w-3xl space-y-3">
-      <h3 class="text-sm font-semibold">Apply default tags</h3>
-      <p class="text-xs text-gray-400">Expenses dated in the trip or its stays, and those linked to it. Marked ones get the trip's tags and their city; unmarked ones lose them. Charges that look like home life (the same merchant shows up often away from any trip) start unmarked.</p>
+      <h3 class="text-sm font-semibold">Apply trip tags</h3>
+      <p class="text-xs text-gray-400">Every expense in the trip's dates. Ticked ones get the trip's tags and the city you pick; unticked ones that carry the trip's tags lose them. <span class="font-mono">trip-review</span> marks a charge to settle later.</p>
       <div class="flex flex-wrap items-center gap-2 text-xs">
-        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="all">Mark all</button>
-        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="none">Unmark all</button>
-        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="default">Suggested</button>
+        <label class="flex items-center gap-1">Days before <input type="number" min="0" max="31" value="0" id="tags-before" class="input input-bordered input-xs w-14" /></label>
+        <label class="flex items-center gap-1">after <input type="number" min="0" max="31" value="0" id="tags-after" class="input input-bordered input-xs w-14" /></label>
+        <span class="text-gray-500" id="tags-range"></span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="all">Tick all</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="none">Untick all</button>
         <span class="text-gray-500" id="tags-count"></span>
       </div>
       <div id="tags-list" class="max-h-[60vh] overflow-y-auto divide-y divide-gray-100"></div>
@@ -547,29 +551,39 @@ document.getElementById('edit-trip').addEventListener('submit', async (event) =>
   location.reload();
 });
 
-// ---- apply default tags: mark the expenses that carry the trip's tags ----
+// ---- apply trip tags: tick the expenses that carry the trip's tags, pick each one's city ----
 const tagsDialog = document.getElementById('tags-dialog');
 const tagsList = document.getElementById('tags-list');
 const tagsError = document.getElementById('tags-error');
-const TAG_REASONS = { linked: 'linked', tagged: 'tagged', home: 'looks like home', trip_day: 'trip day' };
-let tagCandidates = [];
+const tagsBefore = document.getElementById('tags-before');
+const tagsAfter = document.getElementById('tags-after');
+let tagCities = [];
 let reloadOnTagsClose = false;
 
-function tagBoxes() { return [...tagsList.querySelectorAll('input[type=checkbox]')]; }
+function tagRows() { return [...tagsList.querySelectorAll('[data-id]')]; }
 
 function countMarked() {
-  const boxes = tagBoxes();
-  document.getElementById('tags-count').textContent = `${boxes.filter((b) => b.checked).length} of ${boxes.length} marked`;
+  const rows = tagRows();
+  const ticked = rows.filter((r) => r.querySelector('input[type=checkbox]').checked).length;
+  document.getElementById('tags-count').textContent = `${ticked} of ${rows.length} ticked`;
+}
+
+function placeSelect(c) {
+  const select = document.createElement('select');
+  select.className = 'select select-bordered select-xs max-w-[9rem]';
+  const options = [['none', 'No city'], ...tagCities.map((city) => [String(city.id), city.name]), ['review', 'trip-review']];
+  options.forEach(([value, label]) => select.add(new Option(label, value, false, value === c.place)));
+  return select;
 }
 
 function tagRow(c) {
-  const row = document.createElement('label');
-  row.className = 'flex items-start gap-2 py-1.5 text-xs cursor-pointer';
+  const row = document.createElement('div');
+  row.className = 'flex items-start gap-2 py-1.5 text-xs';
+  row.dataset.id = c.transaction_id;
   const box = document.createElement('input');
   box.type = 'checkbox';
   box.className = 'checkbox checkbox-xs mt-0.5';
-  box.checked = c.selected;
-  box.dataset.id = c.transaction_id;
+  box.checked = true;
   box.addEventListener('change', countMarked);
   const text = document.createElement('span');
   text.className = 'flex-1 min-w-0';
@@ -577,36 +591,42 @@ function tagRow(c) {
   title.className = 'block truncate';
   title.textContent = `${c.date.slice(0, 10)} · ${c.text}`;
   const detail = document.createElement('span');
-  detail.className = 'block text-[11px] text-gray-400';
-  const parts = [c.category_name, TAG_REASONS[c.reason]];
-  if (c.add.length) parts.push(`adds ${c.add.join(', ')}`);
-  if (c.unmark_remove.length) parts.push(`unmarked: removes ${c.unmark_remove.join(', ')}`);
-  detail.textContent = parts.filter(Boolean).join(' · ');
+  detail.className = 'block text-[11px] text-gray-400 truncate';
+  detail.textContent = [c.category_name, c.tags.length ? `tags: ${c.tags.join(', ')}` : ''].filter(Boolean).join(' · ');
   text.append(title, detail);
   const amount = document.createElement('span');
   amount.className = 'whitespace-nowrap tabular-nums';
   amount.textContent = `${c.amount} ${c.currency}`;
-  row.append(box, text, amount);
+  row.append(box, text, placeSelect(c), amount);
   return row;
 }
 
-async function openTagsDialog() {
+function extraDays(input) { return Math.min(31, Math.max(0, parseInt(input.value, 10) || 0)); }
+
+async function loadTagRows() {
   tagsError.textContent = '';
   tagsList.textContent = 'Loading…';
-  tagsDialog.showModal();
-  const res = await fetch(`/travel/trips/${TRIP_ID}/default-tags/preview`);
+  const res = await fetch(`/travel/trips/${TRIP_ID}/default-tags/preview?before=${extraDays(tagsBefore)}&after=${extraDays(tagsAfter)}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { tagsList.textContent = ''; tagsError.textContent = data.error || 'Could not list the expenses.'; return; }
-  tagCandidates = data.candidates;
-  tagsList.replaceChildren(...tagCandidates.map(tagRow));
-  if (!tagCandidates.length) tagsList.textContent = 'No expenses in the trip yet.';
+  tagCities = data.cities;
+  document.getElementById('tags-range').textContent = `${data.first} to ${data.last} · tags: ${data.tags.join(', ') || 'none'}`;
+  tagsList.replaceChildren(...data.candidates.map(tagRow));
+  if (!data.candidates.length) tagsList.textContent = 'No expenses in these dates.';
   countMarked();
 }
 
+async function openTagsDialog() {
+  tagsBefore.value = 0;
+  tagsAfter.value = 0;
+  tagsDialog.showModal();
+  await loadTagRows();
+}
+
+[tagsBefore, tagsAfter].forEach((input) => input.addEventListener('change', loadTagRows));
+
 document.querySelectorAll('[data-tags-mark]').forEach((button) => button.addEventListener('click', () => {
-  const mode = button.dataset.tagsMark;
-  const defaults = new Map(tagCandidates.map((c) => [String(c.transaction_id), c.selected]));
-  tagBoxes().forEach((box) => { box.checked = mode === 'all' || (mode === 'default' && defaults.get(box.dataset.id)); });
+  tagRows().forEach((row) => { row.querySelector('input[type=checkbox]').checked = button.dataset.tagsMark === 'all'; });
   countMarked();
 }));
 
@@ -614,8 +634,13 @@ document.getElementById('tags-close').addEventListener('click', () => tagsDialog
 tagsDialog.addEventListener('close', () => { if (reloadOnTagsClose) location.reload(); });
 
 document.getElementById('tags-apply').addEventListener('click', async () => {
-  const ids = tagBoxes().filter((b) => b.checked).map((b) => Number(b.dataset.id));
-  const { ok, data } = await send('POST', `/travel/trips/${TRIP_ID}/apply-default-tags`, { transaction_ids: ids });
+  const items = tagRows().map((row) => ({
+    transaction_id: Number(row.dataset.id),
+    marked: row.querySelector('input[type=checkbox]').checked,
+    place: row.querySelector('select').value,
+  }));
+  const body = { before: extraDays(tagsBefore), after: extraDays(tagsAfter), items };
+  const { ok, data } = await send('POST', `/travel/trips/${TRIP_ID}/apply-default-tags`, body);
   if (!ok) { tagsError.textContent = data.error || 'Could not tag the expenses.'; return; }
   reloadOnTagsClose = true;
   tagsDialog.close();

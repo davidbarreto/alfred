@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 
 from travel_city_helpers import city_ref
-from app.features.travel.transaction_links.schemas import ApplyDefaultTagsResult
+from app.features.travel.transaction_links.schemas import ApplyTripTagsItem, ApplyTripTagsResult
 from app.assistant.commands.handlers.travel import TravelServices, handle_travel
 from app.features.travel.errors import TravelConflictError, TravelNotFoundError
 from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
@@ -207,12 +207,25 @@ class TestTrips:
         services.links.get_trip_costs.return_value = None
         with pytest.raises(HTTPException):
             await run("travel_trip", "costs", {"id": "1"}, services)
-        services.default_tags.apply.return_value = ApplyDefaultTagsResult(tags=["Travel"], added=3, tagged=2)
-        result = await run("travel_trip", "apply_tags", {"id": "1"}, services)
+        services.default_tags.apply.return_value = ApplyTripTagsResult(tags=["travel"], added=3, tagged=2)
+        result = await run("travel_trip", "apply_tags", {"id": "1", "ids": "5, #6", "before": "1"}, services)
         assert (result["added"], result["tagged"]) == (3, 2)
-        services.default_tags.apply.assert_awaited_with(1)
-        services.default_tags.apply.return_value = ApplyDefaultTagsResult(tags=[], added=0)
-        assert (await run("travel_trip", "apply_tags", {"id": "1"}, services))["tags"] == []
+        services.default_tags.apply.assert_awaited_with(
+            1, [ApplyTripTagsItem(transaction_id=5), ApplyTripTagsItem(transaction_id=6)], 1, 0,
+        )
+
+    async def test_apply_tags_needs_ids_and_reports_bad_ones(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "apply_tags", {"id": "1"}, services)
+        assert exc.value.status_code == 400
+        services.default_tags.apply.side_effect = ValueError("Not an expense in the listed dates: 9")
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "apply_tags", {"id": "1", "ids": "9"}, services)
+        assert exc.value.status_code == 400
+        services.default_tags.apply.side_effect = TravelNotFoundError("Trip 1 not found")
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "apply_tags", {"id": "1", "ids": "9"}, services)
+        assert exc.value.status_code == 404
 
 
 class TestRecapAndFilters:

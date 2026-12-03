@@ -51,7 +51,7 @@ from app.features.finance.transactions.repository import TransactionRepository
 from app.features.finance.transactions.schemas import TransactionCreate
 from app.features.finance.transactions.service import build_mirror_transaction_create
 from app.features.finance.transactions.tables import Transaction
-from app.features.travel.default_tags import Charge, TripDefaultTagService
+from app.features.travel.default_tags import TripDefaultTagService
 from app.integrations.llm_calls.repository import create_llm_call
 from app.shared.protocols.audio import FileStorage
 from app.shared.protocols.llm import LlmProvider
@@ -235,15 +235,10 @@ class ImportService:
         self._files = file_storage
         self._finance_settings = FinanceSettingsService(session)
 
-    async def _suggest_trip_tags(self, rows: list[ImportPreviewRow], currency: str) -> None:
-        """Offer each row the trip tags of its day and its place, ticked unless it looks like home life."""
-        charges = [
-            Charge(r.date_posted, r.type, currency, r.bank_description, r.merchant, r.description) for r in rows
-        ]
-        for row, suggestion in zip(rows, await self._trip_tags.suggest(charges)):
-            if suggestion is not None:
-                row.trip_tag_names = suggestion.names
-                row.trip_tags_on = suggestion.on
+    async def _suggest_trip_tags(self, rows: list[ImportPreviewRow]) -> None:
+        """Offer each expense on a trip day its trip's tags and place, ticked in the review."""
+        for row, names in zip(rows, await self._trip_tags.suggest([(r.date_posted, r.type) for r in rows])):
+            row.trip_tag_names = names
 
     # -- preview ---------------------------------------------------------
 
@@ -287,7 +282,7 @@ class ImportService:
 
         self._apply_review_reasons(rows, statement.rows)
         self._apply_rule_tags(rows, rules, account_id)
-        await self._suggest_trip_tags(rows, statement.currency)
+        await self._suggest_trip_tags(rows)
 
         installment_plan_actions = await self._build_installment_plan_actions(
             account_id, statement.installment_plans_opened
@@ -1319,7 +1314,7 @@ class ImportService:
             await self._apply_llm(rows, categories)
             self._apply_review_reasons(rows, parsed_rows)
             self._apply_rule_tags(rows, rules, account_id)
-            await self._suggest_trip_tags(rows, currency)
+            await self._suggest_trip_tags(rows)
             for parsed_row, built_row in zip(parsed_rows, rows):
                 if parsed_row.transfer_pair_key:
                     pair_candidates[parsed_row.transfer_pair_key].append((built_row, account_id))

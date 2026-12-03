@@ -1324,10 +1324,13 @@ COMMAND_DEFINITIONS = {
             "flags": {"--include-upcoming": "include_upcoming", "--tag": "tag"},
         },
         "apply_tags": {
-            "description": "Tag a trip's expenses (dated in it or linked to it) with its finance tags and their place",
-            "details": "Imports only suggest trip tags, so use this after an import, a date change or new finance tags. Charges linked to the trip are tagged whatever their date; charges that look like home life (a merchant seen often away from trips) are left out, and nothing is taken off. To choose charge by charge, use the portal's Apply default tags.",
+            "description": "Tag a trip's expenses with its finance tags and their place: trip id, then --ids comma-separated transaction ids",
+            "details": "Each id must be an expense dated in the trip (widen with --before / --after days, up to 31). Its place is "
+                       "the city it is linked to, else the only stay city that day; trip-review when not certain. Nothing "
+                       "is guessed and nothing is taken off: tag only charges you are sure of, and add trip-review with "
+                       "transaction_tag to the ones you are not. The portal's Apply trip tags lists every charge to mark or unmark.",
             "aliases": ["/tripapplytags"],
-            "flags": {},
+            "flags": {"--ids": "ids", "--before": "before", "--after": "after"},
             "requires_args": True,
             "arg_keys": ["id"],
         },

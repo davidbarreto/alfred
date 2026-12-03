@@ -315,6 +315,7 @@ async function submitManageForm(e, url, targetId) {
             name="date"
             type="date"
             required
+            onchange="loadTxnTripTags()"
             class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"
           />
         </div>
@@ -322,7 +323,7 @@ async function submitManageForm(e, url, targetId) {
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="text-xs text-gray-500 mb-1 block">Type <span class="text-[#E24B4A]">*</span></label>
-          <select name="type" required onchange="toggleTxnCounterpartField(this.value)" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+          <select name="type" required onchange="toggleTxnCounterpartField(this.value); loadTxnTripTags()" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
             <option value="expense">Expense</option>
             <option value="income">Income</option>
             <option value="transfer">Transfer</option>
@@ -377,6 +378,10 @@ async function submitManageForm(e, url, targetId) {
         />
         <p class="text-[10px] text-gray-400 mt-1">Context labels like Travel or Work, on top of the category. Press Enter or comma to add; orange chips are new tags.</p>
       </div>
+      <label id="txn-trip-tags" class="hidden flex items-start gap-2 text-xs cursor-pointer" title="This day is in a trip: untick if it isn't a trip expense.">
+        <input type="checkbox" name="trip_tags" value="1" class="checkbox checkbox-xs mt-0.5" checked />
+        <span>Trip tags: <span id="txn-trip-tag-names" class="text-gray-500"></span></span>
+      </label>
       <div>
         <label class="text-xs text-gray-500 mb-1 block">Description</label>
         <input
@@ -411,6 +416,26 @@ function toggleTxnCounterpartField(type) {
   document.getElementById("txn-counterpart-field").classList.toggle("hidden", type !== "transfer");
 }
 
+// A new expense on a trip day is offered the trip's tags, ticked (the backend adds them unless unticked).
+async function loadTxnTripTags() {
+  const form = document.getElementById("new-txn-form");
+  const box = document.getElementById("txn-trip-tags");
+  const isNew = !form.querySelector('[name="transaction_id"]').value;
+  const day = form.querySelector('[name="date"]').value;
+  box.classList.add("hidden");
+  if (!isNew || !day || form.querySelector('[name="type"]').value !== "expense") return;
+  try {
+    const res = await fetch(`/finance/trip-tags?date=${encodeURIComponent(day)}`);
+    const names = res.ok ? (await res.json()).names || [] : [];
+    if (!names.length) return;
+    document.getElementById("txn-trip-tag-names").textContent = names.join(", ");
+    form.querySelector('[name="trip_tags"]').checked = true;
+    box.classList.remove("hidden");
+  } catch (err) {
+    box.classList.add("hidden");
+  }
+}
+
 function openNewTransaction() {
   const form = document.getElementById("new-txn-form");
   form.reset();
@@ -419,6 +444,7 @@ function openNewTransaction() {
   toggleTxnCounterpartField(form.querySelector('[name="type"]').value);
   document.getElementById("txn-form-title").textContent = "New transaction";
   document.getElementById("txn-error").classList.add("hidden");
+  loadTxnTripTags();
   document.getElementById("new-txn-modal").showModal();
 }
 
@@ -438,6 +464,7 @@ function openEditTransaction(txn) {
   form.querySelector('[name="note"]').value = txn.note || "";
   toggleTxnCounterpartField(txn.type);
   document.getElementById("txn-form-title").textContent = "Edit transaction";
+  document.getElementById("txn-trip-tags").classList.add("hidden");
   document.getElementById("txn-error").classList.add("hidden");
   document.getElementById("new-txn-modal").showModal();
 }
@@ -456,6 +483,8 @@ async function submitNewTxn(e) {
     data.set("amount", Math.abs(parseFloat(data.get("amount")) || 0));
   }
   const txnId = data.get("transaction_id");
+  const tripBox = document.getElementById("txn-trip-tags");
+  data.set("trip_tags", !tripBox.classList.contains("hidden") && !e.target.querySelector('[name="trip_tags"]').checked ? "0" : "1");
   const url = txnId ? `/finance/transactions/${txnId}${window.location.search}` : `/finance/transactions${window.location.search}`;
   const method = txnId ? "PATCH" : "POST";
   try {

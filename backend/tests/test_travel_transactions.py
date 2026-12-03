@@ -375,12 +375,34 @@ class TestTripDefaultTagService:
 
         assert [t.name for t in gym.tags] == ["valencia"] and result.untagged == 0
 
-    async def test_a_charge_naming_a_stay_town_is_never_home_life(self, tag_service):
-        _trip_with_valencia(tag_service)
-        tag_service._link_repo.get_expenses_between.return_value = [
-            _expense(1, day=date(2026, 8, 24), bank_description="SUPERMARKET VALENCIA")]
-        tag_service._link_repo.count_home_repeats.return_value = {("supermarket valencia", "EUR"): 40}
-        assert (await tag_service.preview(1)).candidates[0].selected
+    async def test_a_home_merchant_naming_a_stay_town_is_still_home_life_and_names_no_town(self, tag_service):
+        # An airline or ride app's text names its head office ("Dublin") even when charged at home.
+        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
+                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
+        tag_service._trip_repo.get_trip.return_value = _summer_trip()
+        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
+        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
+        airline = _expense(1, day=date(2026, 8, 26), bank_description="AIRLINE MADRID ES")
+        cafe = _expense(2, day=date(2026, 8, 26), bank_description="CAFE SOL MADRID ES")
+        tag_service._link_repo.get_expenses_between.return_value = [airline, cafe]
+        tag_service._link_repo.count_home_repeats.return_value = {("airline madrid es", "EUR"): 40}
+
+        rows = {c.transaction_id: c for c in (await tag_service.preview(1)).candidates}
+
+        assert (rows[1].selected, rows[1].reason) == (False, "home")
+        assert rows[1].add == ["2026", "travel", PENDING_CITY_TAG, "spain"]
+        assert rows[2].selected and rows[2].add == ["2026", "travel", "madrid", "spain"]
+
+    async def test_suggest_takes_no_town_from_a_home_merchant(self, tag_service):
+        madrid = _stay(2, city=MADRID, check_in=datetime(2026, 8, 26, 15, tzinfo=timezone.utc),
+                       check_out=datetime(2026, 8, 28, 10, tzinfo=timezone.utc))
+        tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]
+        tag_service._stay_repo.get_stays_between.return_value = [_stay(), madrid]
+        tag_service._link_repo.count_home_repeats.return_value = {("ride app madrid", "EUR"): 5}
+
+        found = await tag_service.suggest([Charge(date(2026, 8, 26), "expense", "EUR", "RIDE APP MADRID")])
+
+        assert found[0] == TripTagSuggestion(["2026", "travel", PENDING_CITY_TAG, "spain"], False)
 
     async def test_a_stay_change_leaves_charges_outside_the_trip_alone(self, tag_service):
         tag_service._trip_repo.get_trips_in_window.return_value = [_summer_trip()]

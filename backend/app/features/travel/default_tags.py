@@ -3,7 +3,8 @@ plus its `default_tag_names`) and its country.
 
 Trip tags are suggested, not forced: an import offers them per row, the trip's *Apply default tags* lists the charges to
 mark or unmark, and only a link puts them on by itself. A charge that looks like home life (its merchant text and
-currency show up often away from any trip) is offered unmarked.
+currency show up often away from any trip) is offered unmarked, and the town its text names is not taken as where it
+was spent: a merchant's text often names its head office (an airline or a ride app "Dublin" charged at home).
 
 A city is never stamped on a day the user lived there (`location.residences`), nor when it is the Home place's city.
 """
@@ -205,10 +206,6 @@ class TripTagWindows:
         countries = {c.country for c in candidates}
         return [PENDING_CITY_TAG] + (list(countries.pop()) if len(countries) == 1 else [])
 
-    def names_stay_city(self, day: date, text: str | None) -> bool:
-        """Whether the text names, as a whole word, a city stayed in on `day`."""
-        return bool(text) and any(_names_town(text, s.city.plain_name) for s in self._stays if s.covers(day))
-
     def place_vocabulary(self, extra: list[CityTags | None] = ()) -> set[str]:
         """Every place tag these windows (and `extra` cities) can stamp, old spellings included: what a retag may
         take off a charge."""
@@ -261,6 +258,10 @@ def _place_text(txn: Transaction) -> str:
     return " ".join(p for p in (txn.bank_description, txn.description, txn.merchant) if p)
 
 
+def _key(txn: Transaction) -> str:
+    return charge_key(charge_text(txn.bank_description, txn.merchant, txn.description))
+
+
 def _current(txn: Transaction) -> set[str]:
     return {t.name.lower() for t in txn.tags}
 
@@ -308,10 +309,14 @@ class TripDefaultTagService:
         return await self._link_repo.count_home_repeats(wanted, CHARGE_KEY_LENGTH, TRIP_MARGIN_DAYS) if wanted else {}
 
     @staticmethod
-    def _looks_like_home(
-        windows: TripTagWindows, repeats: dict[tuple[str, str], int], day: date, key: str, currency: str, text: str,
-    ) -> bool:
-        return repeats.get((key, currency), 0) >= HOME_REPEATS and not windows.names_stay_city(day, text)
+    def _looks_like_home(repeats: dict[tuple[str, str], int], key: str, currency: str) -> bool:
+        """Whether a charge's merchant text and currency show up often away from every trip. A town the text names
+        does not change that: it is often the merchant's head office."""
+        return repeats.get((key, currency), 0) >= HOME_REPEATS
+
+    async def _home_ids(self, transactions: list[Transaction]) -> set[int]:
+        repeats = await self._home_repeats([(_key(t), t.currency) for t in transactions])
+        return {t.id for t in transactions if self._looks_like_home(repeats, _key(t), t.currency)}
 
     async def suggest(self, charges: list[Charge]) -> list[TripTagSuggestion | None]:
         """For each charge, the trip tags it would carry and whether to apply them by default (not when it looks
@@ -324,17 +329,17 @@ class TripDefaultTagService:
         repeats = await self._home_repeats([(c.key, c.currency) for c in expenses])
         found: list[TripTagSuggestion | None] = []
         for c in charges:
-            names = windows.names_for(c.day, c.type, c.place_text)
-            home = bool(names) and self._looks_like_home(windows, repeats, c.day, c.key, c.currency, c.place_text)
+            home = self._looks_like_home(repeats, c.key, c.currency)
+            names = windows.names_for(c.day, c.type, None if home else c.place_text)
             found.append(TripTagSuggestion(names, not home) if names else None)
         return found
 
     async def _plans(
         self, transactions: list[Transaction], windows: TripTagWindows, keep_choice: bool,
-        trip_names: Callable[[Transaction], list[str]],
+        trip_names: Callable[[Transaction], list[str]], home_ids: set[int] = frozenset(),
     ) -> list[_Plan]:
-        """What each expense should carry: `trip_names` plus exactly one place (see `TripTagWindows.where`), and the
-        place tags to take off because they no longer apply."""
+        """What each expense should carry: `trip_names` plus exactly one place (see `TripTagWindows.where`; the bank
+        text of a charge in `home_ids` names no town), and the place tags to take off because they no longer apply."""
         home_city_id = await self._home_city_id()
         linked = await self._link_repo.get_linked_cities([t.id for t in transactions])
         plans: list[_Plan] = []
@@ -342,7 +347,8 @@ class TripDefaultTagService:
             cities = [None if c is None or c.id == home_city_id else city_tags(c) for c in linked.get(txn.id, [])]
             current = _current(txn)
             day = txn.date.date()
-            wanted = _dedupe(trip_names(txn) + windows.where(day, _place_text(txn), cities, current if keep_choice else None))
+            text = None if txn.id in home_ids else _place_text(txn)
+            wanted = _dedupe(trip_names(txn) + windows.where(day, text, cities, current if keep_choice else None))
             vocabulary = windows.place_vocabulary(cities)
             plans.append(_Plan(txn, wanted, (vocabulary - {n.lower() for n in wanted}) & current, vocabulary))
         return plans
@@ -390,8 +396,10 @@ class TripDefaultTagService:
         )
         all_days = [first, last] + [t.date.date() for t in transactions]
         windows = await self.windows_for(min(all_days), max(all_days))
-        plans = await self._plans(transactions, windows, True, lambda t: _dedupe(own + windows.trip_names(t.date.date())))
-        repeats = await self._home_repeats([(charge_key(charge_text(t.bank_description, t.merchant, t.description)), t.currency) for t in transactions])
+        home_ids = await self._home_ids(transactions)
+        plans = await self._plans(
+            transactions, windows, True, lambda t: _dedupe(own + windows.trip_names(t.date.date())), home_ids,
+        )
         found = []
         for plan in plans:
             txn, current = plan.txn, _current(plan.txn)
@@ -400,12 +408,11 @@ class TripDefaultTagService:
             places = [n for n in plan.wanted if n.lower() in plan.vocabulary]
             in_trip = all(n in current for n in own) if own else any(n.lower() in current for n in places)
             unmark = ({n.lower() for n in plan.wanted} | plan.vocabulary) & current
-            key = charge_key(charge_text(txn.bank_description, txn.merchant, txn.description))
             if txn.id in linked_ids:
                 selected, reason = True, "linked"
             elif in_trip:
                 selected, reason = True, "tagged"
-            elif self._looks_like_home(windows, repeats, txn.date.date(), key, txn.currency, _place_text(txn)):
+            elif txn.id in home_ids:
                 selected, reason = False, "home"
             else:
                 selected, reason = True, "trip_day"
@@ -449,13 +456,13 @@ class TripDefaultTagService:
     async def apply_to_stay(self, stay: Stay) -> int:
         """Place again the expenses on a new or changed stay's days that are already in a trip (they carry its tags)
         or linked; nothing is added to the others. A day it now shares with another city goes back to
-        `pending-city` unless a link or the bank text settles it."""
+        `pending-city` unless a link or the bank text (not a home-life merchant's) settles it."""
         start, end = to_local(stay.check_in_at, stay.timezone).date(), to_local(stay.check_out_at, stay.timezone).date()
         windows = await self.windows_for(start, end)
         transactions = await self._link_repo.get_expenses_between(
             datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min),
         )
-        plans = await self._plans(transactions, windows, False, lambda t: [])
+        plans = await self._plans(transactions, windows, False, lambda t: [], await self._home_ids(transactions))
         linked = await self._link_repo.get_linked_cities([t.id for t in transactions])
         kept = [p for p in plans if p.txn.id in linked or self._in_trip(p, windows)]
         names, added, _ = await self._write(kept)
@@ -485,7 +492,7 @@ class TripDefaultTagService:
         for trip_id in sorted(await self._link_repo.get_linked_trip_ids(transaction_id)):
             trip = await self._trip_repo.get_trip(trip_id)
             own += parse_default_tag_names(trip.default_tag_names) if trip else []
-        plans = await self._plans([txn], windows, True, lambda t: _dedupe(own))
+        plans = await self._plans([txn], windows, True, lambda t: _dedupe(own), await self._home_ids([txn]))
         linked = await self._link_repo.get_linked_cities([txn.id])
         if own or txn.id in linked or self._in_trip(plans[0], windows):
             await self._write(plans)

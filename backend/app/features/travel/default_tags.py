@@ -1,8 +1,8 @@
 """Finance tags for trip expenses: a trip's (`trips.default_tag_names`) and one place, a city (its name, lowercase,
 plus its `default_tag_names`) and its country.
 
-Nothing is guessed. The trip's *Apply trip tags* lists every expense in its dates (widened by a few days on request),
-all marked, each with a place the user can change; an import row and a manual expense on a trip day are offered the
+Nothing is guessed and nothing is taken off. The trip's *Apply trip tags* lists every expense in its dates (widened by a
+few days on request), all marked, each with a place the user can change, and tags only the marked ones; an import row and a manual expense on a trip day are offered the
 trip tags, ticked; a link to a leg, stay or visit adds its trip's tags and city. Whenever the place is not certain
 (two stay cities that day, links to two cities) the charge gets `trip-review` instead, for the user to settle.
 
@@ -338,9 +338,8 @@ class TripDefaultTagService:
     async def apply(
         self, trip_id: int, items: list[ApplyTripTagsItem], before: int = 0, after: int = 0,
     ) -> ApplyTripTagsResult:
-        """Give each marked expense the trip's tags and its chosen place (taking off the other place tags); an
-        unmarked one that carries all the trip's tags loses them and its place tags. Other tags are left alone, and
-        an unmarked charge that is not in the trip is not touched (it may belong to another trip on the same day)."""
+        """Give each marked expense the trip's tags and its chosen place (which replaces any other place tag). Unmarked
+        ones are not touched, and no other tag is ever taken off."""
         own, _, _, cities, vocabulary, rows = await self._trip_rows(trip_id, before, after)
         by_id = {r.txn.id: r for r in rows}
         unknown = [i.transaction_id for i in items if i.transaction_id not in by_id]
@@ -352,7 +351,7 @@ class TripDefaultTagService:
         }
         resolved = {t.name.lower(): t for t in await self._tag_repo.resolve_tags(_dedupe([n for w in wanted.values() for n in w]))}
         await self._session.flush()
-        added = removed = tagged = untagged = 0
+        added = removed = tagged = 0
         for item in items:
             txn = by_id[item.transaction_id].txn
             current = _current(txn)
@@ -362,16 +361,11 @@ class TripDefaultTagService:
                 missing = [resolved[n.lower()] for n in names if n.lower() not in current]
                 txn.tags = [t for t in txn.tags if t.name.lower() not in drop] + missing
                 added, removed, tagged = added + len(missing), removed + len(drop), tagged + 1
-            elif own and all(n in current for n in own):
-                drop = (set(own) | vocabulary) & current
-                txn.tags = [t for t in txn.tags if t.name.lower() not in drop]
-                removed, untagged = removed + len(drop), untagged + 1
         await self._session.commit()
         logger.info(
-            "Trip tags applied: trip_id=%d tagged=%d untagged=%d added=%d removed=%d",
-            trip_id, tagged, untagged, added, removed,
+            "Trip tags applied: trip_id=%d tagged=%d added=%d removed=%d", trip_id, tagged, added, removed,
         )
-        return ApplyTripTagsResult(tags=own, added=added, removed=removed, tagged=tagged, untagged=untagged)
+        return ApplyTripTagsResult(tags=own, added=added, removed=removed, tagged=tagged)
 
     async def retag_transaction(self, transaction_id: int) -> None:
         """After a link: the expense gets the tags of the trips it is linked to and its link's city (`trip-review`

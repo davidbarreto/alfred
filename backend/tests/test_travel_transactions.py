@@ -277,7 +277,7 @@ class TestTripDefaultTagService:
         with pytest.raises(ValueError):
             await tag_service.preview(1, before=32)
 
-    async def test_apply_tags_the_marked_with_their_place_and_untags_unmarked_trip_charges(self, tag_service):
+    async def test_apply_tags_the_marked_with_their_place_and_leaves_unmarked_alone(self, tag_service):
         _two_cities(tag_service)
         moving_day = _expense(1, tags=["pending-city", "food"])
         chosen = _expense(2, tags=["valencia", "spain"])
@@ -292,9 +292,9 @@ class TestTripDefaultTagService:
 
         assert {t.name for t in moving_day.tags} == {"food", "2026", "travel", TRIP_REVIEW_TAG}
         assert {t.name for t in chosen.tags} == {"spain", "2026", "travel", "madrid"}
-        assert [t.name for t in gym.tags] == ["sport"]
+        assert [t.name for t in gym.tags] == ["2026", "travel", "valencia", "spain", "sport"]
         assert [t.name for t in other_trip.tags] == ["2026", "prague"]
-        assert (result.tagged, result.untagged, result.tags) == (2, 1, ["2026", "travel"])
+        assert (result.tagged, result.tags) == (2, ["2026", "travel"])
 
     async def test_apply_no_place_takes_the_place_tags_off(self, tag_service):
         _two_cities(tag_service)

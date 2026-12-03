@@ -99,11 +99,10 @@ class ApplyTripTagsResult(BaseModel):
     tags: list[str]
     # Transaction-tag rows added; expenses that already carried a tag are not counted for it.
     added: int
-    # Transaction-tag rows taken off: place tags that no longer apply, and the trip tags of unmarked charges.
+    # Transaction-tag rows taken off: place tags replaced by the chosen place.
     removed: int = 0
-    # Charges marked (carrying the trip's tags afterwards) and charges whose trip tags were taken off.
+    # Charges marked (carrying the trip's tags afterwards).
     tagged: int = 0
-    untagged: int = 0
 
 
 class TripTagSuggestion(BaseModel):

@@ -88,8 +88,8 @@ async def preview_default_tags(
 async def apply_default_tags(
     trip_id: int, body: ApplyTripTagsRequest, service: TripDefaultTagServiceDep,
 ) -> ApplyTripTagsResult:
-    """Tag the marked expenses with the trip's tags and their place; an unmarked one carrying the trip's tags loses
-    them. Every item must be an expense of the listed dates (400 otherwise)."""
+    """Tag the marked expenses with the trip's tags and their place; unmarked ones are not touched. Every item must
+    be an expense of the listed dates (400 otherwise)."""
     try:
         return await service.apply(trip_id, body.items, body.before, body.after)
     except TravelNotFoundError as exc:

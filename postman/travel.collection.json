@@ -3804,7 +3804,7 @@
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const j = pm.response.json();",
               "pm.test('Names the trip tags', () => pm.expect(j.tags).to.eql(['travel', 'hotel']));",
-              "pm.test('Every listed expense is tagged, none untagged', () => { pm.expect(j.tagged).to.eql(JSON.parse(pm.environment.get('travel_tag_items')).length); pm.expect(j.untagged).to.eql(0); });",
+              "pm.test('Every listed expense is tagged', () => pm.expect(j.tagged).to.eql(JSON.parse(pm.environment.get('travel_tag_items')).length));",
               "pm.test('Already stamped expenses are not tagged twice', () => pm.expect(j.added).to.eql(0));"
             ],
             "type": "text/javascript"

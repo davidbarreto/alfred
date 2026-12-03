@@ -563,12 +563,12 @@ class TestCostsAndDefaultTags:
 
     def test_apply_trip_tags_to_the_listed_charges(self, tag_service):
         client, service = tag_service
-        service.apply.return_value = ApplyTripTagsResult(tags=["travel"], added=1, removed=4, tagged=1, untagged=1)
+        service.apply.return_value = ApplyTripTagsResult(tags=["travel"], added=1, removed=4, tagged=1)
         body = {"before": 2, "after": 1, "items": [
             {"transaction_id": 7, "marked": True, "place": "4"}, {"transaction_id": 8, "marked": False},
         ]}
         r = client.post("/travel/trips/1/apply-default-tags", json=body, headers=AUTH)
-        assert r.json()["untagged"] == 1
+        assert r.json()["tagged"] == 1
         service.apply.assert_awaited_once_with(1, [
             ApplyTripTagsItem(transaction_id=7, marked=True, place="4"), ApplyTripTagsItem(transaction_id=8, marked=False),
         ], 2, 1)

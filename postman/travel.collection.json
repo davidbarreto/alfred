@@ -3749,6 +3749,41 @@
       }
     },
     {
+      "name": "71b - Preview Default Tags",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Lists the trip tags and the candidate expenses', () => { pm.expect(j.tags).to.eql(['travel', 'hotel']); pm.expect(j.candidates).to.be.an('array'); });",
+              "pm.test('Each candidate says whether it starts marked and why', () => j.candidates.forEach((c) => { pm.expect(c.selected).to.be.a('boolean'); pm.expect(['linked', 'tagged', 'home', 'trip_day']).to.include(c.reason); }));",
+              "pm.environment.set('travel_marked_ids', JSON.stringify(j.candidates.filter((c) => c.selected).map((c) => c.transaction_id)));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/default-tags/preview",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "{{travel_trip_id}}",
+            "default-tags",
+            "preview"
+          ]
+        }
+      }
+    },
+    {
       "name": "72 - Apply Default Tags To Existing Expenses",
       "event": [
         {
@@ -3782,6 +3817,83 @@
             "trips",
             "{{travel_trip_id}}",
             "apply-default-tags"
+          ]
+        }
+      }
+    },
+    {
+      "name": "72b - Apply Default Tags To The Marked Charges",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Marking the suggested charges again changes nothing', () => { pm.expect(j.added).to.eql(0); pm.expect(j.untagged).to.eql(0); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/apply-default-tags",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "{{travel_trip_id}}",
+            "apply-default-tags"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"transaction_ids\": {{travel_marked_ids}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "72c - Preview Default Tags Of An Unknown Trip",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/999999/default-tags/preview",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "999999",
+            "default-tags",
+            "preview"
           ]
         }
       }

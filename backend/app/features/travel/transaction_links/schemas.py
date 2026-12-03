@@ -99,6 +99,47 @@ class ApplyDefaultTagsResult(BaseModel):
     tags: list[str]
     # Transaction-tag rows added; expenses that already carried a tag are not counted for it.
     added: int
+    # Transaction-tag rows taken off: place tags that no longer apply, and the trip tags of unmarked charges.
+    removed: int = 0
+    # Charges marked (carrying the trip's tags afterwards) and charges whose trip tags were taken off.
+    tagged: int = 0
+    untagged: int = 0
+
+
+TripTagReason: TypeAlias = Literal["linked", "tagged", "home", "trip_day"]
+
+
+class TripTagCandidate(BaseModel):
+    """An expense *Apply default tags* may tag: dated in the trip or its stays, or linked to it."""
+    transaction_id: int
+    date: datetime
+    amount: Decimal
+    currency: str
+    text: str
+    category_name: str | None = None
+    tags: list[str]
+    add: list[str]
+    """What marking it adds: the trip tags of its day and its place."""
+    remove: list[str]
+    """What marking it takes off (place tags that no longer apply)."""
+    unmark_remove: list[str]
+    """What leaving it unmarked takes off (its trip and place tags); empty when it carries none."""
+    selected: bool
+    reason: TripTagReason
+    """Why it starts marked or not: `linked` to the trip, already `tagged` with it, looks like `home` life (its
+    merchant shows up often away from any trip), or a plain `trip_day` charge."""
+
+
+class TripTagPreview(BaseModel):
+    trip_id: int
+    tags: list[str]
+    candidates: list[TripTagCandidate]
+
+
+class ApplyDefaultTagsRequest(BaseModel):
+    transaction_ids: list[int] | None = None
+    """The charges to mark; the others listed by the preview lose the trip's tags. None marks the preview's default
+    selection, which never takes tags off."""
 
 
 class TripSpend(BaseModel):

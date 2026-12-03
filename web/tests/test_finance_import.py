@@ -144,6 +144,37 @@ class TestImportPreview:
 
         assert 'name="tag_names_0" value="travel, work"' in resp.text
 
+    def test_suggested_trip_tags_are_a_checkbox_ticked_as_the_backend_says(self, client, mock_api):
+        mock_api["post_multipart"].return_value = _preview([
+            _preview_row(trip_tag_names=["2026", "travel", "rome"], trip_tags_on=True),
+            _preview_row(trip_tag_names=["2026", "travel"], trip_tags_on=False),
+            _preview_row(),
+        ])
+        mock_api["get"].side_effect = [[_account()], [_category()], [], _currencies()]
+
+        resp = client.post(
+            "/finance/import/preview",
+            data={"account_id": "1", "provider": "activobank"},
+            files={"file": ("mov.csv", b"csv-bytes", "text/csv")},
+        )
+
+        html = resp.text
+        assert 'name="trip_tag_names_0" value="2026, travel, rome"' in html
+        assert 'name="trip_tags_0" class="checkbox checkbox-xs" data-trip-tags checked' in html
+        assert 'name="trip_tags_1" class="checkbox checkbox-xs" data-trip-tags />' in html
+        assert 'name="trip_tags_2"' not in html
+        assert "Untick all" in html
+
+    def test_no_trip_tag_bar_without_suggestions(self, client, mock_api):
+        mock_api["post_multipart"].return_value = _preview([_preview_row()])
+        mock_api["get"].side_effect = [[_account()], [_category()], [], _currencies()]
+        resp = client.post(
+            "/finance/import/preview",
+            data={"account_id": "1", "provider": "activobank"},
+            files={"file": ("mov.csv", b"csv-bytes", "text/csv")},
+        )
+        assert "Untick all" not in resp.text
+
     def test_renders_brl_symbol_for_non_eur_statement(self, client, mock_api):
         # Regression: the review screen used to hardcode a "€" glyph for every amount
         # regardless of preview.currency, so BRL statements (Nubank, Banco Inter) showed
@@ -490,6 +521,20 @@ class TestImportCommit:
         assert payload["tag_names"] == ["Travel"]
         assert payload["rows"][0]["tag_names"] == ["Rome", "Dinner"]
         assert "tag_names" not in payload["rows"][1]
+
+    def test_forwards_trip_tags_only_for_ticked_rows(self, client, mock_api):
+        mock_api["post"].return_value = {"batch_id": 7, "inserted": 2, "skipped_duplicates": 0, "rules_created": 0}
+        row = {"date_{i}": "2026-07-03", "bank_description_{i}": "SHOP", "amount_{i}": "-1.00", "type_{i}": "expense",
+               "hash_{i}": "h{i}", "include_{i}": "on", "trip_tag_names_{i}": "2026, travel"}
+        form = {"account_id": "1", "provider": "activobank", "row_count": "2", "trip_tags_0": "on"}
+        for i in (0, 1):
+            form.update({k.format(i=i): v.format(i=i) for k, v in row.items()})
+
+        client.post("/finance/import/commit", json=form)
+
+        rows = mock_api["post"].call_args.kwargs["json"]["rows"]
+        assert rows[0]["trip_tag_names"] == ["2026", "travel"]
+        assert "trip_tag_names" not in rows[1]
 
     def test_commit_uses_extended_timeout(self, client, mock_api):
         mock_api["post"].return_value = {
@@ -1042,6 +1087,27 @@ class TestCommitGrouped:
         payload = mock_api["post"].call_args.kwargs["json"]
         assert payload["tag_names"] == ["Travel"]
         assert payload["rows"][0]["tag_names"] == ["Rome"]
+
+    def test_forwards_ticked_trip_tags(self, client, mock_api):
+        mock_api["post"].return_value = {"batches": [], "total_inserted": 0, "total_skipped_duplicates": 0, "rules_created": 0}
+        client.post("/finance/import/commit-grouped", json={
+            "provider": "revolut", "account_map": '{"EUR": 1}', "row_count": "1", "include_0": "on",
+            "date_0": "2026-06-01", "bank_description_0": "Bolt", "amount_0": "-2.00", "type_0": "expense",
+            "currency_0": "EUR", "hash_0": "h1", "trip_tags_0": "on", "trip_tag_names_0": "travel, rome",
+        })
+        assert mock_api["post"].call_args.kwargs["json"]["rows"][0]["trip_tag_names"] == ["travel", "rome"]
+
+    def test_grouped_review_shows_the_trip_tag_checkbox(self, client, mock_api):
+        preview = _grouped_preview_response()
+        preview["groups"][0]["rows"] = [_preview_row(trip_tag_names=["travel"], trip_tags_on=True)]
+        mock_api["post_multipart"].return_value = preview
+        mock_api["get"].return_value = [_category()]
+        resp = client.post(
+            "/finance/import/preview-grouped",
+            data={"provider": "revolut", "account_map": '{"EUR": 1}'},
+            files={"file": ("revolut.csv", b"csv-bytes", "text/csv")},
+        )
+        assert 'name="trip_tags_0"' in resp.text and "Tick all" in resp.text
 
     def test_builds_grouped_payload(self, client, mock_api):
         mock_api["post"].return_value = {

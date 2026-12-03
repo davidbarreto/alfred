@@ -667,7 +667,22 @@ class TestDefaultTagsAndCalendarImport:
     def test_apply_default_tags_is_proxied(self, client, mock_api):
         mock_api["post"].return_value = {"tags": ["Travel"], "added": 3}
         assert client.post("/travel/trips/1/apply-default-tags").json() == {"tags": ["Travel"], "added": 3}
-        mock_api["post"].assert_awaited_once_with("/travel/trips/1/apply-default-tags")
+        mock_api["post"].assert_awaited_once_with("/travel/trips/1/apply-default-tags", json=None)
+
+    def test_apply_default_tags_forwards_the_marked_charges(self, client, mock_api):
+        mock_api["post"].return_value = {"tags": ["Travel"], "added": 1}
+        client.post("/travel/trips/1/apply-default-tags", json={"transaction_ids": [4, 7]})
+        mock_api["post"].assert_awaited_once_with("/travel/trips/1/apply-default-tags", json={"transaction_ids": [4, 7]})
+
+    def test_default_tags_preview_is_proxied(self, client, mock_api):
+        mock_api["get"].return_value = {"trip_id": 1, "tags": ["travel"], "candidates": []}
+        assert client.get("/travel/trips/1/default-tags/preview").json()["tags"] == ["travel"]
+        mock_api["get"].assert_awaited_once_with("/travel/trips/1/default-tags/preview")
+
+    def test_trip_page_has_the_apply_tags_dialog(self, client, mock_api):
+        _route(mock_api, {"/travel/trips/1/costs": None, "/travel/places": [], "/travel/trips/1": _detail(default_tag_names="travel")})
+        html = client.get("/travel/1").text
+        assert 'id="tags-dialog"' in html and "default-tags/preview" in html
 
     def test_apply_button_only_when_the_trip_has_default_tags_or_stays(self, client, mock_api):
         routes = {"/travel/trips/1/costs": None, "/travel/places": []}

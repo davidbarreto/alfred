@@ -477,10 +477,14 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
 
     if command == "apply_tags":
         trip_id = require_int(arguments, "id")
-        names, added = await services.default_tags.apply_to_existing(trip_id)
-        if not names:
-            return {"message": "The trip has no finance tags set", "tags": [], "added": 0}
-        return {"message": f"{added} tag(s) added to expenses within the trip", "tags": names, "added": added}
+        result = await services.default_tags.apply(trip_id)
+        if not result.tags:
+            return {"message": "The trip has no finance tags set", "tags": [], "added": 0, "tagged": 0}
+        return {
+            "message": f"{result.added} tag(s) added to {result.tagged} expense(s) of the trip; charges that look like "
+                       "home life were left out (choose them in the portal's Apply default tags)",
+            "tags": result.tags, "added": result.added, "tagged": result.tagged,
+        }
 
     raise _bad_request(f"Unknown trip command: {command}")
 

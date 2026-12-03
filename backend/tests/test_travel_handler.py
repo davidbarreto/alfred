@@ -6,6 +6,7 @@ import pytest
 from fastapi import HTTPException
 
 from travel_city_helpers import city_ref
+from app.features.travel.transaction_links.schemas import ApplyDefaultTagsResult
 from app.assistant.commands.handlers.travel import TravelServices, handle_travel
 from app.features.travel.errors import TravelConflictError, TravelNotFoundError
 from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
@@ -206,9 +207,11 @@ class TestTrips:
         services.links.get_trip_costs.return_value = None
         with pytest.raises(HTTPException):
             await run("travel_trip", "costs", {"id": "1"}, services)
-        services.default_tags.apply_to_existing.return_value = (["Travel"], 3)
-        assert (await run("travel_trip", "apply_tags", {"id": "1"}, services))["added"] == 3
-        services.default_tags.apply_to_existing.return_value = ([], 0)
+        services.default_tags.apply.return_value = ApplyDefaultTagsResult(tags=["Travel"], added=3, tagged=2)
+        result = await run("travel_trip", "apply_tags", {"id": "1"}, services)
+        assert (result["added"], result["tagged"]) == (3, 2)
+        services.default_tags.apply.assert_awaited_with(1)
+        services.default_tags.apply.return_value = ApplyDefaultTagsResult(tags=[], added=0)
         assert (await run("travel_trip", "apply_tags", {"id": "1"}, services))["tags"] == []
 
 

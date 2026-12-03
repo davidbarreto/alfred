@@ -51,7 +51,7 @@ from app.features.finance.transactions.repository import TransactionRepository
 from app.features.finance.transactions.schemas import TransactionCreate
 from app.features.finance.transactions.service import build_mirror_transaction_create
 from app.features.finance.transactions.tables import Transaction
-from app.features.travel.default_tags import TripDefaultTagService, TripTagWindows
+from app.features.travel.default_tags import Charge, TripDefaultTagService
 from app.integrations.llm_calls.repository import create_llm_call
 from app.shared.protocols.audio import FileStorage
 from app.shared.protocols.llm import LlmProvider
@@ -138,11 +138,6 @@ def _compute_dedup_hash(account_id: int, row: ParsedRow, occurrence: int) -> str
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
-
-
-def _place_text(row) -> str:
-    """The bank and user text that may name the town a charge was made in."""
-    return " ".join(p for p in (row.bank_description, row.description, row.merchant) if p)
 
 class _RuleRow(Protocol):
     date_posted: date
@@ -240,12 +235,15 @@ class ImportService:
         self._files = file_storage
         self._finance_settings = FinanceSettingsService(session)
 
-    async def _trip_tag_windows(self, rows) -> TripTagWindows:
-        """Default tags of the trips around the rows' dates, loaded once per commit."""
-        if not rows:
-            return TripTagWindows([])
-        days = [row.date_posted for row in rows]
-        return await self._trip_tags.windows_for(min(days), max(days))
+    async def _suggest_trip_tags(self, rows: list[ImportPreviewRow], currency: str) -> None:
+        """Offer each row the trip tags of its day and its place, ticked unless it looks like home life."""
+        charges = [
+            Charge(r.date_posted, r.type, currency, r.bank_description, r.merchant, r.description) for r in rows
+        ]
+        for row, suggestion in zip(rows, await self._trip_tags.suggest(charges)):
+            if suggestion is not None:
+                row.trip_tag_names = suggestion.names
+                row.trip_tags_on = suggestion.on
 
     # -- preview ---------------------------------------------------------
 
@@ -289,6 +287,7 @@ class ImportService:
 
         self._apply_review_reasons(rows, statement.rows)
         self._apply_rule_tags(rows, rules, account_id)
+        await self._suggest_trip_tags(rows, statement.currency)
 
         installment_plan_actions = await self._build_installment_plan_actions(
             account_id, statement.installment_plans_opened
@@ -1031,7 +1030,6 @@ class ImportService:
             )
         )
 
-        windows = await self._trip_tag_windows(to_insert)
         transactions = []
         for row in to_insert:
             if row.supersedes_installment_plan_id is not None:
@@ -1065,7 +1063,7 @@ class ImportService:
                     deduplication_hash=row.deduplication_hash,
                     import_batch_id=batch.id,
                     installment_plan_id=row.installment_plan_id or row.supersedes_installment_plan_id,
-                    tags=merge_tag_names(request.tag_names, row.tag_names, windows.names_for(row.date_posted, row.type, _place_text(row))),
+                    tags=merge_tag_names(request.tag_names, row.tag_names, row.trip_tag_names),
                 ),
                 amount_eur=amount_eur,
             )
@@ -1321,6 +1319,7 @@ class ImportService:
             await self._apply_llm(rows, categories)
             self._apply_review_reasons(rows, parsed_rows)
             self._apply_rule_tags(rows, rules, account_id)
+            await self._suggest_trip_tags(rows, currency)
             for parsed_row, built_row in zip(parsed_rows, rows):
                 if parsed_row.transfer_pair_key:
                     pair_candidates[parsed_row.transfer_pair_key].append((built_row, account_id))
@@ -1416,7 +1415,6 @@ class ImportService:
                 )
             )
 
-            windows = await self._trip_tag_windows(to_insert)
             for row in to_insert:
                 amount = row.amount if row.type == "transfer" else abs(row.amount)
                 amount_eur = await self._fx.convert_to_eur(amount, currency, row.date_posted)
@@ -1437,7 +1435,7 @@ class ImportService:
                         balance_after=row.balance_after,
                         deduplication_hash=row.deduplication_hash,
                         import_batch_id=batch.id,
-                        tags=merge_tag_names(request.tag_names, row.tag_names, windows.names_for(row.date_posted, row.type, _place_text(row))),
+                        tags=merge_tag_names(request.tag_names, row.tag_names, row.trip_tag_names),
                     ),
                     amount_eur=amount_eur,
                 )

@@ -2162,6 +2162,10 @@ async def import_commit(request: Request):
         row_tags = _parse_tags_field(_form_value(form, f"tag_names_{i}"))
         if row_tags:
             row["tag_names"] = row_tags
+        if f"trip_tags_{i}" in form:
+            trip_tags = _parse_tags_field(_form_value(form, f"trip_tag_names_{i}"))
+            if trip_tags:
+                row["trip_tag_names"] = trip_tags
         category_id = _form_value(form, f"category_{i}")
         if category_id:
             row["category_id"] = int(category_id)
@@ -2330,6 +2334,10 @@ async def import_commit_grouped(request: Request):
         row_tags = _parse_tags_field(_form_value(form, f"tag_names_{i}"))
         if row_tags:
             row["tag_names"] = row_tags
+        if f"trip_tags_{i}" in form:
+            trip_tags = _parse_tags_field(_form_value(form, f"trip_tag_names_{i}"))
+            if trip_tags:
+                row["trip_tag_names"] = trip_tags
         category_id = _form_value(form, f"category_{i}")
         if category_id:
             row["category_id"] = int(category_id)

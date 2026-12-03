@@ -440,6 +440,8 @@ from app.features.travel.transaction_links.schemas import (  # noqa: E402
     TaggedTransaction,
     TaggedTransactions,
     TripCosts,
+    TripTagCandidate,
+    TripTagPreview,
 )
 from app.features.travel.transaction_links.service import TransferNotLinkableError  # noqa: E402
 
@@ -557,16 +559,35 @@ class TestCostsAndDefaultTags:
         service.get_place_charges.return_value = None
         assert client.get("/travel/places/3/charges", headers=AUTH).status_code == 404
 
-    def test_apply_default_tags(self, tag_service):
+    def test_apply_default_tags_without_a_body_takes_the_default_selection(self, tag_service):
         client, service = tag_service
-        service.apply_to_existing.return_value = (["Travel", "Hotel"], 5)
+        service.apply.return_value = ApplyDefaultTagsResult(tags=["Travel", "Hotel"], added=5, tagged=2)
         r = client.post("/travel/trips/1/apply-default-tags", headers=AUTH)
-        assert r.json() == ApplyDefaultTagsResult(tags=["Travel", "Hotel"], added=5).model_dump()
+        assert r.json() == ApplyDefaultTagsResult(tags=["Travel", "Hotel"], added=5, tagged=2).model_dump()
+        service.apply.assert_awaited_once_with(1, None)
+
+    def test_apply_default_tags_to_the_marked_charges(self, tag_service):
+        client, service = tag_service
+        service.apply.return_value = ApplyDefaultTagsResult(tags=["Travel"], added=1, removed=4, tagged=1, untagged=1)
+        r = client.post("/travel/trips/1/apply-default-tags", json={"transaction_ids": [7]}, headers=AUTH)
+        assert r.json()["untagged"] == 1
+        service.apply.assert_awaited_once_with(1, [7])
 
     def test_apply_default_tags_unknown_trip(self, tag_service):
         client, service = tag_service
-        service.apply_to_existing.side_effect = TravelNotFoundError("Trip 9 not found")
+        service.apply.side_effect = TravelNotFoundError("Trip 9 not found")
         assert client.post("/travel/trips/9/apply-default-tags", headers=AUTH).status_code == 404
+
+    def test_preview_default_tags(self, tag_service):
+        client, service = tag_service
+        service.preview.return_value = TripTagPreview(trip_id=1, tags=["travel"], candidates=[TripTagCandidate(
+            transaction_id=7, date=datetime(2026, 8, 24), amount=Decimal("4.20"), currency="EUR", text="DD GYM",
+            tags=[], add=["travel"], remove=[], unmark_remove=[], selected=False, reason="home",
+        )])
+        body = client.get("/travel/trips/1/default-tags/preview", headers=AUTH).json()
+        assert body["candidates"][0]["reason"] == "home" and body["candidates"][0]["selected"] is False
+        service.preview.side_effect = TravelNotFoundError("Trip 9 not found")
+        assert client.get("/travel/trips/9/default-tags/preview", headers=AUTH).status_code == 404
 
 
 class TestCalendarImport:

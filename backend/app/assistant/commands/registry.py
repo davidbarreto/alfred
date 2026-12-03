@@ -1324,8 +1324,8 @@ COMMAND_DEFINITIONS = {
             "flags": {"--include-upcoming": "include_upcoming", "--tag": "tag"},
         },
         "apply_tags": {
-            "description": "Tag the expenses already dated within a trip with the trip's finance tags",
-            "details": "New expenses (manual or imported) pick the tags up on their own; use this after changing the dates or the finance tags. Only expenses are tagged.",
+            "description": "Tag a trip's expenses (dated in it or linked to it) with its finance tags and their place",
+            "details": "Imports only suggest trip tags, so use this after an import, a date change or new finance tags. Charges linked to the trip are tagged whatever their date; charges that look like home life (a merchant seen often away from trips) are left out, and nothing is taken off. To choose charge by charge, use the portal's Apply default tags.",
             "aliases": ["/tripapplytags"],
             "flags": {},
             "requires_args": True,

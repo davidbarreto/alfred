@@ -49,6 +49,7 @@
       </div>
       <span class="text-[10px] text-gray-400"> Applied to every row committed below (e.g. a trip statement tagged "Travel"). New names are created automatically.</span>
     </div>
+    {% with rows = preview.rows %}{% include "_finance_import_trip_tags_bar.html" %}{% endwith %}
 
     {% if preview.installment_plan_actions %}
     <div class="bg-amber-50/60 border border-amber-100 rounded-xl p-3 mb-3 space-y-2">
@@ -241,6 +242,7 @@
               <input type="text" name="tag_names_{{ i }}" value="{{ (row.tag_names or []) | join(', ') }}" placeholder="Row tags"
                      data-tag-input data-known='{{ tags | map(attribute="name") | list | tojson }}'
                      class="w-40" />
+              {% include "_finance_import_trip_tags.html" %}
             </td>
             <td class="text-xs">
               <label class="flex items-center gap-1 cursor-pointer whitespace-nowrap">

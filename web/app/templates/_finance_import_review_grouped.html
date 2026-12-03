@@ -41,6 +41,7 @@
       </div>
       <span class="text-[10px] text-gray-400"> Applied to every row committed below. New names are created automatically.</span>
     </div>
+    {% with rows = preview.groups | map(attribute="rows") | sum(start=[]) %}{% include "_finance_import_trip_tags_bar.html" %}{% endwith %}
     {% set ns = namespace(i=0) %}
 
     {% for group in preview.groups %}
@@ -159,6 +160,7 @@
                 <input type="text" name="tag_names_{{ i }}" value="{{ (row.tag_names or []) | join(', ') }}" placeholder="Row tags"
                        data-tag-input data-known='{{ tags | map(attribute="name") | list | tojson }}'
                        class="w-40" />
+                {% include "_finance_import_trip_tags.html" %}
               </td>
               <td class="text-xs">
                 <label class="flex items-center gap-1 cursor-pointer whitespace-nowrap">

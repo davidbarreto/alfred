@@ -4,6 +4,7 @@ from app.api.auth import require_auth
 from app.dependencies import TransactionLinkServiceDep, TripDefaultTagServiceDep
 from app.features.travel.errors import TravelNotFoundError
 from app.features.travel.transaction_links.schemas import (
+    ApplyDefaultTagsRequest,
     ApplyDefaultTagsResult,
     ChargePart,
     LinkedTransaction,
@@ -13,6 +14,7 @@ from app.features.travel.transaction_links.schemas import (
     TaggedTransactions,
     TransactionLinkCreate,
     TripCosts,
+    TripTagPreview,
 )
 from app.features.travel.transaction_links.service import TransferNotLinkableError
 
@@ -57,13 +59,26 @@ async def get_tagged_transactions(trip_id: int, service: TransactionLinkServiceD
     return found
 
 
-@router.post("/trips/{trip_id}/apply-default-tags", response_model=ApplyDefaultTagsResult)
-async def apply_default_tags(trip_id: int, service: TripDefaultTagServiceDep) -> ApplyDefaultTagsResult:
+@router.get("/trips/{trip_id}/default-tags/preview", response_model=TripTagPreview)
+async def preview_default_tags(trip_id: int, service: TripDefaultTagServiceDep) -> TripTagPreview:
+    """The expenses *Apply default tags* would tag (dated in the trip or its stays, or linked to it), each marked or
+    not by default: unmarked when it looks like home life."""
     try:
-        names, added = await service.apply_to_existing(trip_id)
+        return await service.preview(trip_id)
     except TravelNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    return ApplyDefaultTagsResult(tags=names, added=added)
+
+
+@router.post("/trips/{trip_id}/apply-default-tags", response_model=ApplyDefaultTagsResult)
+async def apply_default_tags(
+    trip_id: int, service: TripDefaultTagServiceDep, body: ApplyDefaultTagsRequest | None = None,
+) -> ApplyDefaultTagsResult:
+    """Tag the marked expenses (`transaction_ids`, else the preview's default selection); the listed ones left
+    unmarked lose the trip's and place tags."""
+    try:
+        return await service.apply(trip_id, body.transaction_ids if body else None)
+    except TravelNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
 @router.get("/places/{place_id}/costs", response_model=PlaceCosts)

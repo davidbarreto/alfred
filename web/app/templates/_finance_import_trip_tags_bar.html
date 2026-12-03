@@ -1,0 +1,8 @@
+{# Mark or unmark every row's suggested trip tags at once. Needs `rows`. #}
+{% if rows | selectattr("trip_tag_names") | list %}
+<div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+  <span>Trip tags (ticked per row, unticked when a charge looks like home life):</span>
+  <button type="button" class="btn btn-xs btn-ghost" onclick="this.closest('form').querySelectorAll('[data-trip-tags]').forEach((b) => { b.checked = true; })">Tick all</button>
+  <button type="button" class="btn btn-xs btn-ghost" onclick="this.closest('form').querySelectorAll('[data-trip-tags]').forEach((b) => { b.checked = false; })">Untick all</button>
+</div>
+{% endif %}

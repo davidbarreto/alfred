@@ -1,0 +1,8 @@
+{# One row's suggested trip tags: sent with the row only when ticked. Needs `row` and `i`. #}
+{% if row.trip_tag_names %}
+<label class="flex items-start gap-1 mt-1 cursor-pointer max-w-[10rem]" title="Trip tags for this charge's day and its city. Unticked when it looks like home life: the same merchant shows up often away from any trip.">
+  <input type="checkbox" name="trip_tags_{{ i }}" class="checkbox checkbox-xs" data-trip-tags{% if row.trip_tags_on %} checked{% endif %} />
+  <span class="text-[10px] {{ 'text-gray-600' if row.trip_tags_on else 'text-gray-400' }}">Trip: {{ row.trip_tag_names | join(', ') }}</span>
+</label>
+<input type="hidden" name="trip_tag_names_{{ i }}" value="{{ row.trip_tag_names | join(', ') }}" />
+{% endif %}

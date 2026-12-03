@@ -34,7 +34,7 @@
           </div>
           <button class="btn btn-xs btn-outline" id="import-calendar">Import from calendar</button>
           <button class="btn btn-xs btn-outline" id="generate-checklist" title="Create the template's tasks for this trip">Generate checklist</button>
-          {% if trip.default_tag_names or trip.stays %}<button class="btn btn-xs btn-outline" id="apply-tags" title="Tag the expenses already dated within this trip with its default tags, and those of each stay's days with the stay's city">Apply default tags</button>{% endif %}
+          {% if trip.default_tag_names or trip.stays %}<button class="btn btn-xs btn-outline" id="apply-tags" title="Choose which expenses of this trip (dated in it or its stays, or linked to it) carry its default tags and their city">Apply default tags</button>{% endif %}
           {% if trip.photo_album_url %}<a class="btn btn-xs btn-outline" id="trip-photos" href="{{ trip.photo_album_url }}" target="_blank" rel="noopener noreferrer"><i class="ti ti-photo"></i> {{ trip.photo_album_label }}</a>{% endif %}
           <button class="btn btn-xs btn-outline" onclick="document.getElementById('edit-trip-wrap').classList.toggle('hidden')">Edit</button>
           <button class="btn btn-xs btn-outline btn-error" id="delete-trip">Delete</button>
@@ -53,7 +53,7 @@
       <p class="text-xs text-gray-400" id="checklist-note">Checklist note #{{ trip.checklist_note_id }} (archived or unavailable)</p>
       {% endif %}
       {% if trip.preferences %}<p class="text-xs text-gray-500 whitespace-pre-line"><strong>Preferences:</strong> {{ trip.preferences }}</p>{% endif %}
-      {% if trip.default_tag_names %}<p class="text-xs text-gray-400">Default tags (expenses, calendar events): {{ trip.default_tag_names }} <span id="apply-tags-msg" class="text-gray-500"></span></p>{% endif %}
+      {% if trip.default_tag_names %}<p class="text-xs text-gray-400">Default tags (expenses, calendar events): {{ trip.default_tag_names }}</p>{% endif %}
       <p class="text-xs text-gray-500" id="generate-checklist-msg"></p>
 
       <div id="edit-trip-wrap" class="hidden">
@@ -381,6 +381,25 @@
     </div>
   </dialog>
 
+  <dialog id="tags-dialog" class="modal">
+    <div class="modal-box max-w-3xl space-y-3">
+      <h3 class="text-sm font-semibold">Apply default tags</h3>
+      <p class="text-xs text-gray-400">Expenses dated in the trip or its stays, and those linked to it. Marked ones get the trip's tags and their city; unmarked ones lose them. Charges that look like home life (the same merchant shows up often away from any trip) start unmarked.</p>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="all">Mark all</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="none">Unmark all</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-tags-mark="default">Suggested</button>
+        <span class="text-gray-500" id="tags-count"></span>
+      </div>
+      <div id="tags-list" class="max-h-[60vh] overflow-y-auto divide-y divide-gray-100"></div>
+      <div class="flex items-center gap-3">
+        <button type="button" class="btn btn-sm btn-primary" id="tags-apply">Apply</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="tags-close">Close</button>
+        <span class="text-xs text-red-600" id="tags-error"></span>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="calendar-dialog" class="modal">
     <div class="modal-box max-w-2xl space-y-3">
       <h3 class="text-sm font-semibold">Import from calendar</h3>
@@ -520,17 +539,87 @@ document.getElementById('edit-trip').addEventListener('submit', async (event) =>
   const { ok, data } = await send('PATCH', `/travel/trips/${TRIP_ID}`, body);
   if (!ok) { form.querySelector('.form-error').textContent = data.error || 'Something went wrong.'; return; }
   const datesChanged = body.start_date !== TRIP_START || body.end_date !== TRIP_END;
-  if (datesChanged && body.default_tag_names && confirm('The dates changed. Tag the expenses already dated within the trip now?')) {
-    await applyTags();
+  if (datesChanged && body.default_tag_names && confirm('The dates changed. Choose which expenses carry the trip tags now?')) {
+    reloadOnTagsClose = true;
+    await openTagsDialog();
+    return;
   }
   location.reload();
 });
 
-async function applyTags() {
-  const { ok, data } = await send('POST', `/travel/trips/${TRIP_ID}/apply-default-tags`);
-  if (!ok) { alert(data.error || 'Could not tag the expenses.'); return false; }
-  return data;
+// ---- apply default tags: mark the expenses that carry the trip's tags ----
+const tagsDialog = document.getElementById('tags-dialog');
+const tagsList = document.getElementById('tags-list');
+const tagsError = document.getElementById('tags-error');
+const TAG_REASONS = { linked: 'linked', tagged: 'tagged', home: 'looks like home', trip_day: 'trip day' };
+let tagCandidates = [];
+let reloadOnTagsClose = false;
+
+function tagBoxes() { return [...tagsList.querySelectorAll('input[type=checkbox]')]; }
+
+function countMarked() {
+  const boxes = tagBoxes();
+  document.getElementById('tags-count').textContent = `${boxes.filter((b) => b.checked).length} of ${boxes.length} marked`;
 }
+
+function tagRow(c) {
+  const row = document.createElement('label');
+  row.className = 'flex items-start gap-2 py-1.5 text-xs cursor-pointer';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.className = 'checkbox checkbox-xs mt-0.5';
+  box.checked = c.selected;
+  box.dataset.id = c.transaction_id;
+  box.addEventListener('change', countMarked);
+  const text = document.createElement('span');
+  text.className = 'flex-1 min-w-0';
+  const title = document.createElement('span');
+  title.className = 'block truncate';
+  title.textContent = `${c.date.slice(0, 10)} · ${c.text}`;
+  const detail = document.createElement('span');
+  detail.className = 'block text-[11px] text-gray-400';
+  const parts = [c.category_name, TAG_REASONS[c.reason]];
+  if (c.add.length) parts.push(`adds ${c.add.join(', ')}`);
+  if (c.unmark_remove.length) parts.push(`unmarked: removes ${c.unmark_remove.join(', ')}`);
+  detail.textContent = parts.filter(Boolean).join(' · ');
+  text.append(title, detail);
+  const amount = document.createElement('span');
+  amount.className = 'whitespace-nowrap tabular-nums';
+  amount.textContent = `${c.amount} ${c.currency}`;
+  row.append(box, text, amount);
+  return row;
+}
+
+async function openTagsDialog() {
+  tagsError.textContent = '';
+  tagsList.textContent = 'Loading…';
+  tagsDialog.showModal();
+  const res = await fetch(`/travel/trips/${TRIP_ID}/default-tags/preview`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { tagsList.textContent = ''; tagsError.textContent = data.error || 'Could not list the expenses.'; return; }
+  tagCandidates = data.candidates;
+  tagsList.replaceChildren(...tagCandidates.map(tagRow));
+  if (!tagCandidates.length) tagsList.textContent = 'No expenses in the trip yet.';
+  countMarked();
+}
+
+document.querySelectorAll('[data-tags-mark]').forEach((button) => button.addEventListener('click', () => {
+  const mode = button.dataset.tagsMark;
+  const defaults = new Map(tagCandidates.map((c) => [String(c.transaction_id), c.selected]));
+  tagBoxes().forEach((box) => { box.checked = mode === 'all' || (mode === 'default' && defaults.get(box.dataset.id)); });
+  countMarked();
+}));
+
+document.getElementById('tags-close').addEventListener('click', () => tagsDialog.close());
+tagsDialog.addEventListener('close', () => { if (reloadOnTagsClose) location.reload(); });
+
+document.getElementById('tags-apply').addEventListener('click', async () => {
+  const ids = tagBoxes().filter((b) => b.checked).map((b) => Number(b.dataset.id));
+  const { ok, data } = await send('POST', `/travel/trips/${TRIP_ID}/apply-default-tags`, { transaction_ids: ids });
+  if (!ok) { tagsError.textContent = data.error || 'Could not tag the expenses.'; return; }
+  reloadOnTagsClose = true;
+  tagsDialog.close();
+});
 
 document.querySelectorAll('.plan-idea').forEach((button) => button.addEventListener('click', async () => {
   const row = button.closest('[data-idea]');
@@ -559,11 +648,7 @@ document.getElementById('generate-checklist')?.addEventListener('click', async (
   message.textContent = `Checklist: ${data.created.length} task(s) created, ${data.skipped.length} already existed.`;
 });
 
-document.getElementById('apply-tags')?.addEventListener('click', async () => {
-  const message = document.getElementById('apply-tags-msg');
-  const result = await applyTags();
-  if (result) message.textContent = result.added ? `Tagged: ${result.added} tag(s) added.` : 'Nothing to add: every expense already has them.';
-});
+document.getElementById('apply-tags')?.addEventListener('click', openTagsDialog);
 
 document.getElementById('delete-trip').addEventListener('click', async () => {
   if (!confirm('Delete this trip and its legs? Stays and notes are kept.')) return;

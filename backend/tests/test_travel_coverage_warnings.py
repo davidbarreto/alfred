@@ -204,6 +204,15 @@ class TestUnpaidLegWarnings:
     def test_zero_days_turns_it_off(self):
         assert find_unpaid_leg_warnings(self._legs(), set(), date(2026, 3, 10), date(2026, 3, 9), 0) == []
 
+    def test_car_and_other_legs_need_no_ticket(self):
+        legs = [
+            _leg(1, "Alpha", "Beta", _dt(10, 8), _dt(10, 10), mode="car"),
+            _leg(2, "Beta", "Gamma", _dt(12, 8), _dt(12, 10), mode="other"),
+            _leg(3, "Gamma", "Alpha", _dt(15, 8), _dt(15, 10), mode="train"),
+        ]
+        warnings = find_unpaid_leg_warnings(legs, set(), date(2026, 3, 10), date(2026, 2, 20), 30)
+        assert [w.leg_id for w in warnings] == [3]
+
 
 class TestOutsideDatesWarnings:
     START, END = date(2026, 3, 10), date(2026, 3, 15)

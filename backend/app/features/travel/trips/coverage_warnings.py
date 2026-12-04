@@ -191,7 +191,7 @@ def find_unpaid_stay_warnings(
     ]
 
 
-# Modes that come with a booking; walking-style legs (car, other) never get a reference.
+# Modes that come with a ticket; car and other legs never get a reference or a charge.
 _BOOKED_MODES = {"flight", "train", "bus", "ferry"}
 
 
@@ -242,7 +242,9 @@ def find_visit_overlap_warnings(visits: list[VisitRead], duration_min: int) -> l
 def find_unpaid_leg_warnings(
     legs: list[LegRead], paid_leg_ids: set[int], trip_start: date, today: date, days: int,
 ) -> list[TripWarning]:
-    """Legs still to travel that have no linked charge, once the trip starts within `days` days (0 turns it off)."""
+    """Ticketed legs still to travel that have no linked charge, once the trip starts within `days` days (0 turns it off).
+
+    Car and other legs have no ticket to buy, so they are never flagged."""
     if days <= 0 or (trip_start - today).days > days:
         return []
     return [
@@ -251,7 +253,7 @@ def find_unpaid_leg_warnings(
             message=f"{leg.origin} to {leg.destination} ({leg.departs_local:%d %b}) is not bought yet: no charge is linked",
         )
         for leg in sorted(legs, key=lambda leg: (leg.departs_at, leg.id))
-        if leg.id not in paid_leg_ids and leg.departs_local.date() >= today
+        if leg.mode in _BOOKED_MODES and leg.id not in paid_leg_ids and leg.departs_local.date() >= today
     ]
 
 

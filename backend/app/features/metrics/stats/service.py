@@ -1,5 +1,6 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,26 @@ _MAX_DURATION_S = int(STALE_AFTER.total_seconds())
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _window(
+    days: int | None, from_date: date | None, to_date: date | None, tz: str, now: datetime
+) -> tuple[datetime | None, datetime | None]:
+    """The [since, until) UTC bounds of a view: local-day dates win over a rolling `days` window.
+
+    `from_date` starts at its local midnight; `to_date` is inclusive, so the bound is the next local midnight.
+    """
+    if from_date is None and to_date is None:
+        return (now - timedelta(days=days) if days else None), None
+    zone = ZoneInfo(tz)
+
+    def midnight(day: date) -> datetime:
+        return datetime.combine(day, time.min, tzinfo=zone).astimezone(timezone.utc)
+
+    return (
+        midnight(from_date) if from_date else None,
+        midnight(to_date + timedelta(days=1)) if to_date else None,
+    )
 
 
 def _label(group_by: GroupBy | None, key: str | None) -> str:
@@ -68,7 +89,14 @@ class MetricStatsService:
         self._series = MetricSeriesRepository(session)
         self._settings = MetricsSettingsService(session)
 
-    async def get_stats(self, name: str, tag: str | None = None, days: int | None = None) -> MetricStats | None:
+    async def get_stats(
+        self,
+        name: str,
+        tag: str | None = None,
+        days: int | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> MetricStats | None:
         series = await self._series.get_series_by_name(name)
         if series is None:
             logger.debug("Metric stats: series=%r not found", name)
@@ -77,12 +105,12 @@ class MetricStatsService:
         measured = kind != "count"
         tz = get_settings().timezone
         now = _now()
-        since = now - timedelta(days=days) if days else None
+        since, until = _window(days, from_date, to_date, tz, now)
         tuning = await self._settings.get()
 
         async def grouped(group_by: GroupBy) -> list[GroupStat]:
             rows = await self._repo.get_stats(
-                series.id, kind, tz, _MAX_DURATION_S, group_by=group_by, since=since, tag=tag
+                series.id, kind, tz, _MAX_DURATION_S, group_by=group_by, since=since, until=until, tag=tag
             )
             return [_group_stat(row, group_by, measured, tuning.min_samples) for row in rows]
 
@@ -102,15 +130,18 @@ class MetricStatsService:
             recent=await overall(trend_start),
             previous=await overall(now - timedelta(days=2 * tuning.trend_days), trend_start),
         )
-        excluded = await self._repo.count_over_cap(series.id, _MAX_DURATION_S, since) if kind == "duration" else 0
-        logger.debug("Metric stats: series=%r kind=%s tag=%r days=%s", series.name, kind, tag, days)
+        excluded = await self._repo.count_over_cap(series.id, _MAX_DURATION_S, since, until) if kind == "duration" else 0
+        logger.debug(
+            "Metric stats: series=%r kind=%s tag=%r days=%s from=%s to=%s",
+            series.name, kind, tag, days, from_date, to_date,
+        )
         return MetricStats(
             series=series.name,
             kind=kind,
             unit=series.unit,
             sample_threshold=tuning.min_samples,
             excluded_over_cap=excluded,
-            overall=await overall(since),
+            overall=await overall(since, until),
             by_tag=by_tag,
             by_hour=by_hour,
             by_weekday=by_weekday,
@@ -120,17 +151,26 @@ class MetricStatsService:
             best_hour=_best(by_hour) if kind == "duration" else None,
         )
 
-    async def get_daily(self, name: str, tag: str | None = None, days: int | None = None) -> MetricDaily | None:
+    async def get_daily(
+        self,
+        name: str,
+        tag: str | None = None,
+        days: int | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> MetricDaily | None:
         series = await self._series.get_series_by_name(name)
         if series is None:
             logger.debug("Metric daily: series=%r not found", name)
             return None
         measured = series.kind != "count"
-        since = _now() - timedelta(days=days) if days else None
-        rows = await self._repo.get_daily(
-            series.id, series.kind, get_settings().timezone, _MAX_DURATION_S, since=since, tag=tag
+        tz = get_settings().timezone
+        since, until = _window(days, from_date, to_date, tz, _now())
+        rows = await self._repo.get_daily(series.id, series.kind, tz, _MAX_DURATION_S, since=since, until=until, tag=tag)
+        logger.debug(
+            "Metric daily: series=%r days=%s from=%s to=%s tag=%r points=%d",
+            series.name, days, from_date, to_date, tag, len(rows),
         )
-        logger.debug("Metric daily: series=%r days=%s tag=%r points=%d", series.name, days, tag, len(rows))
         return MetricDaily(
             series=series.name,
             kind=series.kind,

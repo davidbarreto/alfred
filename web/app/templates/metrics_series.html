@@ -49,11 +49,10 @@
       <button type="button" onclick="document.getElementById('edit-series').classList.toggle('hidden')" class="text-gray-400 hover:text-gray-600" title="Edit series"><i class="ti ti-pencil"></i></button>
     </div>
     <form method="get" class="flex items-center gap-2">
-      <select name="days" onchange="this.form.submit()" class="select select-sm select-bordered">
-        {% for value, label in windows.items() %}
-        <option value="{{ value }}" {% if value == window %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
+      {% if window == 'custom' %}
+      {% if range_from %}<input type="hidden" name="from" value="{{ range_from.isoformat() }}">{% endif %}
+      {% if range_to %}<input type="hidden" name="to" value="{{ range_to.isoformat() }}">{% endif %}
+      {% elif window %}<input type="hidden" name="window" value="{{ window }}">{% endif %}
       <select name="tag" data-searchable onchange="this.form.submit()" class="select select-sm select-bordered">
         <option value="">All tags</option>
         {% for t in tag_options %}
@@ -62,6 +61,23 @@
       </select>
     </form>
   </div>
+
+  <!-- Window -->
+  <div class="flex flex-wrap items-center gap-1.5 text-xs" id="metric-window">
+    {% for chip in window_chips %}
+    <a href="{{ chip.href }}" class="px-2.5 py-1 rounded-full border {{ 'bg-[#378ADD] border-[#378ADD] text-white' if chip.active else 'border-gray-200 text-gray-600 hover:border-[#378ADD]' }}">{{ chip.label }}</a>
+    {% endfor %}
+    <button type="button" onclick="document.getElementById('custom-window').classList.toggle('hidden')" class="px-2.5 py-1 rounded-full border {{ 'bg-[#378ADD] border-[#378ADD] text-white' if window == 'custom' else 'border-gray-200 text-gray-600 hover:border-[#378ADD]' }}">Custom…</button>
+    {% if range_label %}<span class="text-gray-400 ml-1">{{ range_label }}</span>{% endif %}
+  </div>
+  <form method="get" id="custom-window" class="flex flex-wrap items-end gap-2 text-xs {% if window != 'custom' %}hidden{% endif %}">
+    {% if selected_tag %}<input type="hidden" name="tag" value="{{ selected_tag }}">{% endif %}
+    <label class="space-y-1"><span class="block text-gray-500">From</span>
+      <input type="date" name="from" value="{{ range_from.isoformat() if window == 'custom' and range_from else '' }}" class="input input-sm input-bordered"></label>
+    <label class="space-y-1"><span class="block text-gray-500">To</span>
+      <input type="date" name="to" value="{{ range_to.isoformat() if window == 'custom' and range_to else '' }}" class="input input-sm input-bordered"></label>
+    <button type="submit" class="btn btn-sm btn-outline">Apply</button>
+  </form>
 
   <!-- Edit -->
   <div id="edit-series" class="card bg-white hidden">

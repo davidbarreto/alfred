@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import HTTPException, Query, status
 from pydantic import BaseModel
 
 from app.features.metrics.series.schemas import SeriesKind
@@ -65,6 +65,12 @@ class MetricStatsFilters:
         self,
         tag: Annotated[str | None, Query()] = None,
         days: Annotated[int | None, Query(ge=1, le=3650)] = None,
+        from_date: Annotated[date | None, Query(description="First local day, inclusive; wins over `days`")] = None,
+        to_date: Annotated[date | None, Query(description="Last local day, inclusive; wins over `days`")] = None,
     ):
+        if from_date and to_date and from_date > to_date:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="from_date is after to_date")
         self.tag = tag
         self.days = days
+        self.from_date = from_date
+        self.to_date = to_date

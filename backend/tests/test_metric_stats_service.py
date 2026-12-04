@@ -7,7 +7,7 @@ from app.features.metrics.settings.schemas import MetricsSettingsRead
 from app.features.metrics.series.tables import MetricSeries
 from app.features.metrics.stats import service as stats_service
 from app.features.metrics.stats.repository import DailyRow, StatRow
-from app.features.metrics.stats.service import MetricStatsService, _best, _group_stat, _label
+from app.features.metrics.stats.service import MetricStatsService, _best, _group_stat, _label, _window
 from app.features.metrics.stats.schemas import GroupStat
 
 NOW = datetime(2026, 10, 21, 9, 0, tzinfo=timezone.utc)
@@ -142,6 +142,22 @@ class TestGetStats:
         assert grouped and all(c.kwargs["tag"] == "bus" for c in grouped)
         assert all(c.kwargs["since"] == datetime(2026, 10, 14, 9, 0, tzinfo=timezone.utc) for c in grouped)
 
+    async def test_date_range_reaches_every_windowed_query_but_not_the_trend(self, service):
+        service._repo.get_stats.side_effect = _by_group(tag=[_row("bus")])
+        service._repo.count_over_cap.return_value = 0
+
+        await service.get_stats("commute-work", days=7, from_date=date(2026, 7, 1), to_date=date(2026, 9, 30))
+
+        since = datetime(2026, 6, 30, 23, 0, tzinfo=timezone.utc)
+        until = datetime(2026, 9, 30, 23, 0, tzinfo=timezone.utc)
+        grouped = [c for c in service._repo.get_stats.await_args_list if c.kwargs.get("group_by")]
+        assert all((c.kwargs["since"], c.kwargs["until"]) == (since, until) for c in grouped)
+        windows = [(c.kwargs.get("since"), c.kwargs.get("until")) for c in service._repo.get_stats.await_args_list
+                   if c.kwargs.get("group_by") is None]
+        assert (since, until) in windows
+        assert (datetime(2026, 9, 21, 9, 0, tzinfo=timezone.utc), None) in windows
+        assert service._repo.count_over_cap.await_args.args[2:] == (since, until)
+
     async def test_count_series_have_no_percentiles_and_no_best(self, service):
         service._series.get_series_by_name.return_value = _series("count", "coffee")
         service._repo.get_stats.side_effect = _by_group(tag=[_row("bus", 9)], hour=[_row("8", 9), _row("9", 9)])
@@ -193,4 +209,31 @@ class TestGetDaily:
         service._repo.get_daily.return_value = []
         await service.get_daily("water", tag="home", days=7)
         kwargs = service._repo.get_daily.await_args.kwargs
-        assert kwargs["tag"] == "home" and kwargs["since"] == NOW - timedelta(days=7)
+        assert kwargs["tag"] == "home" and kwargs["since"] == NOW - timedelta(days=7) and kwargs["until"] is None
+
+    async def test_date_range_is_passed_to_the_repository(self, service):
+        service._repo.get_daily.return_value = []
+        await service.get_daily("water", from_date=date(2026, 12, 1), to_date=date(2026, 12, 31))
+        kwargs = service._repo.get_daily.await_args.kwargs
+        assert kwargs["since"] == datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
+        assert kwargs["until"] == datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
+
+
+class TestWindow:
+    def test_rolling_days_without_dates(self):
+        assert _window(7, None, None, "Europe/Lisbon", NOW) == (NOW - timedelta(days=7), None)
+        assert _window(None, None, None, "Europe/Lisbon", NOW) == (None, None)
+
+    def test_dates_are_local_midnights_across_dst(self):
+        # Lisbon is UTC+1 until 25 Oct 2026 and UTC+0 after; to_date is inclusive.
+        since, until = _window(30, date(2026, 10, 1), date(2026, 10, 31), "Europe/Lisbon", NOW)
+        assert since == datetime(2026, 9, 30, 23, 0, tzinfo=timezone.utc)
+        assert until == datetime(2026, 11, 1, 0, 0, tzinfo=timezone.utc)
+
+    def test_one_open_end(self):
+        assert _window(None, date(2026, 10, 1), None, "Europe/Lisbon", NOW) == (
+            datetime(2026, 9, 30, 23, 0, tzinfo=timezone.utc), None,
+        )
+        assert _window(None, None, date(2026, 10, 1), "Europe/Lisbon", NOW) == (
+            None, datetime(2026, 10, 1, 23, 0, tzinfo=timezone.utc),
+        )

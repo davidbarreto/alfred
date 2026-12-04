@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 import pytest
 
@@ -200,10 +202,36 @@ class TestSeriesPage:
     def test_filters_are_forwarded_to_the_stats_call(self, client, mock_api):
         _route(mock_api, self._routes())
 
-        client.get("/metrics/commute-work?tag=bus&days=30")
+        client.get("/metrics/commute-work?tag=bus&from=2026-07-01&to=2026-09-30")
 
         stats_call = next(c for c in mock_api["get"].await_args_list if c.args[0].endswith("/stats"))
-        assert stats_call.kwargs["params"] == {"tag": "bus", "days": 30}
+        assert stats_call.kwargs["params"] == {"tag": "bus", "from_date": "2026-07-01", "to_date": "2026-09-30"}
+
+    def test_custom_dates_win_over_a_preset_and_are_put_in_order(self, client, mock_api):
+        _route(mock_api, self._routes())
+        resp = client.get("/metrics/commute-work?window=this-year&from=2026-09-30&to=2026-07-01")
+        stats_call = next(c for c in mock_api["get"].await_args_list if c.args[0].endswith("/stats"))
+        assert stats_call.kwargs["params"] == {"from_date": "2026-07-01", "to_date": "2026-09-30"}
+        assert "1 Jul 2026 – 30 Sep 2026" in resp.text and 'value="2026-07-01"' in resp.text
+
+    def test_preset_chips_keep_the_tag_and_mark_the_active_one(self, client, mock_api, monkeypatch):
+        from datetime import date
+
+        from app.routes import metrics
+
+        monkeypatch.setattr(metrics, "local_today", lambda: date(2026, 12, 4))
+        _route(mock_api, self._routes())
+        resp = client.get("/metrics/commute-work?tag=bus&window=last-quarter")
+        stats_call = next(c for c in mock_api["get"].await_args_list if c.args[0].endswith("/stats"))
+        assert stats_call.kwargs["params"] == {"tag": "bus", "from_date": "2026-07-01", "to_date": "2026-09-30"}
+        assert 'href="/metrics/commute-work?tag=bus&amp;window=this-year"' in resp.text
+        assert 'name="window" value="last-quarter"' in resp.text
+
+    def test_unknown_preset_or_bad_dates_fall_back_to_all_time(self, client, mock_api):
+        _route(mock_api, self._routes())
+        client.get("/metrics/commute-work?window=forever&from=not-a-date")
+        stats_call = next(c for c in mock_api["get"].await_args_list if c.args[0].endswith("/stats"))
+        assert stats_call.kwargs["params"] == {}
 
     def test_all_time_is_the_default_window(self, client, mock_api):
         _route(mock_api, self._routes())
@@ -342,9 +370,20 @@ class TestDailyChart:
 
     def test_window_and_tag_are_forwarded_to_the_daily_call(self, client, mock_api):
         _route(mock_api, self._value_routes({"points": []}))
-        client.get("/metrics/weight?tag=morning&days=30")
+        client.get("/metrics/weight?tag=morning&from=2026-11-01")
         daily_call = next(c for c in mock_api["get"].await_args_list if c.args[0].endswith("/daily"))
-        assert daily_call.kwargs["params"] == {"tag": "morning", "days": 30}
+        assert daily_call.kwargs["params"] == {"tag": "morning", "from_date": "2026-11-01"}
+
+    def test_count_bars_span_the_window_but_never_past_today(self, monkeypatch):
+        from datetime import date
+
+        from app.routes import metrics
+
+        monkeypatch.setattr(metrics, "local_today", lambda: date(2026, 11, 5))
+        points = {"points": [{"date": "2026-11-03", "n": 1, "total": None, "mean": None}]}
+        day = metrics._daily_chart("count", points, date(2026, 11, 1), date(2026, 11, 30))["periods"]["day"]
+        assert day["labels"][0] == "2026-11-01" and day["labels"][-1] == "2026-11-05"
+        assert day["n"] == [0, 0, 1, 0, 0]
 
 
 class TestHistory:
@@ -453,3 +492,20 @@ class TestWrites:
         assert client.post("/metrics/entries", json={"series": "x"}).status_code == 200
         assert client.post("/metrics/entries/5/discard").status_code == 200
         assert mock_api["post"].await_args.args[0] == "/metrics/entries/5/discard"
+
+
+class TestWindowRange:
+    @pytest.mark.parametrize("window,expected", [
+        ("30d", (date(2026, 1, 16), None)),
+        ("this-month", (date(2026, 2, 1), None)),
+        ("last-month", (date(2026, 1, 1), date(2026, 1, 31))),
+        ("this-quarter", (date(2026, 1, 1), None)),
+        ("last-quarter", (date(2025, 10, 1), date(2025, 12, 31))),
+        ("this-year", (date(2026, 1, 1), None)),
+        ("last-year", (date(2025, 1, 1), date(2025, 12, 31))),
+        ("", (None, None)),
+    ])
+    def test_presets_across_a_year_boundary(self, window, expected):
+        from app.routes.metrics import _window_range
+
+        assert _window_range(window, date(2026, 2, 14)) == expected

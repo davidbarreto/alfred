@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -312,7 +312,9 @@ class TestStats:
         response = client.get("/metrics/series/Commute-Work/stats?tag=bus&days=14", headers=AUTH)
 
         assert response.status_code == 200 and response.json()["overall"]["median"] == 2040.0
-        service.get_stats.assert_awaited_once_with("commute-work", tag="bus", days=14)
+        service.get_stats.assert_awaited_once_with(
+            "commute-work", tag="bus", days=14, from_date=None, to_date=None
+        )
 
     def test_unknown_series_is_404(self, stats):
         client, service = stats
@@ -333,12 +335,35 @@ class TestStats:
 
         assert response.status_code == 200
         assert response.json()["points"] == [{"date": "2026-11-10", "n": 3, "total": 2.5, "mean": 0.8}]
-        service.get_daily.assert_awaited_once_with("water", tag="home", days=30)
+        service.get_daily.assert_awaited_once_with(
+            "water", tag="home", days=30, from_date=None, to_date=None
+        )
 
     def test_daily_unknown_series_is_404(self, stats):
         client, service = stats
         service.get_daily.return_value = None
         assert client.get("/metrics/series/ghost/daily", headers=AUTH).status_code == 404
+
+    def test_date_range_is_forwarded(self, stats):
+        from app.features.metrics.stats.schemas import MetricDaily
+
+        client, service = stats
+        service.get_daily.return_value = MetricDaily(series="coffee", kind="count", unit=None, points=[])
+
+        response = client.get("/metrics/series/coffee/daily?from_date=2026-07-01&to_date=2026-09-30", headers=AUTH)
+
+        assert response.status_code == 200
+        service.get_daily.assert_awaited_once_with(
+            "coffee", tag=None, days=None, from_date=date(2026, 7, 1), to_date=date(2026, 9, 30)
+        )
+
+    @pytest.mark.parametrize("path", ["stats", "daily"])
+    def test_from_after_to_is_422(self, stats, path):
+        client, service = stats
+        response = client.get(f"/metrics/series/x/{path}?from_date=2026-10-01&to_date=2026-09-30", headers=AUTH)
+        assert response.status_code == 422
+        service.get_stats.assert_not_awaited()
+        service.get_daily.assert_not_awaited()
 
     def test_days_out_of_range_is_422(self, stats):
         client, _ = stats

@@ -1,6 +1,6 @@
 import asyncio
 from datetime import date, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -14,7 +14,17 @@ router = APIRouter(prefix="/metrics")
 
 _HISTORY_PAGE_SIZE = 15
 _QUICK_ACTIONS = ("start", "stop", "log")
-_WINDOWS = {"": "All time", "30": "Last 30 days", "90": "Last 90 days"}
+_WINDOWS = {
+    "": "All time",
+    "30d": "Last 30 days",
+    "90d": "Last 90 days",
+    "this-month": "This month",
+    "last-month": "Last month",
+    "this-quarter": "This quarter",
+    "last-quarter": "Last quarter",
+    "this-year": "This year",
+    "last-year": "Last year",
+}
 _KIND_LABEL = {"duration": "timer", "value": "value", "count": "count"}
 _PERIODS = ("day", "week", "month", "year")
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -37,12 +47,75 @@ def _int_param(raw: str | None, default: int | None = None) -> int | None:
         return default
 
 
-def _daily_chart(kind: str, daily: dict | None) -> dict | None:
+def _date_param(raw: str | None) -> date | None:
+    try:
+        return date.fromisoformat(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def _quarter_start(day: date) -> date:
+    return date(day.year, 3 * ((day.month - 1) // 3) + 1, 1)
+
+
+def _window_range(window: str, today: date) -> tuple[date | None, date | None]:
+    """The local [from, to] days of a preset window (both inclusive); None is an open end."""
+    month = today.replace(day=1)
+    quarter = _quarter_start(today)
+    ranges = {
+        "30d": (today - timedelta(days=29), None),
+        "90d": (today - timedelta(days=89), None),
+        "this-month": (month, None),
+        "last-month": ((month - timedelta(days=1)).replace(day=1), month - timedelta(days=1)),
+        "this-quarter": (quarter, None),
+        "last-quarter": (_quarter_start(quarter - timedelta(days=1)), quarter - timedelta(days=1)),
+        "this-year": (today.replace(month=1, day=1), None),
+        "last-year": (date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)),
+    }
+    return ranges.get(window, (None, None))
+
+
+def _resolve_window(params) -> tuple[str, date | None, date | None]:
+    """The view's window from the query: custom `from`/`to` dates win over a preset `window`.
+
+    Returns the selected key ("custom" for dates), and the inclusive local from/to days.
+    """
+    start, end = _date_param(params.get("from")), _date_param(params.get("to"))
+    if start and end and start > end:
+        start, end = end, start
+    if start or end:
+        return "custom", start, end
+    window = params.get("window", "")
+    window = window if window in _WINDOWS else ""
+    return (window, *_window_range(window, local_today()))
+
+
+def _view_url(name: str, tag: str | None, window: str = "", start: date | None = None, end: date | None = None) -> str:
+    query = {"tag": tag, "window": window or None, "from": start and start.isoformat(), "to": end and end.isoformat()}
+    encoded = urlencode({k: v for k, v in query.items() if v})
+    return f"/metrics/{_seg(name)}" + (f"?{encoded}" if encoded else "")
+
+
+def _range_label(start: date | None, end: date | None) -> str:
+    def fmt(day: date) -> str:
+        return f"{day.day} {day:%b %Y}"
+
+    if start and end:
+        return fmt(start) if start == end else f"{fmt(start)} – {fmt(end)}"
+    if start:
+        return f"Since {fmt(start)}"
+    return f"Until {fmt(end)}" if end else ""
+
+
+def _daily_chart(
+    kind: str, daily: dict | None, start: date | None = None, end: date | None = None
+) -> dict | None:
     """Chart.js inputs for a value or count series.
 
     Value series get one label per measured local day (a missing weigh-in is not a zero). Count series get the
     events per day, week, month and year, each with a zero for every period without events so the bars show
-    the gaps; the page switches between them.
+    the gaps; the page switches between them. The bars span the window when one is set (never past today),
+    otherwise the first event up to today.
     """
     points = (daily or {}).get("points") or []
     if kind not in ("value", "count") or not points:
@@ -56,8 +129,9 @@ def _daily_chart(kind: str, daily: dict | None) -> dict | None:
             "total": [by_day[d]["total"] for d in labels],
             "mean": [by_day[d]["mean"] for d in labels],
         }
-    first = date.fromisoformat(points[0]["date"])
-    last = max(date.fromisoformat(points[-1]["date"]), local_today())
+    today = local_today()
+    first = start or date.fromisoformat(points[0]["date"])
+    last = min(end, today) if end else max(date.fromisoformat(points[-1]["date"]), today)
     counts = {date.fromisoformat(p["date"]): p["n"] for p in points}
     periods = {period: _count_buckets(counts, first, last, period) for period in _PERIODS}
     periods["weekday"] = _count_by_weekday(counts)
@@ -179,12 +253,12 @@ async def discard_entry(entry_id: int):
 @router.get("/{name}", response_class=HTMLResponse)
 async def series_page(name: str, request: Request):
     tag = request.query_params.get("tag") or None
-    window = request.query_params.get("days", "")
-    days = _int_param(window) or None
+    window, start, end = _resolve_window(request.query_params)
     series = await safe_get(f"/metrics/series/{_seg(name)}")
     if series is None:
         return RedirectResponse("/metrics", status_code=302)
-    params = {k: v for k, v in {"tag": tag, "days": days}.items() if v is not None}
+    query = {"tag": tag, "from_date": start and start.isoformat(), "to_date": end and end.isoformat()}
+    params = {k: v for k, v in query.items() if v}
     stats, open_entries, tags, daily = await asyncio.gather(
         safe_get(f"/metrics/series/{_seg(name)}/stats", params=params),
         safe_get("/metrics/entries/open", default=[]),
@@ -194,12 +268,18 @@ async def series_page(name: str, request: Request):
     return templates.TemplateResponse(request, "metrics_series.html", {
         "series": series,
         "stats": stats,
-        "chart": _daily_chart(series["kind"], daily),
+        "chart": _daily_chart(series["kind"], daily, start, end),
         "running": next((e for e in open_entries if e["series_name"] == series["name"]), None),
         "tag_options": [t["name"] for t in tags],
         "selected_tag": tag,
-        "window": window if window in _WINDOWS else "",
-        "windows": _WINDOWS,
+        "window": window,
+        "window_chips": [
+            {"label": label, "href": _view_url(series["name"], tag, key), "active": key == window}
+            for key, label in _WINDOWS.items()
+        ],
+        "range_from": start,
+        "range_to": end,
+        "range_label": _range_label(start, end),
     })
 
 

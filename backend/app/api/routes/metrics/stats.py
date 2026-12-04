@@ -17,7 +17,13 @@ router = APIRouter(
 async def get_series_stats(
     name: str, filters: Annotated[MetricStatsFilters, Depends()], service: MetricStatsServiceDep
 ) -> MetricStats:
-    stats = await service.get_stats(name.strip().lower(), tag=filters.tag, days=filters.days)
+    stats = await service.get_stats(
+        name.strip().lower(),
+        tag=filters.tag,
+        days=filters.days,
+        from_date=filters.from_date,
+        to_date=filters.to_date,
+    )
     if stats is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Series not found")
     return stats
@@ -27,7 +33,13 @@ async def get_series_stats(
 async def get_series_daily(
     name: str, filters: Annotated[MetricStatsFilters, Depends()], service: MetricStatsServiceDep
 ) -> MetricDaily:
-    daily = await service.get_daily(name.strip().lower(), tag=filters.tag, days=filters.days)
+    daily = await service.get_daily(
+        name.strip().lower(),
+        tag=filters.tag,
+        days=filters.days,
+        from_date=filters.from_date,
+        to_date=filters.to_date,
+    )
     if daily is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Series not found")
     return daily

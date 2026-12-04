@@ -138,6 +138,7 @@ class MetricStatsRepository:
         timezone: str,
         max_duration_s: int,
         since: datetime | None = None,
+        until: datetime | None = None,
         tag: str | None = None,
     ) -> list[DailyRow]:
         """Closed entries grouped by local calendar day of their start, oldest first."""
@@ -146,7 +147,7 @@ class MetricStatsRepository:
         stmt = (
             select(day, func.count(), func.sum(measure), func.avg(measure))
             .select_from(MetricEntry)
-            .where(*self._filters(series_id, kind, max_duration_s, since, None, tag))
+            .where(*self._filters(series_id, kind, max_duration_s, since, until, tag))
             .group_by(day)
             .order_by(day)
         )
@@ -155,7 +156,9 @@ class MetricStatsRepository:
             for row in (await self._session.execute(stmt)).all()
         ]
 
-    async def count_over_cap(self, series_id: int, max_duration_s: int, since: datetime | None = None) -> int:
+    async def count_over_cap(
+        self, series_id: int, max_duration_s: int, since: datetime | None = None, until: datetime | None = None
+    ) -> int:
         """Closed duration entries that are longer than the cap, and so excluded from `get_stats`."""
         stmt = select(func.count()).select_from(MetricEntry).where(
             MetricEntry.series_id == series_id,
@@ -164,4 +167,6 @@ class MetricStatsRepository:
         )
         if since is not None:
             stmt = stmt.where(MetricEntry.started_at >= since)
+        if until is not None:
+            stmt = stmt.where(MetricEntry.started_at < until)
         return int(await self._session.scalar(stmt) or 0)

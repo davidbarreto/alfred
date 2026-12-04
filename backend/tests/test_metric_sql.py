@@ -151,3 +151,14 @@ class TestStatsQueries:
         sql = _sql(session.execute.call_args.args[0])
         assert "date(timezone('europe/lisbon'" in sql and "group by" in sql and "order by" in sql
         assert "metrics.entries.status = 'closed'" in sql and "lower(metrics.tags.name) = 'home'" in sql
+
+    async def test_daily_and_over_cap_honour_an_until_bound(self):
+        from app.features.metrics.stats.repository import MetricStatsRepository
+
+        until = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        session = _session()
+        await MetricStatsRepository(session).get_daily(1, "count", "Europe/Lisbon", 21600, until=until)
+        assert "metrics.entries.started_at < '2026-10-01" in _sql(session.execute.call_args.args[0])
+        session.scalar.return_value = 0
+        await MetricStatsRepository(session).count_over_cap(1, 21600, None, until)
+        assert "metrics.entries.started_at < '2026-10-01" in _sql(session.scalar.call_args.args[0])

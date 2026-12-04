@@ -1371,6 +1371,124 @@
       }
     },
     {
+      "name": "29e - Daily In A Past Date Range Is Empty",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('No entries in 2000', () => pm.expect(pm.response.json().points).to.have.lengthOf(0));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/metrics/series/{{metric_series}}/daily?from_date=2000-01-01&to_date=2000-03-31",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "metrics",
+            "series",
+            "{{metric_series}}",
+            "daily"
+          ],
+          "query": [
+            {
+              "key": "from_date",
+              "value": "2000-01-01"
+            },
+            {
+              "key": "to_date",
+              "value": "2000-03-31"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "29f - Stats In A Range Up To Today",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Today\\'s entry is counted', () => pm.expect(pm.response.json().overall.n).to.be.at.least(1));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/metrics/series/{{metric_series}}/stats?from_date=2000-01-01",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "metrics",
+            "series",
+            "{{metric_series}}",
+            "stats"
+          ],
+          "query": [
+            {
+              "key": "from_date",
+              "value": "2000-01-01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "29g - Daily With From After To (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/metrics/series/{{metric_series}}/daily?from_date=2026-10-01&to_date=2026-09-30",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "metrics",
+            "series",
+            "{{metric_series}}",
+            "daily"
+          ],
+          "query": [
+            {
+              "key": "from_date",
+              "value": "2026-10-01"
+            },
+            {
+              "key": "to_date",
+              "value": "2026-09-30"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "30 - Series Stats Filtered By Unknown Tag",
       "event": [
         {

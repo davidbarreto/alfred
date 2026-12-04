@@ -25,7 +25,9 @@ A best-effort snapshot (`ConditionsProvider.get_current_conditions`, 4 s timeout
 
 ## Stats
 
-`GET /metrics/series/{name}/stats?tag=&days=`: median/p90/mean/min/max over closed entries, broken down by tag, local hour, weekday and weather (rain = at least 0.1 mm in the start snapshot), plus a 30-day vs previous-30-day trend.
+`GET /metrics/series/{name}/stats?tag=&days=&from_date=&to_date=`: median/p90/mean/min/max over closed entries, broken down by tag, local hour, weekday and weather (rain = at least 0.1 mm in the start snapshot), plus a 30-day vs previous-30-day trend (always relative to now, whatever the window).
+
+**Window**: `days` is a rolling window back from now; `from_date`/`to_date` are local days, both inclusive (from local midnight to the local midnight after `to_date`), and win over `days`. Either end may be left open; `from_date` after `to_date` is a 422.
 
 - Groups under 5 samples are flagged `low_confidence` and never ranked as "best" (needs two confident groups).
 - Closed durations over 6 h are excluded and reported as `excluded_over_cap`.
@@ -33,8 +35,8 @@ A best-effort snapshot (`ConditionsProvider.get_current_conditions`, 4 s timeout
 
 ## Daily chart
 
-`GET /metrics/series/{name}/daily?tag=&days=`: closed entries grouped by local calendar day, as `{date, n, total, mean}` (total/mean are null for count series). The portal charts it for `value` series (line, toggle daily average / daily total, remembered in localStorage; days without a measurement are gaps) and `count` series (bars with a Day / Week / Month / Year / Weekday select, remembered in localStorage; the portal adds the daily counts up into Monday-based weeks, months and years, zero-filling periods without events up to today, and into totals per weekday, Monday first). Timers have no chart.
+`GET /metrics/series/{name}/daily?tag=&days=&from_date=&to_date=` (same window): closed entries grouped by local calendar day, as `{date, n, total, mean}` (total/mean are null for count series). The portal charts it for `value` series (line, toggle daily average / daily total, remembered in localStorage; days without a measurement are gaps) and `count` series (bars with a Day / Week / Month / Year / Weekday select, remembered in localStorage; the portal adds the daily counts up into Monday-based weeks, months and years, zero-filling periods without events across the window (or from the first event), never past today, and into totals per weekday, Monday first). Timers have no chart.
 
 ## Portal
 
-`/metrics`, `/metrics/{name}`: series cards, start/stop/log buttons (the browser's geolocation is sent when allowed so the weather matches where you are), stats, the daily chart and breakdowns, paginated history, manual entry, discard. Writes go through `POST /metrics/{series,quick/{action},entries,entries/{id}/discard}` which proxy to the backend and relay its error message. The scoped Shortcut token is a later phase.
+`/metrics`, `/metrics/{name}`: series cards, start/stop/log buttons, window chips on the series page (All time, last 30/90 days, this/last month, quarter and year: `?window=last-quarter`) plus a custom range (`?from=&to=`, which wins over a preset; the stats, breakdowns and chart follow it, the history list does not), (the browser's geolocation is sent when allowed so the weather matches where you are), stats, the daily chart and breakdowns, paginated history, manual entry, discard. Writes go through `POST /metrics/{series,quick/{action},entries,entries/{id}/discard}` which proxy to the backend and relay its error message. The scoped Shortcut token is a later phase.

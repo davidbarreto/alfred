@@ -215,6 +215,7 @@ class TestFlagConstants:
         assert "-s" in TASK_UPDATE_FLAGS  # status
         assert "-p" in TASK_UPDATE_FLAGS  # priority
         assert "-t" in TASK_UPDATE_FLAGS  # tags
+        assert TASK_UPDATE_FLAGS["--repeat"] == "recurrence"  # e.g. turn a one-off into FREQ=YEARLY
 
 
 class TestMcpReservedArgNames:

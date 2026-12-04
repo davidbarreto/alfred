@@ -77,8 +77,10 @@ class EveningDigestSummaryService:
             for t in active_orm
             if t.recurrence_rule is None
             or (
-                is_due_today(t.recurrence_rule, today)
-                and not is_done_in_cycle(t.recurrence_rule, completions_map.get(t.id, []), today)
+                is_due_today(t.recurrence_rule, today, t.deadline, t.available_from)
+                and not is_done_in_cycle(
+                    t.recurrence_rule, completions_map.get(t.id, []), today, t.deadline, t.available_from
+                )
             )
         ]
         tasks.sort(key=lambda item: task_priority_sort_key(item, now))

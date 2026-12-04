@@ -43,6 +43,21 @@ class TestTaskId:
         assert 'title="Task ID 56">#56</span>' in text
 
 
+class TestRecurrenceLabels:
+    @pytest.mark.parametrize("rule,label", [
+        ("FREQ=YEARLY", "yearly"),
+        ("FREQ=YEARLY;INTERVAL=2", "every 2 years"),
+        ("FREQ=MONTHLY;INTERVAL=4", "every 4 months"),
+        ("FREQ=MONTHLY", "monthly"),
+    ])
+    def test_row_names_the_cadence(self, client, mock_api, rule, label):
+        mock_api["get"].return_value = [_task(id=7, title="Road tax", recurrence_rule=rule)]
+
+        text = client.get("/tasks/?filter=all").text
+
+        assert label in text
+
+
 class TestRecurrenceFilters:
     def test_habits_filter_keeps_only_recurring_tasks(self, client, mock_api):
         mock_api["get"].side_effect = [[], [

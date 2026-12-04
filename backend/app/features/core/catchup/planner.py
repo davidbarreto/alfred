@@ -36,7 +36,7 @@ def top_tasks(tasks: list[Any], now: datetime, limit: int = TOP_TASKS) -> list[A
     end_of_today = datetime.combine(now.date(), datetime.max.time())
     candidates = [
         t for t in tasks
-        if is_pending_today(t.recurrence_rule, t.is_done_in_cycle, now.date())
+        if is_pending_today(t.recurrence_rule, t.is_done_in_cycle, now.date(), t.deadline, t.available_from)
         and (t.urgency == "URGENT" or (t.deadline is not None and t.deadline <= end_of_today))
     ]
     return sorted(candidates, key=_rank)[:limit]

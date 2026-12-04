@@ -188,7 +188,8 @@ class ReminderService:
             if task.deadline is None:
                 continue
             if task.recurrence_rule is not None and (
-                not is_due_today(task.recurrence_rule, today) or task.is_done_in_cycle
+                not is_due_today(task.recurrence_rule, today, task.deadline, task.available_from)
+                or task.is_done_in_cycle
             ):
                 continue
             is_overdue = task.deadline < now

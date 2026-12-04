@@ -14,7 +14,7 @@ def _task(
     return SimpleNamespace(
         id=id, title=f"Task {id}", priority=priority, urgency=urgency, deadline=deadline,
         created_at=created_at or datetime(2026, 1, 1), recurrence_rule=recurrence_rule,
-        is_done_in_cycle=is_done_in_cycle, missed_count=missed_count,
+        is_done_in_cycle=is_done_in_cycle, missed_count=missed_count, available_from=None,
     )
 
 

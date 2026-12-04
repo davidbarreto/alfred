@@ -48,10 +48,10 @@ async def _build(session: AsyncSession) -> str:
 
     for t in active_tasks:
         if t.recurrence_rule:
-            if not is_due_today(t.recurrence_rule, today):
+            if not is_due_today(t.recurrence_rule, today, t.deadline, t.available_from):
                 continue
             dates = completions_map.get(t.id, [])
-            done = is_done_in_cycle(t.recurrence_rule, dates, today)
+            done = is_done_in_cycle(t.recurrence_rule, dates, today, t.deadline, t.available_from)
             mc = missed_count(t.recurrence_rule, dates, today)
             mark = "✓" if done else ("✗" if mc > 0 else "○")
             note = f" ({mc} missed)" if mc > 0 else ""

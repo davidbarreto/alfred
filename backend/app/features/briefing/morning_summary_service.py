@@ -118,8 +118,8 @@ class MorningBriefingSummaryService:
                 continue
             if task.recurrence_rule is not None:
                 dates = completions_map.get(task.id, [])
-                if not is_due_today(task.recurrence_rule, today) or is_done_in_cycle(
-                    task.recurrence_rule, dates, today
+                if not is_due_today(task.recurrence_rule, today, task.deadline, task.available_from) or (
+                    is_done_in_cycle(task.recurrence_rule, dates, today, task.deadline, task.available_from)
                 ):
                     continue
             is_overdue = task.deadline is not None and task.deadline < today_start

@@ -374,6 +374,15 @@ class TestTaskSections:
         assert [(t["id"], t["flexible"]) for t in plan["recurring_tasks"]] == [(11, True)]
         assert "due_dates" not in plan["recurring_tasks"][0]
 
+    async def test_yearly_tasks_show_only_inside_their_window(self, service, parts):
+        parts.tasks.get_tasks.return_value = [
+            _task(13, "Road tax", recurrence_rule="FREQ=YEARLY", deadline=datetime(2027, 5, 25)),
+            _task(14, "Insurance", recurrence_rule="FREQ=YEARLY", deadline=datetime(2026, 10, 30)),
+            _task(15, "Renewed", recurrence_rule="FREQ=YEARLY", deadline=datetime(2026, 10, 30), is_done_in_cycle=True),
+        ]
+        plan = _dump(await service.get_plan(date(2026, 10, 21), days=3))
+        assert [(t["id"], t["flexible"]) for t in plan["recurring_tasks"]] == [(14, True)]
+
     async def test_missing_estimate_and_context_produce_grouped_warnings(self, service, parts):
         parts.tasks.get_tasks.return_value = [
             _task(1, "Nothing known", deadline=datetime(2026, 10, 22, 10, 0)),

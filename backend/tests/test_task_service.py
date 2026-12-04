@@ -477,6 +477,24 @@ class TestCompleteRecurringDeadline:
         service._repo.update_task.assert_called_once_with(1, TaskUpdate(deadline=datetime(2026, 11, 8, 3, 57, 44)))
         mock_provider.update.assert_called_once()
 
+    async def test_yearly_moves_available_from_with_the_deadline(self, service):
+        rule = "FREQ=YEARLY;INTERVAL=2"
+        task = _make_task_orm(
+            recurrence_rule=rule, deadline=datetime(2026, 5, 10), available_from=datetime(2026, 3, 25)
+        )
+        service._repo.get_task.side_effect = [task, task]
+        service._repo.get_completion.return_value = None
+        service._repo.complete_occurrence.return_value = MagicMock(
+            id=1, task_id=1, occurrence_date=date(2026, 4, 20), completed_at=MagicMock()
+        )
+        service._repo.update_task.return_value = _make_task_orm(recurrence_rule=rule)
+
+        await service.complete_task(1, date(2026, 4, 20))
+
+        service._repo.update_task.assert_called_once_with(
+            1, TaskUpdate(deadline=datetime(2028, 5, 10), available_from=datetime(2028, 3, 25))
+        )
+
     async def test_task_without_deadline_is_left_alone(self, service):
         await self._complete(service, None, "FREQ=DAILY", date(2026, 10, 5))
 
@@ -494,6 +512,11 @@ class TestNextDeadline:
         (datetime(2026, 10, 19, 9, 0), "FREQ=WEEKLY", date(2026, 10, 21), datetime(2026, 10, 26, 9, 0)),
         (datetime(2026, 10, 23, 9, 0), "FREQ=WEEKLY;BYDAY=FR", date(2026, 10, 23), datetime(2026, 10, 30, 9, 0)),
         (datetime(2026, 10, 19, 9, 0), "FREQ=WEEKLY;BYDAY=MO,TH", date(2026, 10, 19), datetime(2026, 10, 22, 9, 0)),
+        (datetime(2027, 5, 25, 0, 0), "FREQ=YEARLY", date(2027, 5, 20), datetime(2028, 5, 25, 0, 0)),
+        (datetime(2027, 5, 25, 0, 0), "FREQ=YEARLY", date(2027, 6, 3), datetime(2028, 5, 25, 0, 0)),
+        (datetime(2027, 5, 25, 0, 0), "FREQ=YEARLY;INTERVAL=2", date(2027, 5, 20), datetime(2029, 5, 25, 0, 0)),
+        (datetime(2028, 2, 29, 9, 0), "FREQ=YEARLY", date(2028, 2, 29), datetime(2029, 2, 28, 9, 0)),
+        (datetime(2027, 4, 4, 9, 0), "FREQ=MONTHLY;INTERVAL=4", date(2027, 3, 28), datetime(2027, 8, 4, 9, 0)),
     ])
     def test_steps_to_the_cycle_after_the_completed_one(self, deadline, rule, done, expected):
         assert next_deadline(deadline, rule, done) == expected
@@ -501,6 +524,9 @@ class TestNextDeadline:
 
 class TestPreviousDeadline:
     @pytest.mark.parametrize("deadline,rule,done", [
+        (datetime(2028, 5, 25, 0, 0), "FREQ=YEARLY", date(2027, 5, 20)),
+        (datetime(2029, 5, 25, 0, 0), "FREQ=YEARLY;INTERVAL=2", date(2027, 5, 20)),
+        (datetime(2027, 8, 4, 9, 0), "FREQ=MONTHLY;INTERVAL=4", date(2027, 3, 28)),
         (datetime(2026, 11, 8, 3, 0), "FREQ=MONTHLY", date(2026, 10, 5)),
         (datetime(2026, 11, 15, 9, 0), "FREQ=MONTHLY;INTERVAL=3", date(2026, 8, 15)),
         (datetime(2026, 10, 21, 9, 0), "FREQ=DAILY", date(2026, 10, 20)),
@@ -545,6 +571,23 @@ class TestDeleteCompletion:
 
         service._repo.delete_completion.assert_awaited_once_with(completion)
         service._repo.update_task.assert_called_once_with(1, TaskUpdate(deadline=datetime(2026, 10, 8, 3, 0)))
+
+    async def test_latest_yearly_completion_restores_available_from_too(self, service):
+        completion = self._completion(occ=date(2027, 4, 20))
+        service._repo.get_task_completion.return_value = completion
+        service._repo.get_task_completions.return_value = [completion]
+        service._repo.get_task.return_value = _make_task_orm(
+            recurrence_rule="FREQ=YEARLY;INTERVAL=2",
+            deadline=datetime(2029, 5, 10),
+            available_from=datetime(2029, 3, 25),
+        )
+        service._repo.update_task.return_value = _make_task_orm()
+
+        assert await service.delete_completion(1, 7) is True
+
+        service._repo.update_task.assert_called_once_with(
+            1, TaskUpdate(deadline=datetime(2027, 5, 10), available_from=datetime(2027, 3, 25))
+        )
 
     async def test_older_completion_leaves_the_deadline_alone(self, service):
         newer = self._completion(id=8, occ=date(2026, 10, 12))
@@ -724,6 +767,38 @@ class TestIsDueToday:
         assert is_due_today("FREQ=MONTHLY", date(2026, 6, 22)) is True
 
 
+class TestIsDueTodayLongCycle:
+    """Yearly and every-N-months rules are due only from their window before the deadline."""
+
+    def test_yearly_not_due_before_the_default_window(self):
+        assert is_due_today("FREQ=YEARLY", date(2027, 5, 10), deadline=datetime(2027, 5, 25)) is False
+
+    def test_yearly_due_inside_the_default_window(self):
+        assert is_due_today("FREQ=YEARLY", date(2027, 5, 11), deadline=datetime(2027, 5, 25)) is True
+
+    def test_yearly_stays_due_once_overdue(self):
+        assert is_due_today("FREQ=YEARLY", date(2027, 6, 30), deadline=datetime(2027, 5, 25)) is True
+
+    def test_available_from_opens_the_window(self):
+        kwargs = dict(deadline=datetime(2027, 5, 10), available_from=datetime(2027, 3, 25))
+        assert is_due_today("FREQ=YEARLY;INTERVAL=2", date(2027, 3, 24), **kwargs) is False
+        assert is_due_today("FREQ=YEARLY;INTERVAL=2", date(2027, 3, 25), **kwargs) is True
+
+    def test_every_n_months_uses_the_window(self):
+        assert is_due_today("FREQ=MONTHLY;INTERVAL=4", date(2027, 3, 1), deadline=datetime(2027, 4, 4)) is False
+        assert is_due_today("FREQ=MONTHLY;INTERVAL=4", date(2027, 3, 21), deadline=datetime(2027, 4, 4)) is True
+
+    def test_aware_deadline_is_read_as_a_local_date(self):
+        from datetime import timezone
+        # 23:30 UTC on 24 May is already 25 May in the configured zone, so the window opens on 11 May.
+        deadline = datetime(2027, 5, 24, 23, 30, tzinfo=timezone.utc)
+        assert is_due_today("FREQ=YEARLY", date(2027, 5, 10), deadline=deadline) is False
+        assert is_due_today("FREQ=YEARLY", date(2027, 5, 11), deadline=deadline) is True
+
+    def test_without_deadline_it_is_always_due(self):
+        assert is_due_today("FREQ=YEARLY", date(2027, 1, 1)) is True
+
+
 class TestIsDoneInCycle:
     def test_empty_dates_returns_false(self):
         assert is_done_in_cycle("FREQ=DAILY", [], date(2026, 7, 20)) is False
@@ -765,8 +840,41 @@ class TestIsDoneInCycle:
 
     def test_unknown_rule_falls_back_to_exact_day(self):
         today = date(2026, 7, 20)
-        assert is_done_in_cycle("FREQ=YEARLY", [today], today) is True
-        assert is_done_in_cycle("FREQ=YEARLY", [today - timedelta(days=1)], today) is False
+        assert is_done_in_cycle("FREQ=HOURLY", [today], today) is True
+        assert is_done_in_cycle("FREQ=HOURLY", [today - timedelta(days=1)], today) is False
+
+
+class TestIsDoneInCycleLongCycle:
+    # Completing on 2027-05-20 moved the deadline from 2027-05-25 to 2028-05-25.
+    DONE = [date(2027, 5, 20)]
+    ADVANCED = datetime(2028, 5, 25)
+
+    def test_done_the_day_after_completion(self):
+        assert is_done_in_cycle("FREQ=YEARLY", self.DONE, date(2027, 5, 21), deadline=self.ADVANCED) is True
+
+    def test_still_done_months_later(self):
+        assert is_done_in_cycle("FREQ=YEARLY", self.DONE, date(2028, 1, 10), deadline=self.ADVANCED) is True
+
+    def test_not_done_once_the_next_window_opens(self):
+        assert is_done_in_cycle("FREQ=YEARLY", self.DONE, date(2028, 5, 15), deadline=self.ADVANCED) is False
+
+    def test_never_completed_is_not_done(self):
+        assert is_done_in_cycle("FREQ=YEARLY", [], date(2027, 5, 15), deadline=datetime(2027, 5, 25)) is False
+
+    def test_two_year_cycle(self):
+        done = [date(2027, 4, 20)]
+        kwargs = dict(deadline=datetime(2029, 5, 10), available_from=datetime(2029, 3, 25))
+        assert is_done_in_cycle("FREQ=YEARLY;INTERVAL=2", done, date(2028, 6, 1), **kwargs) is True
+        assert is_done_in_cycle("FREQ=YEARLY;INTERVAL=2", done, date(2029, 3, 26), **kwargs) is False
+
+    def test_without_deadline_done_within_the_last_period(self):
+        assert is_done_in_cycle("FREQ=YEARLY", [date(2026, 8, 1)], date(2027, 7, 31)) is True
+        assert is_done_in_cycle("FREQ=YEARLY", [date(2026, 8, 1)], date(2027, 8, 1)) is False
+
+    def test_yearly_task_outside_its_window_is_not_pending(self):
+        assert is_pending_today(
+            "FREQ=YEARLY", False, date(2027, 1, 10), deadline=datetime(2027, 5, 25)
+        ) is False
 
 
 class TestMissedCount:

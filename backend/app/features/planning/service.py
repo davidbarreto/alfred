@@ -13,6 +13,7 @@ from app.features.organizer.routines.schemas import RoutineRead
 from app.features.organizer.routines.service import RoutineService
 from app.features.organizer.shopping.schemas import ShoppingItemFilters
 from app.features.organizer.shopping.service import ShoppingService
+from app.features.organizer.tasks.recurrence import is_due_today, is_long_cycle
 from app.features.organizer.tasks.schemas import TaskFilters, TaskRead
 from app.features.organizer.tasks.service import TaskService
 from app.features.travel.briefing import build_agenda
@@ -457,6 +458,11 @@ def _task_fields(task: TaskRead) -> dict[str, Any]:
 
 def _recurring_item(task: TaskRead, dates: list[date], today: date) -> RecurringTaskItem | None:
     rule = task.recurrence_rule
+    if is_long_cycle(rule):
+        # Yearly / every-N-months: offered while its window before the deadline is open and not done.
+        if task.is_done_in_cycle or not is_due_today(rule, today, task.deadline, task.available_from):
+            return None
+        return RecurringTaskItem(**_task_fields(task), flexible=True)
     done_now = task.is_done_in_cycle and today in dates
     if timeline.is_flexible_cadence(rule):
         if done_now:

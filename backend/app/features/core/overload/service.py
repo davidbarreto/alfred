@@ -53,7 +53,9 @@ class OverloadService:
 
         overdue = urgent = active = 0
         for task in tasks:
-            if not is_pending_today(task.recurrence_rule, task.is_done_in_cycle, now.date()):
+            if not is_pending_today(
+                task.recurrence_rule, task.is_done_in_cycle, now.date(), task.deadline, task.available_from
+            ):
                 continue
             active += 1
             if task.deadline is not None and task.deadline < now:

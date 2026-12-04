@@ -57,7 +57,7 @@ TASK_LIST_FLAGS = {
 }
 TASK_UPDATE_FLAGS = {
     **FLAG_STATUS, **FLAG_DUE, **FLAG_PRIORITY, **FLAG_TITLE, **FLAG_URGENCY, **FLAG_TAGS,
-    **FLAG_ESTIMATE, **FLAG_CONTEXT, **FLAG_AVAILABLE_FROM,
+    **FLAG_ESTIMATE, **FLAG_CONTEXT, **FLAG_AVAILABLE_FROM, **FLAG_RECURRENCE,
 }
 
 _EVENT_PLANNING_DETAILS = (
@@ -97,7 +97,10 @@ _TASK_PLANNING_DETAILS = (
     f"Planning fields are optional and stay in Alfred only (never sent to Notion): estimate = minutes (whole number); "
     f"context = where it can be done, one of {_TASK_CONTEXT_VALUES}; available_from = not before this ISO date or "
     "datetime (a date alone means 00:00 local). Tags are plain names. When estimate or context is missing, ask "
-    "the user and write the answers back with the update action. Pass an empty value to clear a field."
+    "the user and write the answers back with the update action. Pass an empty value to clear a field. "
+    "recurrence is an RRULE (FREQ=DAILY/WEEKLY/MONTHLY/YEARLY, optional INTERVAL=N). A yearly or every-N-months "
+    "task needs a deadline: it is due from available_from (default 14 days before) and completing it moves both "
+    "on one cycle."
 )
 TASK_COMPLETE_FLAGS = {**FLAG_OCCURRENCE_DATE}
 TASK_SNOOZE_FLAGS = {**FLAG_DAYS}

@@ -26,8 +26,9 @@ class CreateTaskArgs(BaseModel):
         default=None,
         description=(
             "Recurrence rule if the task repeats, as an RFC 5545 RRULE fragment: "
-            "'FREQ=DAILY', 'FREQ=WEEKLY', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', or 'FREQ=MONTHLY'. "
-            "Map phrasing like 'once a week' or 'every week' to 'FREQ=WEEKLY'. Omit for one-off tasks."
+            "'FREQ=DAILY', 'FREQ=WEEKLY', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', 'FREQ=MONTHLY', "
+            "'FREQ=MONTHLY;INTERVAL=4' or 'FREQ=YEARLY'. Map phrasing like 'once a week' or 'every week' to "
+            "'FREQ=WEEKLY' and 'every year' to 'FREQ=YEARLY'. Omit for one-off tasks."
         ),
     )
     estimate: int | None = Field(

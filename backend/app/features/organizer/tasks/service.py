@@ -13,7 +13,16 @@ from app.features.organizer.tasks.schemas import (
     TaskUpdate,
     TaskFilters,
 )
-from app.features.organizer.tasks.recurrence import compute_streak, is_done_in_cycle, is_due_today, missed_count, next_deadline, previous_deadline
+from app.features.organizer.tasks.recurrence import (
+    compute_streak,
+    cycle_lead,
+    is_done_in_cycle,
+    is_due_today,
+    is_long_cycle,
+    missed_count,
+    next_deadline,
+    previous_deadline,
+)
 from app.features.organizer.tasks.repository import TaskRepository
 from app.features.core.embeddings.schemas import EmbeddingCreate
 from app.features.core.embeddings.service import EmbeddingService
@@ -38,6 +47,14 @@ def _compute_streak(dates: list[date], rule: str, today: date) -> int:
 
 def _missed_count(rule: str, completions: list[date], today: date) -> int:
     return missed_count(rule, completions, today)
+
+
+def _cycle_update(task, deadline: datetime) -> TaskUpdate:
+    """Move a recurring task to the cycle ending at `deadline`; a long-cycle task's window
+    (`available_from`) moves with it, keeping the same lead."""
+    if task.available_from is not None and is_long_cycle(task.recurrence_rule):
+        return TaskUpdate(deadline=deadline, available_from=deadline - (task.deadline - task.available_from))
+    return TaskUpdate(deadline=deadline)
 
 
 class TaskService:
@@ -67,7 +84,9 @@ class TaskService:
             task_read.total_completions = len(dates)
             task_read.streak = _compute_streak(dates, task_orm.recurrence_rule, today)
             task_read.missed_count = _missed_count(task_orm.recurrence_rule, dates, today)
-            task_read.is_done_in_cycle = is_done_in_cycle(task_orm.recurrence_rule, dates, today)
+            task_read.is_done_in_cycle = is_done_in_cycle(
+                task_orm.recurrence_rule, dates, today, task_orm.deadline, task_orm.available_from
+            )
         return task_read
 
     async def get_tasks(self, filters: TaskFilters) -> list[TaskRead]:
@@ -88,14 +107,17 @@ class TaskService:
                 rule = recurring_orm[task.id].recurrence_rule
                 task.streak = _compute_streak(dates, rule, today)
                 task.missed_count = _missed_count(rule, dates, today)
-                task.is_done_in_cycle = is_done_in_cycle(rule, dates, today)
+                task.is_done_in_cycle = is_done_in_cycle(rule, dates, today, task.deadline, task.available_from)
 
         if filters.due_today:
             task_reads = [
                 t for t in task_reads
                 if (t.deadline is not None and t.deadline.date() == today)
                 or (t.deadline is None and t.recurrence_rule is None)
-                or (t.recurrence_rule is not None and is_due_today(t.recurrence_rule, today))
+                or (
+                    t.recurrence_rule is not None
+                    and is_due_today(t.recurrence_rule, today, t.deadline, t.available_from)
+                )
             ]
         # Stable sort: pending tasks first, then done ones (DONE status or a recurring task
         # already done this cycle), each group keeping the repository's urgency/priority order.
@@ -187,9 +209,10 @@ class TaskService:
         logger.info("Task occurrence completed: id=%d occurrence_date=%s", task_id, occ_date)
         if task.deadline is not None:
             # A recurring task's deadline marks its current cycle; move it on so it never goes stale.
-            advanced = next_deadline(task.deadline, task.recurrence_rule, occ_date)
+            lead = cycle_lead(task.deadline, task.available_from)
+            advanced = next_deadline(task.deadline, task.recurrence_rule, occ_date, lead)
             if advanced > task.deadline:
-                await self.update_task(task_id, TaskUpdate(deadline=advanced))
+                await self.update_task(task_id, _cycle_update(task, advanced))
                 logger.info("Recurring task deadline advanced: id=%d", task_id)
         return TaskCompletionRead.model_validate(completion)
 
@@ -237,9 +260,10 @@ class TaskService:
         logger.info("Task completion deleted: task_id=%d completion_id=%d occurrence_date=%s", task_id, completion_id, occ_date)
 
         if is_latest and task is not None and task.recurrence_rule is not None and task.deadline is not None:
-            previous = previous_deadline(task.deadline, task.recurrence_rule, occ_date)
+            lead = cycle_lead(task.deadline, task.available_from)
+            previous = previous_deadline(task.deadline, task.recurrence_rule, occ_date, lead)
             if previous is not None:
-                await self.update_task(task_id, TaskUpdate(deadline=previous))
+                await self.update_task(task_id, _cycle_update(task, previous))
                 logger.info("Recurring task deadline restored: id=%d", task_id)
         return True
 

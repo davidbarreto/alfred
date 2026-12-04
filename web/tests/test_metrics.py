@@ -289,8 +289,28 @@ class TestDailyChart:
             {"date": "2026-11-01", "n": 2, "total": None, "mean": None},
             {"date": "2026-11-03", "n": 1, "total": None, "mean": None},
         ]})
-        assert chart["labels"][0] == "2026-11-01" and chart["labels"][-1] == "2026-11-05"
-        assert chart["n"] == [2, 0, 1, 0, 0]
+        day = chart["periods"]["day"]
+        assert day["labels"][0] == "2026-11-01" and day["labels"][-1] == "2026-11-05"
+        assert day["n"] == [2, 0, 1, 0, 0]
+
+    def test_count_series_adds_up_weeks_months_and_years_up_to_today(self, monkeypatch):
+        from datetime import date
+
+        from app.routes import metrics
+
+        monkeypatch.setattr(metrics, "local_today", lambda: date(2027, 1, 12))
+        chart = metrics._daily_chart("count", {"points": [
+            {"date": "2026-11-29", "n": 2, "total": None, "mean": None},  # Sunday
+            {"date": "2026-11-30", "n": 1, "total": None, "mean": None},  # Monday
+            {"date": "2026-12-02", "n": 3, "total": None, "mean": None},
+            {"date": "2026-12-31", "n": 1, "total": None, "mean": None},
+        ]})
+        week = chart["periods"]["week"]
+        assert week["labels"][:3] == ["2026-11-23", "2026-11-30", "2026-12-07"]
+        assert week["n"][:3] == [2, 4, 0]
+        assert week["labels"][-1] == "2027-01-11" and sum(week["n"]) == 7
+        assert chart["periods"]["month"] == {"labels": ["2026-11", "2026-12", "2027-01"], "n": [3, 4, 0]}
+        assert chart["periods"]["year"] == {"labels": ["2026", "2027"], "n": [7, 0]}
 
     def test_count_series_renders_a_chart(self, client, mock_api):
         _route(mock_api, {
@@ -301,6 +321,7 @@ class TestDailyChart:
         })
         resp = client.get("/metrics/coffee")
         assert "Events per day" in resp.text and 'id="metric-chart"' in resp.text
+        assert 'id="metric-chart-period"' in resp.text and '<option value="year">' in resp.text
 
     def test_timers_have_no_chart_and_skip_the_daily_call(self, client, mock_api):
         _route(mock_api, {

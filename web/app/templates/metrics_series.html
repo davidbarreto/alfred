@@ -177,8 +177,15 @@
   <div class="card bg-white" id="metric-chart-card">
     <div class="card-body p-5 space-y-3">
       <div class="flex items-center justify-between gap-3">
-        <p class="text-sm font-semibold text-gray-900">{{ 'Events per day' if chart.kind == 'count' else 'Over time' }}</p>
-        {% if chart.kind == 'value' %}
+        <p class="text-sm font-semibold text-gray-900" id="metric-chart-title">{{ 'Events per day' if chart.kind == 'count' else 'Over time' }}</p>
+        {% if chart.kind == 'count' %}
+        <select id="metric-chart-period" aria-label="Period" class="border border-gray-200 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+          <option value="day">By day</option>
+          <option value="week">By week</option>
+          <option value="month">By month</option>
+          <option value="year">By year</option>
+        </select>
+        {% elif chart.kind == 'value' %}
         <div class="flex items-center gap-1 text-xs">
           <button type="button" data-mode="mean" class="chart-mode px-2 py-1 rounded-md">Daily average</button>
           <button type="button" data-mode="total" class="chart-mode px-2 py-1 rounded-md">Daily total</button>
@@ -350,9 +357,9 @@ async function deleteSeries() {
   const isCount = chart.kind === 'count';
   const config = {
     type: isCount ? 'bar' : 'line',
-    data: { labels: chart.labels, datasets: [{
-      label: unit || 'value',
-      data: isCount ? chart.n : chart.mean,
+    data: { labels: isCount ? chart.periods.day.labels : chart.labels, datasets: [{
+      label: isCount ? 'events' : (unit || 'value'),
+      data: isCount ? chart.periods.day.n : chart.mean,
       borderColor: '#378ADD', backgroundColor: isCount ? '#378ADD' : 'rgba(55,138,221,0.08)',
       fill: !isCount, tension: 0.3, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: '#378ADD',
       spanGaps: true, borderRadius: 3,
@@ -367,7 +374,24 @@ async function deleteSeries() {
     },
   };
   const chartObject = new Chart(canvas, config);
-  if (isCount) return;
+  if (isCount) {
+    const select = document.getElementById('metric-chart-period');
+    const title = document.getElementById('metric-chart-title');
+    const setPeriod = (period) => {
+      const data = chart.periods[period] || chart.periods.day;
+      chartObject.data.labels = data.labels;
+      chartObject.data.datasets[0].data = data.n;
+      chartObject.update();
+      title.textContent = period === 'week' ? 'Events per week (from Monday)' : `Events per ${period}`;
+      select.value = period;
+      try { localStorage.setItem('metric-chart-period', period); } catch (e) {}
+    };
+    select.addEventListener('change', () => setPeriod(select.value));
+    let saved = 'day';
+    try { saved = localStorage.getItem('metric-chart-period') || 'day'; } catch (e) {}
+    setPeriod(chart.periods[saved] ? saved : 'day');
+    return;
+  }
   const buttons = document.querySelectorAll('.chart-mode');
   function setMode(mode) {
     chartObject.data.datasets[0].data = chart[mode];

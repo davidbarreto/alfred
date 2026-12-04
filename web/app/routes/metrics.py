@@ -16,6 +16,7 @@ _HISTORY_PAGE_SIZE = 15
 _QUICK_ACTIONS = ("start", "stop", "log")
 _WINDOWS = {"": "All time", "30": "Last 30 days", "90": "Last 90 days"}
 _KIND_LABEL = {"duration": "timer", "value": "value", "count": "count"}
+_PERIODS = ("day", "week", "month", "year")
 
 
 def _pagination(items: list, offset: int) -> tuple[list, bool, bool]:
@@ -36,10 +37,11 @@ def _int_param(raw: str | None, default: int | None = None) -> int | None:
 
 
 def _daily_chart(kind: str, daily: dict | None) -> dict | None:
-    """Chart.js inputs for a value or count series: one label per local day.
+    """Chart.js inputs for a value or count series.
 
-    Count series get a zero for every day without events, so the bars show the gaps; value series only have
-    the days that were measured (a missing weigh-in is not a zero).
+    Value series get one label per measured local day (a missing weigh-in is not a zero). Count series get the
+    events per day, week, month and year, each with a zero for every period without events so the bars show
+    the gaps; the page switches between them.
     """
     points = (daily or {}).get("points") or []
     if kind not in ("value", "count") or not points:
@@ -55,8 +57,50 @@ def _daily_chart(kind: str, daily: dict | None) -> dict | None:
         }
     first = date.fromisoformat(points[0]["date"])
     last = max(date.fromisoformat(points[-1]["date"]), local_today())
-    labels = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
-    return {"kind": kind, "labels": labels, "n": [by_day[d]["n"] if d in by_day else 0 for d in labels]}
+    counts = {date.fromisoformat(p["date"]): p["n"] for p in points}
+    return {"kind": kind, "periods": {period: _count_buckets(counts, first, last, period) for period in _PERIODS}}
+
+
+def _period_start(day: date, period: str) -> date:
+    if period == "week":
+        return day - timedelta(days=day.weekday())
+    if period == "month":
+        return day.replace(day=1)
+    if period == "year":
+        return day.replace(month=1, day=1)
+    return day
+
+
+def _next_period(start: date, period: str) -> date:
+    if period == "week":
+        return start + timedelta(days=7)
+    if period == "month":
+        return date(start.year + start.month // 12, start.month % 12 + 1, 1)
+    if period == "year":
+        return date(start.year + 1, 1, 1)
+    return start + timedelta(days=1)
+
+
+def _period_label(start: date, period: str) -> str:
+    """Days and weeks (by their Monday) as ISO dates, months as YYYY-MM, years as YYYY."""
+    if period == "month":
+        return start.strftime("%Y-%m")
+    if period == "year":
+        return str(start.year)
+    return start.isoformat()
+
+
+def _count_buckets(counts: dict[date, int], first: date, last: date, period: str) -> dict:
+    """Events per local day, Monday-based week, month or year from first to last, empty periods as zero."""
+    totals: dict[date, int] = {}
+    for day, n in counts.items():
+        key = _period_start(day, period)
+        totals[key] = totals.get(key, 0) + n
+    starts, start = [], _period_start(first, period)
+    while start <= last:
+        starts.append(start)
+        start = _next_period(start, period)
+    return {"labels": [_period_label(s, period) for s in starts], "n": [totals.get(s, 0) for s in starts]}
 
 
 @router.get("", response_class=HTMLResponse)

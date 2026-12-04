@@ -33,7 +33,7 @@ A best-effort snapshot (`ConditionsProvider.get_current_conditions`, 4 s timeout
 
 ## Daily chart
 
-`GET /metrics/series/{name}/daily?tag=&days=`: closed entries grouped by local calendar day, as `{date, n, total, mean}` (total/mean are null for count series). The portal charts it for `value` series (line, toggle daily average / daily total, remembered in localStorage; days without a measurement are gaps) and `count` series (bars, days without events are zero-filled up to today). Timers have no chart.
+`GET /metrics/series/{name}/daily?tag=&days=`: closed entries grouped by local calendar day, as `{date, n, total, mean}` (total/mean are null for count series). The portal charts it for `value` series (line, toggle daily average / daily total, remembered in localStorage; days without a measurement are gaps) and `count` series (bars with a Day / Week / Month / Year select, remembered in localStorage; the portal adds the daily counts up into Monday-based weeks, months and years, and periods without events are zero-filled up to today). Timers have no chart.
 
 ## Portal
 

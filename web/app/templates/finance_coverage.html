@@ -102,7 +102,7 @@ function openCoverageDay(accountId, period, accountName) {
   document.getElementById("coverage-day-modal").showModal();
   fetch(`/finance/coverage/days?account_id=${accountId}&month=${period}`)
     .then(r => r.text())
-    .then(html => { body.innerHTML = html; })
+    .then(html => { body.innerHTML = html; htmx.process(body); })
     .catch(() => { body.innerHTML = "Failed to load."; });
 }
 </script>

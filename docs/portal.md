@@ -60,7 +60,7 @@ A card that is a link must not contain other links (the browser splits nested `<
 
 ## Interaction rules
 
-HTMX actions target the smallest possible DOM element. Full-page navigation uses standard `<a href>`. Form submissions use `fetch()` + manual DOM update (not `hx-post`) when the response replaces a larger container.
+HTMX actions target the smallest possible DOM element. Full-page navigation uses standard `<a href>`. Form submissions use `fetch()` + manual DOM update (not `hx-post`) when the response replaces a larger container. After such an `el.innerHTML = html` swap, call `htmx.process(el)`: htmx binds `hx-*` attributes only on content it swaps itself, so otherwise the new rows' buttons and checkboxes send nothing until a reload. `web/tests/test_htmx_swaps.py` enforces this.
 
 ## Tag inputs
 

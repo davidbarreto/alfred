@@ -325,6 +325,7 @@ async function resetUrgency() {
     const res = await fetch(`/tasks/reset-urgency${window.location.search}`, { method: "POST" });
     if (!res.ok) throw new Error((await res.text()) || `Error ${res.status}`);
     document.getElementById("task-list").innerHTML = await res.text();
+    htmx.process(document.getElementById("task-list"));
     msg.textContent = res.headers.get("X-Urgency-Reset-Summary") || "Urgency reset.";
     msg.classList.replace("text-[#E24B4A]", "text-[#639922]");
   } catch (err) {
@@ -356,6 +357,7 @@ async function submitNewTask(e) {
     }
     const html = await res.text();
     document.getElementById("task-list").innerHTML = html;
+    htmx.process(document.getElementById("task-list"));
     document.getElementById("new-task-modal").close();
     TagInput.learn(document.getElementById("new-task-form"));
     document.getElementById("new-task-form").reset();

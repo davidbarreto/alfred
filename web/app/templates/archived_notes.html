@@ -209,6 +209,7 @@ async function deleteNote(id, title) {
     const res = await fetch(`/notes/${id}?${_gridQuery()}`, { method: "DELETE" });
     if (!res.ok) throw new Error(await res.text());
     document.getElementById("notes-grid").innerHTML = await res.text();
+    htmx.process(document.getElementById("notes-grid"));
   } catch (err) {
     alert(err.message || "Failed to delete note.");
   }
@@ -219,6 +220,7 @@ async function unarchiveNote(id) {
     const res = await fetch(`/notes/${id}/unarchive?${_gridQuery()}`, { method: "POST" });
     if (!res.ok) throw new Error(await res.text());
     document.getElementById("notes-grid").innerHTML = await res.text();
+    htmx.process(document.getElementById("notes-grid"));
   } catch (err) {
     alert(err.message || "Failed to unarchive note.");
   }
@@ -254,6 +256,7 @@ async function submitNewNote(e) {
       throw new Error(txt || `Error ${res.status}`);
     }
     document.getElementById("notes-grid").innerHTML = await res.text();
+    htmx.process(document.getElementById("notes-grid"));
     document.getElementById("new-note-modal").close();
     TagInput.learn(document.getElementById("new-note-form"));
     document.getElementById("new-note-form").reset();

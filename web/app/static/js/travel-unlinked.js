@@ -16,6 +16,7 @@ if (detailDialog) {
     body.innerHTML = '<p class="text-sm text-gray-400">Loading…</p>';
     const res = await fetch(`/travel/transactions/${id}/${path}`);
     body.innerHTML = await res.text();
+    htmx.process(body);
     if (path === 'edit' && window.TagInput) window.TagInput.init(body);
   };
   document.getElementById('tx-detail-close').addEventListener('click', () => detailDialog.close());

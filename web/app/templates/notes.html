@@ -212,6 +212,7 @@ async function deleteNote(id, title) {
     const res = await fetch(`/notes/${id}?${_gridQuery()}`, { method: "DELETE" });
     if (!res.ok) throw new Error(await res.text());
     document.getElementById("notes-grid").innerHTML = await res.text();
+    htmx.process(document.getElementById("notes-grid"));
   } catch (err) {
     alert(err.message || "Failed to delete note.");
   }
@@ -222,6 +223,7 @@ async function archiveNote(id) {
     const res = await fetch(`/notes/${id}/archive?${_gridQuery()}`, { method: "POST" });
     if (!res.ok) throw new Error(await res.text());
     document.getElementById("notes-grid").innerHTML = await res.text();
+    htmx.process(document.getElementById("notes-grid"));
   } catch (err) {
     alert(err.message || "Failed to archive note.");
   }
@@ -267,6 +269,7 @@ async function submitNewNote(e) {
       throw new Error(txt || `Error ${res.status}`);
     }
     document.getElementById("notes-grid").innerHTML = await res.text();
+    htmx.process(document.getElementById("notes-grid"));
     if (!noteId) {
       _activeTags.clear();
       _currentSort = "created";

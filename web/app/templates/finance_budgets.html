@@ -107,6 +107,7 @@ async function saveBudgetTargets() {
     });
     if (!res.ok) throw new Error(await res.text());
     document.getElementById("budget-targets-list").innerHTML = await res.text();
+    htmx.process(document.getElementById("budget-targets-list"));
     updateBudgetTotals();
     refreshTagPicker();
   } catch (err) {

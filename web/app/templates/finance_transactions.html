@@ -661,6 +661,7 @@ async function previewBulkEdit(e) {
     _bulkEditChanges = changes;
     const pane = document.getElementById("bulk-edit-preview");
     pane.innerHTML = html;
+    htmx.process(pane);
     document.getElementById("bulk-edit-form").classList.add("hidden");
     pane.classList.remove("hidden");
   } catch (err) {

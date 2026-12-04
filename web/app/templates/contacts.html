@@ -246,6 +246,7 @@ async function submitNewContact(e) {
     if (!res.ok) throw new Error(`Error ${res.status}`);
     const html = await res.text();
     document.getElementById("contacts-table").innerHTML = html;
+    htmx.process(document.getElementById("contacts-table"));
     document.getElementById("new-contact-modal").close();
     document.getElementById("new-contact-form").reset();
     _currentOffset = 0;

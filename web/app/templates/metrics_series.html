@@ -184,6 +184,7 @@
           <option value="week">By week</option>
           <option value="month">By month</option>
           <option value="year">By year</option>
+          <option value="weekday">By weekday</option>
         </select>
         {% elif chart.kind == 'value' %}
         <div class="flex items-center gap-1 text-xs">
@@ -382,7 +383,7 @@ async function deleteSeries() {
       chartObject.data.labels = data.labels;
       chartObject.data.datasets[0].data = data.n;
       chartObject.update();
-      title.textContent = period === 'week' ? 'Events per week (from Monday)' : `Events per ${period}`;
+      title.textContent = { week: 'Events per week (from Monday)', weekday: 'Events by weekday' }[period] || `Events per ${period}`;
       select.value = period;
       try { localStorage.setItem('metric-chart-period', period); } catch (e) {}
     };

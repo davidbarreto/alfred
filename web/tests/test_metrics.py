@@ -311,6 +311,9 @@ class TestDailyChart:
         assert week["labels"][-1] == "2027-01-11" and sum(week["n"]) == 7
         assert chart["periods"]["month"] == {"labels": ["2026-11", "2026-12", "2027-01"], "n": [3, 4, 0]}
         assert chart["periods"]["year"] == {"labels": ["2026", "2027"], "n": [7, 0]}
+        assert chart["periods"]["weekday"] == {
+            "labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "n": [1, 0, 3, 1, 0, 0, 2],
+        }
 
     def test_count_series_renders_a_chart(self, client, mock_api):
         _route(mock_api, {
@@ -321,7 +324,7 @@ class TestDailyChart:
         })
         resp = client.get("/metrics/coffee")
         assert "Events per day" in resp.text and 'id="metric-chart"' in resp.text
-        assert 'id="metric-chart-period"' in resp.text and '<option value="year">' in resp.text
+        assert 'id="metric-chart-period"' in resp.text and '<option value="weekday">' in resp.text
 
     def test_timers_have_no_chart_and_skip_the_daily_call(self, client, mock_api):
         _route(mock_api, {

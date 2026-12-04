@@ -17,6 +17,7 @@ _QUICK_ACTIONS = ("start", "stop", "log")
 _WINDOWS = {"": "All time", "30": "Last 30 days", "90": "Last 90 days"}
 _KIND_LABEL = {"duration": "timer", "value": "value", "count": "count"}
 _PERIODS = ("day", "week", "month", "year")
+_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def _pagination(items: list, offset: int) -> tuple[list, bool, bool]:
@@ -58,7 +59,17 @@ def _daily_chart(kind: str, daily: dict | None) -> dict | None:
     first = date.fromisoformat(points[0]["date"])
     last = max(date.fromisoformat(points[-1]["date"]), local_today())
     counts = {date.fromisoformat(p["date"]): p["n"] for p in points}
-    return {"kind": kind, "periods": {period: _count_buckets(counts, first, last, period) for period in _PERIODS}}
+    periods = {period: _count_buckets(counts, first, last, period) for period in _PERIODS}
+    periods["weekday"] = _count_by_weekday(counts)
+    return {"kind": kind, "periods": periods}
+
+
+def _count_by_weekday(counts: dict[date, int]) -> dict:
+    """Total events on each local weekday, Monday first; weekdays without events are zero."""
+    totals = [0] * 7
+    for day, n in counts.items():
+        totals[day.weekday()] += n
+    return {"labels": list(_WEEKDAYS), "n": totals}
 
 
 def _period_start(day: date, period: str) -> date:

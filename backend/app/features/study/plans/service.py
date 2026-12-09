@@ -6,8 +6,10 @@ from app.features.study.budget.service import StudyBudgetService
 from app.features.study.plans.repository import PlanHasLogsError, StudyPlanRepository
 from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanFilters, StudyPlanRead, StudyPlansOverview
 from app.features.study.scheduling import units as unit_rules
+from app.features.study.scores.service import delete_score_files
 from app.features.study.units.schemas import StudyPathCreate
 from app.features.study.units.service import StudyUnitService
+from app.shared.protocols.audio import FileStorage
 from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
@@ -40,10 +42,12 @@ class InvalidPlanTransitionError(Exception):
 
 class StudyPlanService:
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, scores: FileStorage | None = None) -> None:
+        """`scores` is where item score files live (deleted with their plan); None when this caller never deletes."""
         self._repo = StudyPlanRepository(session)
         self._budget = StudyBudgetService(session)
-        self._units = StudyUnitService(session)
+        self._units = StudyUnitService(session, scores)
+        self._scores = scores
 
     async def get_plan(self, plan_id: int) -> StudyPlanRead | None:
         orm = await self._repo.get_plan(plan_id)
@@ -115,12 +119,15 @@ class StudyPlanService:
         return StudyPlanRead.model_validate(orm)
 
     async def delete_plan(self, plan_id: int) -> bool:
+        plan = await self._repo.get_plan(plan_id)
+        score_files = [item.score_file for item in plan.items] if plan else []
         try:
             deleted = await self._repo.delete_plan(plan_id)
         except PlanHasLogsError:
             logger.info("Study plan delete refused: id=%d has practice logs", plan_id)
             raise
         if deleted:
+            await delete_score_files(self._scores, score_files)
             logger.info("Study plan deleted: id=%d", plan_id)
         else:
             logger.debug("Study plan delete: id=%d not found", plan_id)

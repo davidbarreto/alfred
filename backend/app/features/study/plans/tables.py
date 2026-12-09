@@ -141,6 +141,8 @@ class StudyPlanItem(Base):
     lapses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     snoozed_until: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
     retired_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # An uploaded score (Guitar Pro, MusicXML, alphaTex) under MEDIA_STORAGE_DIR: study/scores/<id>.<ext>.
+    score_file: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Why the item exists: source_id points at a row of the source_type's table (no FK, it's polymorphic).
     source_type: Mapped[str] = mapped_column(String(30), nullable=False, default="manual")
     source_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

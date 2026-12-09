@@ -7,8 +7,10 @@ from app.features.study.plans.repository import StudyPlanRepository
 from app.features.study.plans.schemas import StudyPlanItemRead, StudyPlanRead
 from app.features.study.plans.tables import StudyPlan
 from app.features.study.scheduling import units as unit_rules
+from app.features.study.scores.service import delete_score_files
 from app.features.study.units.repository import StudyUnitRepository, UnitHasLogsError
 from app.features.study.units.schemas import StudyUnitCreate, StudyUnitUpdate, StudyUnitWithItemsRead
+from app.shared.protocols.audio import FileStorage
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +53,11 @@ def reorder_positions(units: list, unit_ids: list[int]) -> list[tuple[object, in
 class StudyUnitService:
     """Path units: writing them, unlocking in order and what passing a unit does to its items."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, scores: FileStorage | None = None) -> None:
+        """`scores` is where item score files live (deleted with their unit); None when this caller never deletes."""
         self._repo = StudyUnitRepository(session)
         self._plans = StudyPlanRepository(session)
+        self._scores = scores
 
     async def get_units(self, plan_id: int) -> list[StudyUnitWithItemsRead] | None:
         plan = await self._plans.get_plan(plan_id)
@@ -91,10 +95,13 @@ class StudyUnitService:
             return False
         if unit.status != "locked":
             raise InvalidUnitActionError(f"Only a locked unit can be deleted; this one is {unit.status}")
+        plan = await self._plans.get_plan(unit.plan_id)
+        score_files = [item.score_file for item in plan.items if item.unit_id == unit_id]
         try:
             await self._repo.delete_unit(unit_id)
         except UnitHasLogsError as exc:
             raise InvalidUnitActionError(str(exc)) from exc
+        await delete_score_files(self._scores, score_files)
         logger.info("Study unit deleted: id=%d plan_id=%d", unit_id, unit.plan_id)
         return True
 

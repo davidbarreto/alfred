@@ -83,9 +83,12 @@ audio/
 media/
   covers/cities/<city_id>.<jpg|png|webp|gif>      # a city's cover (Wikipedia lead photo, an upload or a fetched image URL)
   covers/countries/<country_id>.<ext>              # a country's uploaded cover
+  study/scores/<item_id>.<gp|gp3|gp4|gp5|gpx|musicxml|xml|mxl|alphatex>  # a study item's uploaded score
 ```
 
 The row's `cover_path` points at the file; replacing a cover of another type deletes the old file, removing a cover or deleting the city or country deletes it too. The credit a Wikimedia Commons licence asks for is stored on the row (`cover_credit`, `cover_source_url`), not next to the file. See [modules/places.md](modules/places.md#cities-and-countries).
+
+A study item's `score_file` points at its score (at most 5 MB, checked by content). Uploading one of another format deletes the old file; removing the score, or deleting the item's plan or unit, deletes it too. See [modules/study.md](modules/study.md).
 
 ## Everyday commands
 

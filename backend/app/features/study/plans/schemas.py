@@ -17,6 +17,7 @@ ItemSourceType: TypeAlias = Literal[
 ]
 ItemKind: TypeAlias = Literal["one_shot", "drill", "maintenance"]
 ItemRole: TypeAlias = Literal["warmup", "exercise", "application"]
+ScoreSource: TypeAlias = Literal["file", "alphatex", "theory"]
 Comparator: TypeAlias = Literal[">=", "<="]
 
 
@@ -30,6 +31,17 @@ ITEM_CREATE_FIELDS = (
 def item_is_done(kind: str, last_review_at: datetime | None, retired_at: datetime | None) -> bool:
     """A one-shot is done at its first log; a retired item is done; drills and maintenance never finish by logging."""
     return retired_at is not None or (kind == "one_shot" and last_review_at is not None)
+
+
+def score_source(score_file: str | None, material: str | None) -> str | None:
+    """Where an item's score comes from, first match wins: an uploaded file, an ```alphatex block, a ```theory block."""
+    if score_file:
+        return "file"
+    if fenced_blocks(material, "alphatex"):
+        return "alphatex"
+    if fenced_blocks(material, "theory"):
+        return "theory"
+    return None
 
 
 def check_theory_blocks(material: str | None) -> str | None:
@@ -159,6 +171,7 @@ class StudyPlanItemRead(BaseModel):
     source_id: int | None
     reason: str | None
     done: bool = False
+    score: ScoreSource | None = None
 
     model_config = {"from_attributes": True}
 
@@ -167,8 +180,9 @@ class StudyPlanItemRead(BaseModel):
     def derive_done(cls, data: Any) -> Any:
         if isinstance(data, dict):
             return data
-        values = {name: getattr(data, name) for name in cls.model_fields if name != "done"}
+        values = {name: getattr(data, name) for name in cls.model_fields if name not in ("done", "score")}
         values["done"] = item_is_done(data.kind, data.last_review_at, data.retired_at)
+        values["score"] = score_source(data.score_file, data.material)
         return values
 
 

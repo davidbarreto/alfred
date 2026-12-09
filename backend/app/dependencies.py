@@ -186,6 +186,7 @@ from app.features.cs.recommendations.service import RecommendationService as CsR
 from app.features.study.generator.service import StudyPlanGeneratorService
 from app.features.study.items.service import StudyItemService
 from app.features.study.plans.service import StudyPlanService
+from app.features.study.scores.service import StudyScoreService
 from app.features.study.settings.service import StudySettingsService
 from app.features.study.today.service import StudyTodayService
 from app.features.study.tracks.service import StudyTrackService
@@ -668,13 +669,16 @@ def get_study_track_service(session: AsyncSession = Depends(get_session)) -> Stu
     return StudyTrackService(session)
 
 def get_study_plan_service(session: AsyncSession = Depends(get_session)) -> StudyPlanService:
-    return StudyPlanService(session)
+    return StudyPlanService(session, get_media_storage())
 
 def get_study_item_service(session: AsyncSession = Depends(get_session)) -> StudyItemService:
     return StudyItemService(session)
 
 def get_study_unit_service(session: AsyncSession = Depends(get_session)) -> StudyUnitService:
-    return StudyUnitService(session)
+    return StudyUnitService(session, get_media_storage())
+
+def get_study_score_service(session: AsyncSession = Depends(get_session)) -> StudyScoreService:
+    return StudyScoreService(session, get_media_storage())
 
 async def get_study_today_service(
     session: AsyncSession = Depends(get_session),
@@ -692,8 +696,8 @@ async def get_study_services(
     today_service: StudyTodayService = Depends(get_study_today_service),
 ) -> StudyServices:
     return StudyServices(
-        plans=StudyPlanService(session), items=StudyItemService(session), today=today_service,
-        tracks=StudyTrackService(session), units=StudyUnitService(session),
+        plans=StudyPlanService(session, get_media_storage()), items=StudyItemService(session), today=today_service,
+        tracks=StudyTrackService(session), units=StudyUnitService(session, get_media_storage()),
     )
 
 def get_study_settings_service(session: AsyncSession = Depends(get_session)) -> StudySettingsService:
@@ -802,7 +806,7 @@ def get_location_hooks(session: AsyncSession) -> TravelLocationHooks:
     return TravelLocationHooks(session, EmbeddingService(session, get_embedding_provider()))
 
 def get_media_storage() -> LocalFileStorage:
-    """City and country cover photos (MEDIA_STORAGE_DIR)."""
+    """City and country cover photos and study score files (MEDIA_STORAGE_DIR)."""
     return LocalFileStorage(get_settings().media_storage_dir)
 
 def get_image_fetcher() -> ImageFetcher:
@@ -1016,6 +1020,7 @@ StudyTrackServiceDep = Annotated[StudyTrackService, Depends(get_study_track_serv
 StudyPlanServiceDep = Annotated[StudyPlanService, Depends(get_study_plan_service)]
 StudyItemServiceDep = Annotated[StudyItemService, Depends(get_study_item_service)]
 StudyUnitServiceDep = Annotated[StudyUnitService, Depends(get_study_unit_service)]
+StudyScoreServiceDep = Annotated[StudyScoreService, Depends(get_study_score_service)]
 StudyTodayServiceDep = Annotated[StudyTodayService, Depends(get_study_today_service)]
 StudySettingsServiceDep = Annotated[StudySettingsService, Depends(get_study_settings_service)]
 StudyPlanGeneratorServiceDep = Annotated[StudyPlanGeneratorService, Depends(get_study_plan_generator_service)]

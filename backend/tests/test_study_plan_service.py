@@ -28,7 +28,7 @@ def _item_orm(**kwargs):
         id=1, plan_id=1, unit_id=None, role=None, kind="one_shot", description="Solve CF 1520E", url=None,
         material=None, position=0, minutes=10, cadence_rule=None, objective=None, target=None, target_unit=None,
         comparator=None, objective_reached_at=None, due_at=None, last_review_at=None, repetitions=0, lapses=0,
-        snoozed_until=None, retired_at=None, source_type="manual", source_id=None, reason=None,
+        snoozed_until=None, retired_at=None, score_file=None, source_type="manual", source_id=None, reason=None,
     )
     for name, value in (defaults | kwargs).items():
         setattr(item, name, value)

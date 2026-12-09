@@ -1629,7 +1629,107 @@
           }
         },
         {
-          "name": "47 - Restore Settings",
+          "name": "47 - Get Score (unknown item, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "score"
+              ]
+            }
+          }
+        },
+        {
+          "name": "48 - Upload Score (unknown item, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "score"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/sample_score.alphatex"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "49 - Remove Score (unknown item, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "score"
+              ]
+            }
+          }
+        },
+        {
+          "name": "50 - Restore Settings",
           "event": [
             {
               "listen": "test",
@@ -2692,6 +2792,7 @@
                   "    const plan = pm.response.json();",
                   "    pm.expect(plan.units).to.have.length(2);",
                   "    pm.environment.set('study_path_id', plan.id);",
+                  "    pm.environment.set('study_path_item_id', plan.items.find(i => i.unit_id === null).id);",
                   "    pm.environment.set('study_unit_1_id', plan.units[0].id);",
                   "    pm.environment.set('study_unit_2_id', plan.units[1].id);",
                   "    if (plan.status === 'active') pm.expect(plan.units[0].status).to.eql('current');",
@@ -3047,7 +3148,223 @@
           }
         },
         {
-          "name": "139 - Delete Path (no logs)",
+          "name": "139 - Theory Score From The Material",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Score comes from the theory block', () => pm.expect(pm.response.json().score).to.eql('theory'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_path_item_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_path_item_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"material\": \"Slow and clean.\\n\\n```theory\\nkind: chromatic\\npattern: 1234\\nposition: 5\\nsubdivision: 16ths\\n```\"\n}"
+            }
+          }
+        },
+        {
+          "name": "140 - Get Theory Score (alphaTex)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('alphaTex rendered from the spec', () => {",
+                  "    pm.expect(pm.response.headers.get('X-Score-Format')).to.eql('alphatex');",
+                  "    pm.expect(pm.response.text()).to.include('5.6 6.6 7.6 8.6');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_path_item_id}}/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_path_item_id}}",
+                "score"
+              ]
+            }
+          }
+        },
+        {
+          "name": "141 - Upload Score (not a score, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_path_item_id}}/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_path_item_id}}",
+                "score"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/sample_cover.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "142 - Upload Score",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Score is the file', () => pm.expect(pm.response.json().score).to.eql('file'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_path_item_id}}/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_path_item_id}}",
+                "score"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/sample_score.alphatex"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "143 - Get Uploaded Score",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The uploaded file wins', () => pm.expect(pm.response.text()).to.include('Synthetic lick'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_path_item_id}}/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_path_item_id}}",
+                "score"
+              ]
+            }
+          }
+        },
+        {
+          "name": "144 - Remove Score",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Back to the theory block', () => pm.expect(pm.response.json().score).to.eql('theory'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_path_item_id}}/score",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_path_item_id}}",
+                "score"
+              ]
+            }
+          }
+        },
+        {
+          "name": "145 - Delete Path (no logs)",
           "event": [
             {
               "listen": "test",

@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 
 from app.api.auth import require_auth
-from app.dependencies import StudyItemServiceDep
+from app.dependencies import StudyItemServiceDep, StudyScoreServiceDep
 from app.features.study.items.service import InvalidItemActionError, UnitNotInPlanError
 from app.features.study.logs.schemas import StudyLogCreate, StudyLogRead
 from app.features.study.plans.schemas import StudyPlanItemRead, StudyPlanItemUpdate
+from app.features.study.scores.formats import ScoreValidationError
 
 router = APIRouter(prefix="/study/items", tags=["study"], dependencies=[Depends(require_auth)])
 
@@ -90,3 +91,36 @@ async def retire_item(item_id: int, service: StudyItemServiceDep):
     if item is None:
         raise _not_found()
     return item
+
+
+@router.put("/{item_id}/score", response_model=StudyPlanItemRead)
+async def set_score(item_id: int, service: StudyScoreServiceDep, file: UploadFile = File(...)):
+    """A multipart upload: Guitar Pro (.gp/.gp3/.gp4/.gp5/.gpx), MusicXML (.musicxml/.xml/.mxl) or .alphatex, at most
+    5 MB, checked by content. Replaces any earlier file."""
+    try:
+        item = await service.set_score(item_id, file.filename, await file.read())
+    except ScoreValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    if item is None:
+        raise _not_found()
+    return item
+
+
+@router.delete("/{item_id}/score", response_model=StudyPlanItemRead)
+async def remove_score(item_id: int, service: StudyScoreServiceDep):
+    item = await service.remove_score(item_id)
+    if item is None:
+        raise _not_found()
+    return item
+
+
+@router.get("/{item_id}/score", response_class=Response)
+async def get_score(item_id: int, service: StudyScoreServiceDep):
+    """The item's score: the uploaded file, else its ```alphatex block, else its ```theory block rendered to alphaTex.
+    `X-Score-Format` says which player input it is: gp, musicxml or alphatex."""
+    if (score := await service.read_score(item_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This item has no score")
+    return Response(
+        content=score.data, media_type=score.format.media_type,
+        headers={"X-Score-Format": score.format.name, "Cache-Control": "private, no-cache"},
+    )

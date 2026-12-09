@@ -53,6 +53,10 @@ Pure code, no tables, no LLM: a **spec** (`key: value` lines, or `;`-separated) 
 
 Common keys: `sequence` (straight, 3rds, 4ths, groups-3, groups-4), `direction` (up, down, up-down), `subdivision` (quarters, 8ths, triplets, 16ths, sextuplets; 4/4 bars, the last one filled with rests), `tempo`, `title`, `strings` (default 6-1). A pitch reachable on two strings in a box is played on the lower one. `POST /music/theory/render` (spec → alphaTex, bars, notes, a plain-text tab; 422 with the reason) and the `theory` command preview a spec.
 
+## Scores
+
+An item's score, first match wins (`StudyPlanItemRead.score`: `file` / `alphatex` / `theory` / null): an **uploaded file** (`score_file`, migration 107: Guitar Pro `.gp/.gp3/.gp4/.gp5/.gpx`, MusicXML `.musicxml/.xml/.mxl`, or `.alphatex`; at most 5 MB, extension and magic bytes checked; stored under `MEDIA_STORAGE_DIR` as `study/scores/<item_id>.<ext>`), an ```` ```alphatex ```` block in its `material` (short licks, typed or pasted), or a ```` ```theory ```` block rendered by the generator. `PUT /study/items/{id}/score` (multipart `file`, replaces any earlier file), `DELETE` removes it, `GET` returns the score with `X-Score-Format: gp | musicxml | alphatex`. Deleting a plan or unit deletes its items' files. Songs from tab sites stay links.
+
 ## Weekly budget and the daily session
 
 Settings (`/settings#study`, `study.*`): `weekly_minutes` 300, `daily_max_minutes` 45, `busy_day_hours` 9, `rest_days` none, `language_minutes_per_quota_unit` 1 (placeholder: language's share is not counted until the language tutor phase).
@@ -66,7 +70,7 @@ Settings (`/settings#study`, `study.*`): `weekly_minutes` 300, `daily_max_minute
 
 ## Entry points
 
-- **API** (`/music/theory/render`, `/study/*`): `plans` (create, overview, transitions, `POST /{id}/items`, `GET|POST /{id}/units`, `POST /{id}/units/reorder`), `paths` (create a plan with units and path-wide items), `units/{id}` (patch, delete, `reached`), `items/{id}` (get, patch, `log`, `skip`, `objective-reached`, `retire`, `logs`), `today`, `budget`, `logs` (recent, paginated), `tracks` (create, patch, skills, reviews), `settings`. The log `source` comes from `X-Alfred-Client` (`web` portal, `n8n` telegram, anything else mcp).
+- **API** (`/music/theory/render`, `/study/*`): `plans` (create, overview, transitions, `POST /{id}/items`, `GET|POST /{id}/units`, `POST /{id}/units/reorder`), `paths` (create a plan with units and path-wide items), `units/{id}` (patch, delete, `reached`), `items/{id}` (get, patch, `log`, `skip`, `objective-reached`, `retire`, `logs`, `score`), `today`, `budget`, `logs` (recent, paginated), `tracks` (create, patch, skills, reviews), `settings`. The log `source` comes from `X-Alfred-Client` (`web` portal, `n8n` telegram, anything else mcp).
 - **Commands** (MCP `alfred_study`): `plans`, `today`, `budget`, `log`, `skip`, `item_add`, `item_update`, `item_reached`, `item_retire`, `plan_add`, `plan_action` (arg `verb`: activate, complete, abandon), `tracks`, `track_add`, `track_update`, `skill_set`, `review_add`, `reviews`, and for paths `path_add` (one JSON argument: track, title, goal, units with their items, path-wide items), `units`, `unit_add` (plan id + unit JSON), `unit_update`, `unit_reached`, `unit_reorder` (plan id + every locked unit id in order), `unit_delete`, `theory` (preview a spec); `item_add`/`item_update` take `--path-unit` (`none` = path-wide). An item is an id or a fragment of its description (an ambiguous fragment is a 409 listing the matches). Intents: `study.log`, `study.today`, `study.budget`, `study.skip`. Not in the Telegram menu. Restart the MCP container after a deploy that changes commands.
 - **Reminder:** the hourly digest (`/core/reminders/due`) adds, once a day, "Practice today (~N min)" plus `study_items`. n8n sends one Telegram message per item with Done / Hard / Easy / Skip buttons (`study;<item id>;done|hard|easy|skip`, handled in `AlfredChat` through `POST /study/items/{id}/log` or `/skip`; Done = Good, Hard = Hard, Easy = Easy). Review-due and idle-track lines follow, each once a day. The route stays silent during a global pause.
 - **Day plan:** a plan that starts today carries `study.session` (mode, reason, items with their minutes, review due); blocks point at items with kind `study_item` and the item id.
@@ -74,4 +78,4 @@ Settings (`/settings#study`, `study.*`): `weekly_minutes` 300, `daily_max_minute
 
 ## Not built yet
 
-The session page and score files (phase 3, in progress), the advisor skills, and the language quota in the budget are later phases (see the study plan). The CS generator (`POST /study/plans/generate`) stays until the CS coach skill replaces it.
+The session page and the portal's score player (phase 3, in progress), the advisor skills, and the language quota in the budget are later phases (see the study plan). The CS generator (`POST /study/plans/generate`) stays until the CS coach skill replaces it.

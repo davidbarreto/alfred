@@ -18,7 +18,7 @@ def _orm(**kwargs):
         id=1, plan_id=1, unit_id=None, role=None, kind="drill", description="Spider", url=None, material=None,
         position=0, minutes=15, cadence_rule="FREQ=DAILY", objective=None, target=None, target_unit=None,
         comparator=None, objective_reached_at=None, due_at=None, last_review_at=None, repetitions=0, lapses=0,
-        snoozed_until=None, retired_at=None, source_type="manual", source_id=None, reason=None,
+        snoozed_until=None, retired_at=None, score_file=None, source_type="manual", source_id=None, reason=None,
         created_at=_NOW, fsrs_state=None, stability=None, difficulty=None,
     )
     for name, value in (defaults | kwargs).items():

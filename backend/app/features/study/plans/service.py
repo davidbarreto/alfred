@@ -2,9 +2,10 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.study.plans.repository import StudyPlanRepository
+from app.features.study.budget.service import StudyBudgetService
+from app.features.study.plans.repository import PlanHasLogsError, StudyPlanRepository
 from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanFilters, StudyPlanRead, StudyPlansOverview
-from app.features.study.settings.service import StudySettingsService
+from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
 
@@ -16,12 +17,12 @@ _ALLOWED_TRANSITIONS = {
 }
 
 
-class ActivePlanCapReachedError(Exception):
-    """Raised when activating a plan would exceed the global max_active_plans cap."""
+class PlanDoesNotFitError(Exception):
+    """Raised when activating a plan would push its track past its weekly share."""
 
-    def __init__(self, max_active_plans: int) -> None:
-        self.max_active_plans = max_active_plans
-        super().__init__(f"Already at the limit of {max_active_plans} active study plan(s)")
+    def __init__(self, note: str) -> None:
+        self.note = note
+        super().__init__(note)
 
 
 class InvalidPlanTransitionError(Exception):
@@ -38,7 +39,7 @@ class StudyPlanService:
 
     def __init__(self, session: AsyncSession) -> None:
         self._repo = StudyPlanRepository(session)
-        self._settings = StudySettingsService(session)
+        self._budget = StudyBudgetService(session)
 
     async def get_plan(self, plan_id: int) -> StudyPlanRead | None:
         orm = await self._repo.get_plan(plan_id)
@@ -61,27 +62,26 @@ class StudyPlanService:
         return StudyPlansOverview(
             active=[StudyPlanRead.model_validate(orm) for orm in active],
             backlog=[StudyPlanRead.model_validate(orm) for orm in backlog],
-            max_active_plans=await self._settings.get_max_active_plans(),
         )
 
     async def create_plan(self, data: StudyPlanCreate) -> StudyPlanRead:
-        """New plans go straight to active while under the cap, otherwise to the backlog."""
-        max_active = await self._settings.get_max_active_plans()
-        active_count = await self._repo.count_active_plans()
-        status = "active" if active_count < max_active else "backlog"
-        orm = await self._repo.create_plan(data, status=status)
+        """A new plan goes live when its weekly cost fits its track's share, otherwise it waits in the backlog."""
+        orm = await self._repo.create_plan(data, status="backlog")
+        note = await self._budget.fit_note(orm.track_id, orm.items, local_today())
+        if note is None:
+            orm = await self._repo.set_status(orm, "active")
         logger.info(
             "Study plan created: id=%d title=%r status=%s items=%d", orm.id, orm.title, orm.status, len(orm.items)
         )
-        return StudyPlanRead.model_validate(orm)
+        return StudyPlanRead.model_validate(orm).model_copy(update={"fit_note": note})
 
     async def activate_plan(self, plan_id: int) -> StudyPlanRead | None:
         orm = await self._get_for_action(plan_id, "activate")
         if orm is None:
             return None
-        max_active = await self._settings.get_max_active_plans()
-        if await self._repo.count_active_plans() >= max_active:
-            raise ActivePlanCapReachedError(max_active)
+        note = await self._budget.fit_note(orm.track_id, orm.items, local_today())
+        if note is not None:
+            raise PlanDoesNotFitError(note)
         orm = await self._repo.set_status(orm, "active")
         logger.info("Study plan activated: id=%d title=%r", orm.id, orm.title)
         return StudyPlanRead.model_validate(orm)
@@ -103,20 +103,16 @@ class StudyPlanService:
         return StudyPlanRead.model_validate(orm)
 
     async def delete_plan(self, plan_id: int) -> bool:
-        deleted = await self._repo.delete_plan(plan_id)
+        try:
+            deleted = await self._repo.delete_plan(plan_id)
+        except PlanHasLogsError:
+            logger.info("Study plan delete refused: id=%d has practice logs", plan_id)
+            raise
         if deleted:
             logger.info("Study plan deleted: id=%d", plan_id)
         else:
             logger.debug("Study plan delete: id=%d not found", plan_id)
         return deleted
-
-    async def mark_item_done(self, item_id: int) -> bool:
-        item = await self._repo.mark_item_done(item_id)
-        if item is None:
-            logger.debug("Study plan item complete: id=%d not found", item_id)
-            return False
-        logger.info("Study plan item marked done: id=%d plan_id=%d", item_id, item.plan_id)
-        return True
 
     async def _get_for_action(self, plan_id: int, action: str):
         orm = await self._repo.get_plan(plan_id)

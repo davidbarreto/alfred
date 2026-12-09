@@ -287,7 +287,7 @@ class ReminderService:
 
     async def _collect_study_plan_lines(self, today) -> list[str]:
         plans = await self._study_plan_service.get_active_plans()
-        open_plans = [plan for plan in plans if any(not item.is_done for item in plan.items)]
+        open_plans = [plan for plan in plans if any(not item.done for item in plan.items)]
         if not open_plans:
             return []
         if await self._already_reminded("study_plans", 0, today):

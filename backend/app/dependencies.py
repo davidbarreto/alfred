@@ -183,8 +183,10 @@ from app.features.cs.submissions.service import SubmissionService as CsSubmissio
 from app.features.cs.stats.service import StatsService as CsStatsService
 from app.features.cs.recommendations.service import RecommendationService as CsRecommendationService
 from app.features.study.generator.service import StudyPlanGeneratorService
+from app.features.study.items.service import StudyItemService
 from app.features.study.plans.service import StudyPlanService
 from app.features.study.settings.service import StudySettingsService
+from app.features.study.today.service import StudyTodayService
 from app.features.study.tracks.service import StudyTrackService
 from app.integrations.codeforces.client import CodeforcesClient
 from app.integrations.leetcode.client import LeetCodeClient
@@ -666,6 +668,20 @@ def get_study_track_service(session: AsyncSession = Depends(get_session)) -> Stu
 def get_study_plan_service(session: AsyncSession = Depends(get_session)) -> StudyPlanService:
     return StudyPlanService(session)
 
+def get_study_item_service(session: AsyncSession = Depends(get_session)) -> StudyItemService:
+    return StudyItemService(session)
+
+async def get_study_today_service(
+    session: AsyncSession = Depends(get_session),
+    event_service: CalendarEventService = Depends(get_calendar_event_service),
+) -> StudyTodayService:
+    return StudyTodayService(
+        session=session,
+        event_service=event_service,
+        overload_service=get_overload_service(session),
+        pause_service=get_global_pause_service(session),
+    )
+
 def get_study_settings_service(session: AsyncSession = Depends(get_session)) -> StudySettingsService:
     return StudySettingsService(session)
 
@@ -980,6 +996,8 @@ CsStatsServiceDep = Annotated[CsStatsService, Depends(get_cs_stats_service)]
 CsRecommendationServiceDep = Annotated[CsRecommendationService, Depends(get_cs_recommendation_service)]
 StudyTrackServiceDep = Annotated[StudyTrackService, Depends(get_study_track_service)]
 StudyPlanServiceDep = Annotated[StudyPlanService, Depends(get_study_plan_service)]
+StudyItemServiceDep = Annotated[StudyItemService, Depends(get_study_item_service)]
+StudyTodayServiceDep = Annotated[StudyTodayService, Depends(get_study_today_service)]
 StudySettingsServiceDep = Annotated[StudySettingsService, Depends(get_study_settings_service)]
 StudyPlanGeneratorServiceDep = Annotated[StudyPlanGeneratorService, Depends(get_study_plan_generator_service)]
 CodeforcesSyncServiceDep = Annotated[CodeforcesSyncService, Depends(get_codeforces_sync_service)]

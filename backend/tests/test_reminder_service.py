@@ -964,7 +964,7 @@ class TestBuildDueDigestEventsAndShopping:
 
 def _make_plan_item(is_done=False):
     item = MagicMock()
-    item.is_done = is_done
+    item.done = is_done
     return item
 
 

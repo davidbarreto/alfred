@@ -53,7 +53,7 @@ def parts():
     tasks = AsyncMock()
     tasks.get_tasks.return_value = []
     study = AsyncMock()
-    study.get_overview.return_value = SimpleNamespace(active=[], backlog=[], max_active_plans=2)
+    study.get_overview.return_value = SimpleNamespace(active=[], backlog=[])
     language = AsyncMock()
     language.get_daily_progress.return_value = []
     shopping = AsyncMock()
@@ -435,10 +435,10 @@ class TestOtherSections:
         assert office_filters.start_to == datetime(2026, 10, 25, 23, 59, 59)
 
     async def test_study_section_caps_items_and_skips_done_ones(self, service, parts):
-        items = [SimpleNamespace(id=i, description=f"Item {i}", is_done=(i == 1)) for i in range(1, 9)]
+        items = [SimpleNamespace(id=i, description=f"Item {i}", done=(i == 1)) for i in range(1, 9)]
         plan_orm = SimpleNamespace(id=3, title="Graphs", goal="Pass", priority="high", tags=["algo"], items=items)
-        empty = SimpleNamespace(id=4, title="Done", goal="x", priority="low", tags=[], items=[SimpleNamespace(id=9, description="d", is_done=True)])
-        parts.study.get_overview.return_value = SimpleNamespace(active=[plan_orm, empty], backlog=[], max_active_plans=2)
+        empty = SimpleNamespace(id=4, title="Done", goal="x", priority="low", tags=[], items=[SimpleNamespace(id=9, description="d", done=True)])
+        parts.study.get_overview.return_value = SimpleNamespace(active=[plan_orm, empty], backlog=[])
         parts.language.get_daily_progress.return_value = [
             SimpleNamespace(track_code="es", daily_quota=20, completed_today=8, quota_met=False),
         ]
@@ -480,10 +480,10 @@ class TestOtherSections:
         parts.settings.get.return_value = _settings(
             study_items_per_plan=2, shopping_run_minutes=20, assumed_estimate_minutes=15, backlog_stale_days=120,
         )
-        items = [SimpleNamespace(id=i, description=f"Item {i}", is_done=False) for i in range(1, 6)]
+        items = [SimpleNamespace(id=i, description=f"Item {i}", done=False) for i in range(1, 6)]
         parts.study.get_overview.return_value = SimpleNamespace(
             active=[SimpleNamespace(id=3, title="Graphs", goal="Pass", priority="high", tags=[], items=items)],
-            backlog=[], max_active_plans=2,
+            backlog=[], 
         )
         parts.shopping.list_items.return_value = [_shopping_item(1)]
         parts.tasks.get_tasks.return_value = [

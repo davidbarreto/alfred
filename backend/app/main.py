@@ -132,8 +132,10 @@ from app.api.routes.travel.transactions import router as travel_transactions_rou
 from app.api.routes.travel.trips import router as travel_trips_router
 from app.api.routes.travel.visits import router as travel_visits_router
 from app.api.routes.travel.links import router as travel_links_router
+from app.api.routes.study.items import router as study_items_router
 from app.api.routes.study.plans import router as study_plans_router
 from app.api.routes.study.settings import router as study_settings_router
+from app.api.routes.study.today import router as study_today_router
 from app.api.routes.study.tracks import router as study_tracks_router
 from app.config import get_settings
 from app.db.session import async_session
@@ -290,6 +292,8 @@ app.include_router(travel_tags_router)
 app.include_router(travel_calendar_import_router)
 app.include_router(travel_transactions_router)
 app.include_router(study_plans_router)
+app.include_router(study_items_router)
+app.include_router(study_today_router)
 app.include_router(study_settings_router)
 
 @app.exception_handler(RequestValidationError)

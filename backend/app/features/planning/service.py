@@ -339,7 +339,7 @@ class DayPlanService:
         overview = await self._study.get_overview()
         plans = []
         for plan in overview.active:
-            open_items = [StudyItemRef(item_id=i.id, description=i.description) for i in plan.items if not i.is_done]
+            open_items = [StudyItemRef(item_id=i.id, description=i.description) for i in plan.items if not i.done]
             if not open_items:
                 continue
             plans.append(

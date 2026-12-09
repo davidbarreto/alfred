@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 
 from app.features.study.generator.service import PlanGenerationError, StudyTrackNotFoundError
 from app.features.study.plans.schemas import StudyPlanRead, StudyPlansOverview
-from app.features.study.plans.service import ActivePlanCapReachedError, InvalidPlanTransitionError
+from app.features.study.plans.repository import PlanHasLogsError
+from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError
 from app.features.study.settings.schemas import StudySettingsRead
 from app.features.study.tracks.schemas import StudyTrackRead
 
@@ -27,7 +28,7 @@ def plan_service():
     svc = AsyncMock()
     svc.get_plans.return_value = [_plan()]
     svc.get_plan.return_value = _plan()
-    svc.get_overview.return_value = StudyPlansOverview(active=[_plan()], backlog=[], max_active_plans=3)
+    svc.get_overview.return_value = StudyPlansOverview(active=[_plan()], backlog=[])
     return svc
 
 
@@ -41,8 +42,8 @@ def generator_service():
 @pytest.fixture
 def settings_service():
     svc = AsyncMock()
-    svc.get.return_value = StudySettingsRead(max_active_plans=3)
-    svc.update.return_value = StudySettingsRead(max_active_plans=2)
+    svc.get.return_value = StudySettingsRead()
+    svc.update.return_value = StudySettingsRead(weekly_minutes=360)
     return svc
 
 
@@ -50,7 +51,8 @@ def settings_service():
 def track_service():
     svc = AsyncMock()
     svc.get_tracks.return_value = [StudyTrackRead(
-        id=1, name="Software Engineering", description=None, is_active=True, created_at=_NOW, updated_at=_NOW,
+        id=1, name="Software Engineering", description=None, is_active=True, weekly_minutes=None,
+        review_every_days=7, level_scale=None, paused_until=None, created_at=_NOW, updated_at=_NOW,
     )]
     return svc
 
@@ -82,7 +84,7 @@ class TestPlansRead:
     def test_overview(self, client):
         response = client.get("/study/plans/overview", headers=AUTH)
         assert response.status_code == 200
-        assert response.json()["max_active_plans"] == 3
+        assert [p["id"] for p in response.json()["active"]] == [1]
 
     def test_get_missing_plan_is_404(self, client, plan_service):
         plan_service.get_plan.return_value = None
@@ -108,11 +110,11 @@ class TestGenerate:
 
 
 class TestTransitions:
-    def test_activate_at_cap_is_409(self, client, plan_service):
-        plan_service.activate_plan.side_effect = ActivePlanCapReachedError(3)
+    def test_activate_that_does_not_fit_is_409_with_the_reason(self, client, plan_service):
+        plan_service.activate_plan.side_effect = PlanDoesNotFitError("Guitar needs 20 more min/week")
         response = client.post("/study/plans/1/activate", headers=AUTH)
         assert response.status_code == 409
-        assert "3 active plan" in response.json()["detail"]
+        assert "20 more min/week" in response.json()["detail"]
 
     def test_invalid_transition_is_409(self, client, plan_service):
         plan_service.complete_plan.side_effect = InvalidPlanTransitionError(1, "backlog", "complete")
@@ -139,26 +141,23 @@ class TestDeleteAndItems:
         plan_service.delete_plan.return_value = False
         assert client.delete("/study/plans/99", headers=AUTH).status_code == 404
 
-    def test_complete_item_returns_204(self, client, plan_service):
-        plan_service.mark_item_done.return_value = True
-        assert client.post("/study/plans/items/5/complete", headers=AUTH).status_code == 204
-
-    def test_complete_missing_item_is_404(self, client, plan_service):
-        plan_service.mark_item_done.return_value = False
-        assert client.post("/study/plans/items/99/complete", headers=AUTH).status_code == 404
+    def test_delete_plan_with_logs_is_409(self, client, plan_service):
+        plan_service.delete_plan.side_effect = PlanHasLogsError()
+        assert client.delete("/study/plans/1", headers=AUTH).status_code == 409
 
 
 class TestSettingsAndTracks:
     def test_get_settings(self, client):
-        assert client.get("/study/settings", headers=AUTH).json() == {"max_active_plans": 3}
+        body = client.get("/study/settings", headers=AUTH).json()
+        assert (body["weekly_minutes"], body["daily_max_minutes"]) == (300, 45)
 
     def test_update_settings(self, client, settings_service):
-        response = client.put("/study/settings", json={"max_active_plans": 2}, headers=AUTH)
+        response = client.put("/study/settings", json={"weekly_minutes": 360}, headers=AUTH)
         assert response.status_code == 200
         settings_service.update.assert_awaited_once()
 
-    def test_update_settings_rejects_zero(self, client):
-        assert client.put("/study/settings", json={"max_active_plans": 0}, headers=AUTH).status_code == 422
+    def test_update_settings_rejects_a_tiny_budget(self, client):
+        assert client.put("/study/settings", json={"weekly_minutes": 5}, headers=AUTH).status_code == 422
 
     def test_list_tracks(self, client):
         response = client.get("/study/tracks", headers=AUTH)

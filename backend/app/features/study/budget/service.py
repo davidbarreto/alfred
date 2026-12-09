@@ -1,0 +1,60 @@
+import datetime
+import logging
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.features.study.items.repository import StudyItemRepository
+from app.features.study.logs.repository import StudyLogRepository
+from app.features.study.plans.tables import StudyPlanItem
+from app.features.study.scheduling import budget, practice
+from app.features.study.scheduling.budget import TrackBudget
+from app.features.study.settings.service import StudySettingsService
+from app.features.study.tracks.repository import StudyTrackRepository
+
+logger = logging.getLogger(__name__)
+
+
+def item_cost(item: StudyPlanItem, today: datetime.date) -> int:
+    return budget.weekly_cost(practice.schedule_of(item), item.minutes, today)
+
+
+class StudyBudgetService:
+    """The weekly minutes budget split between tracks, what is committed to each and what was logged so far."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._tracks = StudyTrackRepository(session)
+        self._items = StudyItemRepository(session)
+        self._logs = StudyLogRepository(session)
+        self._settings = StudySettingsService(session)
+
+    async def track_budgets(self, today: datetime.date, exclude_plan_id: int | None = None) -> list[TrackBudget]:
+        """One row per active track: share, minutes logged this week and minutes committed by active items."""
+        tracks = [t for t in await self._tracks.get_tracks() if t.is_active]
+        settings = await self._settings.get()
+        shares = budget.track_shares({t.id: t.weekly_minutes for t in tracks}, settings.weekly_minutes)
+        monday = budget.week_start(today)
+        logged = await self._logs.minutes_by_track(
+            datetime.datetime.combine(monday, datetime.time.min),
+            datetime.datetime.combine(monday + datetime.timedelta(days=7), datetime.time.min),
+        )
+        committed: dict[int, int] = {}
+        for item in await self._items.get_open_items():
+            if item.plan_id == exclude_plan_id:
+                continue
+            track_id = item.plan.track_id
+            committed[track_id] = committed.get(track_id, 0) + item_cost(item, today)
+        return [
+            TrackBudget(
+                track_id=t.id, name=t.name, share=shares[t.id], logged=logged.get(t.id, 0),
+                committed=committed.get(t.id, 0), paused=t.paused_until is not None and today <= t.paused_until,
+            )
+            for t in tracks
+        ]
+
+    async def fit_note(self, track_id: int, plan_items: list[StudyPlanItem], today: datetime.date) -> str | None:
+        """Why a plan with these items does not fit its track's share this week, or None when it fits."""
+        cost = sum(item_cost(item, today) for item in plan_items)
+        for row in await self.track_budgets(today):
+            if row.track_id == track_id:
+                return budget.fit_message(row.name, cost, row.committed, row.share)
+        return None

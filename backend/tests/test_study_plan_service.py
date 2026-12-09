@@ -4,9 +4,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanItemCreate
+from app.features.study.plans.repository import PlanHasLogsError
 from app.features.study.plans.service import (
-    ActivePlanCapReachedError,
     InvalidPlanTransitionError,
+    PlanDoesNotFitError,
     StudyPlanService,
 )
 
@@ -21,15 +22,14 @@ def _tag(name: str):
 
 def _item_orm(**kwargs):
     item = MagicMock()
-    item.id = kwargs.get("id", 1)
-    item.plan_id = kwargs.get("plan_id", 1)
-    item.description = kwargs.get("description", "Solve CF 1520E")
-    item.url = kwargs.get("url")
-    item.is_done = kwargs.get("is_done", False)
-    item.position = kwargs.get("position", 0)
-    item.source_type = kwargs.get("source_type", "manual")
-    item.source_id = kwargs.get("source_id")
-    item.reason = kwargs.get("reason")
+    defaults = dict(
+        id=1, plan_id=1, unit_id=None, role=None, kind="one_shot", description="Solve CF 1520E", url=None,
+        material=None, position=0, minutes=10, cadence_rule=None, objective=None, target=None, target_unit=None,
+        comparator=None, objective_reached_at=None, due_at=None, last_review_at=None, repetitions=0, lapses=0,
+        snoozed_until=None, retired_at=None, source_type="manual", source_id=None, reason=None,
+    )
+    for name, value in (defaults | kwargs).items():
+        setattr(item, name, value)
     return item
 
 
@@ -45,6 +45,7 @@ def _plan_orm(**kwargs):
     orm.completed_at = None
     orm.tags = kwargs.get("tags", [_tag("algorithms")])
     orm.items = kwargs.get("items", [])
+    orm.fit_note = None
     orm.created_at = _NOW
     orm.updated_at = _NOW
     return orm
@@ -64,47 +65,40 @@ def _create_data(**kwargs) -> StudyPlanCreate:
 def service():
     svc = StudyPlanService(session=AsyncMock())
     svc._repo = AsyncMock()
-    svc._settings = AsyncMock()
-    svc._settings.get_max_active_plans.return_value = 3
+    svc._budget = AsyncMock()
+    svc._budget.fit_note.return_value = None
     return svc
 
 
 class TestCreatePlan:
-    async def test_goes_active_while_under_the_cap(self, service):
-        service._repo.count_active_plans.return_value = 2
-        service._repo.create_plan.return_value = _plan_orm()
-        data = _create_data()
-
-        result = await service.create_plan(data)
-
-        service._repo.create_plan.assert_awaited_once_with(data, status="active")
-        assert result.status == "active"
-
-    async def test_goes_to_backlog_when_at_the_cap(self, service):
-        service._repo.count_active_plans.return_value = 3
+    async def test_goes_active_when_it_fits_the_track_share(self, service):
         service._repo.create_plan.return_value = _plan_orm(status="backlog")
+        service._repo.set_status.return_value = _plan_orm(status="active")
         data = _create_data()
 
         result = await service.create_plan(data)
 
         service._repo.create_plan.assert_awaited_once_with(data, status="backlog")
-        assert result.status == "backlog"
+        assert service._repo.set_status.call_args.args[1] == "active"
+        assert result.status == "active"
+        assert result.fit_note is None
 
-    async def test_respects_configured_cap(self, service):
-        service._settings.get_max_active_plans.return_value = 1
-        service._repo.count_active_plans.return_value = 1
+    async def test_stays_in_the_backlog_with_a_note_when_it_does_not_fit(self, service):
         service._repo.create_plan.return_value = _plan_orm(status="backlog")
+        service._budget.fit_note.return_value = "Guitar needs 40 more min/week: lower another share or wait"
 
-        await service.create_plan(_create_data())
+        result = await service.create_plan(_create_data())
 
-        assert service._repo.create_plan.call_args.kwargs["status"] == "backlog"
+        service._repo.set_status.assert_not_awaited()
+        assert result.status == "backlog"
+        assert result.fit_note.startswith("Guitar needs 40")
 
     async def test_read_model_exposes_tag_names_and_item_sources(self, service):
-        service._repo.count_active_plans.return_value = 0
         service._repo.create_plan.return_value = _plan_orm(
             tags=[_tag("algorithms"), _tag("dynamic-programming")],
             items=[_item_orm(source_type="cs_tag", reason="weakest tag")],
         )
+        service._repo.set_status.return_value = service._repo.create_plan.return_value
 
         result = await service.create_plan(_create_data())
 
@@ -114,10 +108,9 @@ class TestCreatePlan:
 
 
 class TestActivatePlan:
-    async def test_activates_backlog_plan_under_the_cap(self, service):
+    async def test_activates_backlog_plan_that_fits(self, service):
         backlog = _plan_orm(status="backlog")
         service._repo.get_plan.return_value = backlog
-        service._repo.count_active_plans.return_value = 2
         service._repo.set_status.return_value = _plan_orm(status="active")
 
         result = await service.activate_plan(1)
@@ -125,14 +118,14 @@ class TestActivatePlan:
         service._repo.set_status.assert_awaited_once_with(backlog, "active")
         assert result.status == "active"
 
-    async def test_raises_when_at_the_cap(self, service):
+    async def test_raises_when_it_does_not_fit_the_share(self, service):
         service._repo.get_plan.return_value = _plan_orm(status="backlog")
-        service._repo.count_active_plans.return_value = 3
+        service._budget.fit_note.return_value = "Guitar needs 20 more min/week: lower another share or wait"
 
-        with pytest.raises(ActivePlanCapReachedError) as exc:
+        with pytest.raises(PlanDoesNotFitError) as exc:
             await service.activate_plan(1)
 
-        assert exc.value.max_active_plans == 3
+        assert "20 more min/week" in exc.value.note
         service._repo.set_status.assert_not_awaited()
 
     async def test_rejects_plan_that_is_not_in_backlog(self, service):
@@ -181,7 +174,7 @@ class TestCompleteAndAbandon:
 
 
 class TestOverview:
-    async def test_returns_active_backlog_and_cap(self, service):
+    async def test_returns_active_and_backlog(self, service):
         service._repo.get_active_plans.return_value = [_plan_orm(id=1)]
         service._repo.get_backlog_plans.return_value = [_plan_orm(id=2, status="backlog")]
 
@@ -189,18 +182,30 @@ class TestOverview:
 
         assert [p.id for p in overview.active] == [1]
         assert [p.id for p in overview.backlog] == [2]
-        assert overview.max_active_plans == 3
 
 
-class TestDeleteAndItems:
+class TestDelete:
     async def test_delete_returns_repo_result(self, service):
         service._repo.delete_plan.return_value = False
         assert await service.delete_plan(99) is False
 
-    async def test_mark_item_done_true_when_found(self, service):
-        service._repo.mark_item_done.return_value = _item_orm(is_done=True)
-        assert await service.mark_item_done(1) is True
+    async def test_a_plan_with_logs_cannot_be_deleted(self, service):
+        service._repo.delete_plan.side_effect = PlanHasLogsError()
+        with pytest.raises(PlanHasLogsError):
+            await service.delete_plan(1)
 
-    async def test_mark_item_done_false_when_missing(self, service):
-        service._repo.mark_item_done.return_value = None
-        assert await service.mark_item_done(99) is False
+
+class TestItemDone:
+    def test_one_shot_is_done_after_its_first_log(self):
+        from app.features.study.plans.schemas import StudyPlanItemRead
+
+        logged = StudyPlanItemRead.model_validate(_item_orm(last_review_at=_NOW))
+        assert logged.done is True
+        assert StudyPlanItemRead.model_validate(_item_orm()).done is False
+
+    def test_drill_is_never_done_by_logging_but_is_when_retired(self):
+        from app.features.study.plans.schemas import StudyPlanItemRead
+
+        drill = _item_orm(kind="drill", cadence_rule="FREQ=DAILY", last_review_at=_NOW)
+        assert StudyPlanItemRead.model_validate(drill).done is False
+        assert StudyPlanItemRead.model_validate(_item_orm(kind="drill", retired_at=_NOW)).done is True

@@ -1,0 +1,114 @@
+import datetime
+import logging
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.features.study.items.repository import StudyItemRepository
+from app.features.study.logs.repository import StudyLogRepository
+from app.features.study.logs.schemas import StudyLogCreate, StudyLogRead
+from app.features.study.plans.schemas import (
+    ITEM_CREATE_FIELDS,
+    StudyPlanItemCreate,
+    StudyPlanItemRead,
+    StudyPlanItemUpdate,
+)
+from app.features.study.scheduling import practice
+from app.shared.utils.timezone import local_naive_now, local_today
+
+logger = logging.getLogger(__name__)
+
+# A log may be a few minutes ahead of the server clock (phone vs server), never more.
+_FUTURE_TOLERANCE = datetime.timedelta(minutes=5)
+
+
+class InvalidItemActionError(Exception):
+    """The action does not apply to the item as it is (retired, wrong kind, a log in the future...)."""
+
+
+class StudyItemService:
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._repo = StudyItemRepository(session)
+        self._logs = StudyLogRepository(session)
+
+    async def get_item(self, item_id: int) -> StudyPlanItemRead | None:
+        orm = await self._repo.get_item(item_id)
+        return StudyPlanItemRead.model_validate(orm) if orm else None
+
+    async def create_item(self, plan_id: int, data: StudyPlanItemCreate) -> StudyPlanItemRead:
+        fields = {name: getattr(data, name) for name in ITEM_CREATE_FIELDS}
+        fields["due_at"] = practice.initial_due_at(data.kind, data.cadence_rule, local_today())
+        if data.kind == "maintenance":
+            fields["fsrs_state"] = "new"
+        orm = await self._repo.add_item(plan_id, fields)
+        logger.info("Study item created: id=%d plan_id=%d kind=%s", orm.id, plan_id, orm.kind)
+        return StudyPlanItemRead.model_validate(orm)
+
+    async def update_item(self, item_id: int, data: StudyPlanItemUpdate) -> StudyPlanItemRead | None:
+        orm = await self._repo.get_item(item_id)
+        if orm is None:
+            return None
+        changes = data.model_dump(exclude_unset=True)
+        if "cadence_rule" in changes and changes["cadence_rule"] is not None and orm.kind != "drill":
+            raise InvalidItemActionError("Only drills have a cadence")
+        if changes.get("cadence_rule"):
+            changes["due_at"] = practice.initial_due_at("drill", changes["cadence_rule"], local_today())
+        orm = await self._repo.update_item(orm, changes)
+        logger.info("Study item updated: id=%d fields=%s", item_id, list(changes))
+        return StudyPlanItemRead.model_validate(orm)
+
+    async def log_item(self, item_id: int, data: StudyLogCreate, source: str) -> StudyLogRead | None:
+        """Record a practice session and move the item's schedule (drill cadence, maintenance FSRS)."""
+        orm = await self._repo.get_item(item_id)
+        if orm is None:
+            logger.debug("Study log: item id=%d not found", item_id)
+            return None
+        if orm.retired_at is not None:
+            raise InvalidItemActionError("This item is retired")
+        done_at = data.done_at or local_naive_now()
+        if done_at > local_naive_now() + _FUTURE_TOLERANCE:
+            raise InvalidItemActionError("A practice log cannot be in the future")
+        changes = practice.after_log(practice.schedule_of(orm), done_at, data.rating)
+        log = await self._logs.add_log({
+            "item_id": item_id, "done_at": done_at, "minutes": data.minutes, "value": data.value,
+            "rating": data.rating, "source": source, "note": data.note,
+        })
+        await self._repo.update_item(orm, changes)
+        logger.info("Study practice logged: item_id=%d source=%s rating=%s", item_id, source, data.rating)
+        return StudyLogRead.model_validate(log)
+
+    async def skip_item(self, item_id: int) -> StudyPlanItemRead | None:
+        """Hide the item until tomorrow. No log, no penalty: nothing about the schedule changes."""
+        orm = await self._repo.get_item(item_id)
+        if orm is None:
+            return None
+        if orm.retired_at is not None:
+            raise InvalidItemActionError("This item is retired")
+        orm = await self._repo.update_item(orm, {"snoozed_until": local_today() + datetime.timedelta(days=1)})
+        logger.info("Study item skipped until tomorrow: id=%d", item_id)
+        return StudyPlanItemRead.model_validate(orm)
+
+    async def mark_objective_reached(self, item_id: int) -> StudyPlanItemRead | None:
+        """The advisor's call: a drill's objective is reached, so it moves to spaced maintenance."""
+        orm = await self._repo.get_item(item_id)
+        if orm is None:
+            return None
+        if orm.kind != "drill" or orm.retired_at is not None:
+            raise InvalidItemActionError("Only an active drill has an objective to reach")
+        changes = practice.to_maintenance(practice.schedule_of(orm), datetime.datetime.now(datetime.timezone.utc))
+        orm = await self._repo.update_item(orm, changes)
+        logger.info("Study item objective reached, now maintenance: id=%d", item_id)
+        return StudyPlanItemRead.model_validate(orm)
+
+    async def retire_item(self, item_id: int) -> StudyPlanItemRead | None:
+        orm = await self._repo.get_item(item_id)
+        if orm is None:
+            return None
+        if orm.retired_at is None:
+            orm = await self._repo.update_item(orm, {"retired_at": datetime.datetime.now(datetime.timezone.utc)})
+            logger.info("Study item retired: id=%d", item_id)
+        return StudyPlanItemRead.model_validate(orm)
+
+    async def get_logs(self, item_id: int, limit: int = 50) -> list[StudyLogRead]:
+        return [StudyLogRead.model_validate(log) for log in await self._logs.get_logs(item_id, limit)]
+

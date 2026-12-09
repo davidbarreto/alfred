@@ -132,7 +132,7 @@ NAMESPACES: tuple[CatalogNamespace, ...] = (
         (SettingsLinkRead(label="Budget targets", href="/finance/budgets", description="Set per category."),),
     ),
     CatalogNamespace(
-        "study", "Study", "Limits for study plans.",
+        "study", "Study", "How much time learning may take and how the daily practice session is built.",
         (CatalogSource(
             StudySettingsUpdate, StudySettingsRead, "/study/settings", "/study/settings", lambda: STUDY_DEFAULTS,
         ),),

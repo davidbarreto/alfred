@@ -264,12 +264,12 @@ class TestUpcomingEvents:
 class TestStudyCard:
     def test_progress_and_next_open_item(self):
         overview = {"active": [{"title": "Graphs", "items": [
-            {"description": "BFS", "is_done": True}, {"description": "DFS", "is_done": False}, {"description": "Dijkstra", "is_done": False}]}]}
+            {"description": "BFS", "done": True}, {"description": "DFS", "done": False}, {"description": "Dijkstra", "done": False}]}]}
 
         assert cards.study_card(overview) == [{"title": "Graphs", "done": 1, "total": 3, "next": "DFS"}]
 
     def test_finished_plan_has_no_next_item(self):
-        overview = {"active": [{"title": "Done", "items": [{"description": "x", "is_done": True}]}]}
+        overview = {"active": [{"title": "Done", "items": [{"description": "x", "done": True}]}]}
 
         assert cards.study_card(overview)[0]["next"] is None
 
@@ -288,7 +288,7 @@ def _backend(overrides=None):
         "/finance/budgets/status": [{"category_name": "Food", "limit_amount": "400", "spent": "380"}],
         "/organizer/contacts": [{"name": "Bruno", "birthday": "1985-11-14"}],
         "/organizer/contact-birthday-settings": {"birthday_dashboard_days": 30},
-        "/study/plans/overview": {"active": [{"title": "Graphs", "items": [{"description": "BFS", "is_done": False}]}]},
+        "/study/plans/overview": {"active": [{"title": "Graphs", "items": [{"description": "BFS", "done": False}]}]},
         "/briefing/history": [{"date": "2026-11-13", "type": "morning", "text": "Good morning Sam"}],
         "/metrics/series": [{"name": "coffee", "kind": "count", "unit": None, "is_archived": False, "entry_count": 4}],
         "/metrics/series/coffee/daily": {"points": [{"date": "2026-11-13", "n": 2, "total": None}]},

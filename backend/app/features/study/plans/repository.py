@@ -1,17 +1,27 @@
 import datetime
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import case, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanFilters
+from app.features.study.plans.schemas import ITEM_CREATE_FIELDS, StudyPlanCreate, StudyPlanFilters
 from app.features.study.plans.tables import StudyPlan, StudyPlanItem
+from app.features.study.scheduling import practice
 from app.features.study.tags.repository import StudyTagRepository
+from app.shared.utils.timezone import local_today
 
 _OPEN_STATUSES = ("backlog", "active")
 _CLOSED_STATUSES = ("completed", "abandoned")
 _PRIORITY_RANK = case({"high": 0, "medium": 1, "low": 2}, value=StudyPlan.priority, else_=3)
 _WITH_ITEMS_AND_TAGS = (selectinload(StudyPlan.items), selectinload(StudyPlan.tags))
+
+
+class PlanHasLogsError(Exception):
+    """Raised when deleting a plan whose items have practice logs (abandon it instead)."""
+
+    def __init__(self) -> None:
+        super().__init__("This plan has practice logs; abandon it instead of deleting it")
 
 
 class StudyPlanRepository:
@@ -63,12 +73,6 @@ class StudyPlanRepository:
         )
         return list(result.scalars().all())
 
-    async def count_active_plans(self) -> int:
-        result = await self._session.execute(
-            select(func.count()).select_from(StudyPlan).where(StudyPlan.status == "active")
-        )
-        return result.scalar_one()
-
     async def create_plan(self, data: StudyPlanCreate, status: str) -> StudyPlan:
         plan = StudyPlan(
             track_id=data.track_id,
@@ -79,14 +83,12 @@ class StudyPlanRepository:
             activated_at=datetime.datetime.now(datetime.timezone.utc) if status == "active" else None,
         )
         plan.tags = await self._tags.resolve_tags(data.tags)
+        today = local_today()
         plan.items = [
             StudyPlanItem(
-                description=item.description,
-                url=item.url,
-                position=item.position,
-                source_type=item.source_type,
-                source_id=item.source_id,
-                reason=item.reason,
+                **{name: getattr(item, name) for name in ITEM_CREATE_FIELDS},
+                due_at=practice.initial_due_at(item.kind, item.cadence_rule, today),
+                fsrs_state="new" if item.kind == "maintenance" else None,
             )
             for item in data.items
         ]
@@ -105,19 +107,13 @@ class StudyPlanRepository:
         return await self.get_plan(plan.id)
 
     async def delete_plan(self, plan_id: int) -> bool:
-        result = await self._session.execute(delete(StudyPlan).where(StudyPlan.id == plan_id))
-        await self._session.commit()
+        try:
+            result = await self._session.execute(delete(StudyPlan).where(StudyPlan.id == plan_id))
+            await self._session.commit()
+        except IntegrityError as exc:
+            await self._session.rollback()
+            raise PlanHasLogsError from exc
         return result.rowcount > 0
 
     async def get_tag_names(self) -> list[str]:
         return [tag.name for tag in await self._tags.get_tags()]
-
-    async def mark_item_done(self, item_id: int) -> StudyPlanItem | None:
-        result = await self._session.execute(select(StudyPlanItem).where(StudyPlanItem.id == item_id))
-        item = result.scalars().first()
-        if item is None:
-            return None
-        item.is_done = True
-        await self._session.commit()
-        await self._session.refresh(item)
-        return item

@@ -101,7 +101,7 @@ async def delete_plan(plan_id: int):
 @router.post("/items/{item_id}/complete")
 async def complete_item(item_id: int):
     try:
-        await api.post(f"/study/plans/items/{item_id}/complete")
+        await api.post(f"/study/items/{item_id}/log", json={})
     except httpx.HTTPError:
         return JSONResponse({"error": "Could not update item."}, status_code=502)
     return JSONResponse({"ok": True})

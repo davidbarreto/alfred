@@ -3,7 +3,7 @@ import httpx
 
 def _item(id, description, is_done=False, reason=None):
     return {
-        "id": id, "description": description, "url": None, "is_done": is_done, "position": id,
+        "id": id, "description": description, "url": None, "done": is_done, "position": id,
         "source_type": "cs_tag" if reason else "manual", "source_id": None, "reason": reason,
     }
 
@@ -17,8 +17,8 @@ def _plan(id, title, status="active", priority="medium", items=None, tags=None):
     }
 
 
-def _overview(active=None, backlog=None, max_active_plans=3):
-    return {"active": active or [], "backlog": backlog or [], "max_active_plans": max_active_plans}
+def _overview(active=None, backlog=None):
+    return {"active": active or [], "backlog": backlog or []}
 
 
 def _status_error(method, path, status, detail):
@@ -41,7 +41,7 @@ class TestStudyPage:
         assert resp.status_code == 200
         mock_api["get"].assert_awaited_once_with("/study/plans/overview")
         assert "Study — Alfred Portal" in resp.text
-        assert "Active plans" in resp.text and "(1/3)" in resp.text
+        assert "Active plans" in resp.text and "(1)" in resp.text
         assert "Dynamic programming" in resp.text
         assert "algorithms" in resp.text
         assert "Why: weakest tag" in resp.text
@@ -49,24 +49,21 @@ class TestStudyPage:
         assert "CAP theorem" in resp.text
         assert 'hx-get="/study/history-section"' in resp.text
 
-    def test_suggests_next_backlog_plan_when_a_slot_is_free(self, client, mock_api):
+    def test_suggests_next_backlog_plan_when_it_fits(self, client, mock_api):
         mock_api["get"].return_value = _overview(backlog=[_plan(2, "CAP theorem", status="backlog")])
 
         resp = client.get("/study")
 
-        assert "A slot is free" in resp.text
+        assert "Next up from the backlog" in resp.text
 
-    def test_no_suggestion_and_start_disabled_at_the_cap(self, client, mock_api):
-        mock_api["get"].return_value = _overview(
-            active=[_plan(1, "Dynamic programming")],
-            backlog=[_plan(2, "CAP theorem", status="backlog")],
-            max_active_plans=1,
-        )
+    def test_no_suggestion_when_the_backlog_plan_does_not_fit(self, client, mock_api):
+        plan = _plan(2, "CAP theorem", status="backlog")
+        plan["fit_note"] = "Guitar needs 40 more min/week: lower another share or wait"
+        mock_api["get"].return_value = _overview(active=[_plan(1, "Dynamic programming")], backlog=[plan])
 
         resp = client.get("/study")
 
-        assert "A slot is free" not in resp.text
-        assert "disabled title=" in resp.text  # Start button only disabled at the cap
+        assert "Next up from the backlog" not in resp.text
 
     def test_nudges_to_close_plan_when_all_items_done(self, client, mock_api):
         mock_api["get"].return_value = _overview(
@@ -163,4 +160,4 @@ class TestPlanActions:
         resp = client.post("/study/items/5/complete")
 
         assert resp.status_code == 200
-        mock_api["post"].assert_awaited_once_with("/study/plans/items/5/complete")
+        mock_api["post"].assert_awaited_once_with("/study/items/5/log", json={})

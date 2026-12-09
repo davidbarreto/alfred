@@ -12,7 +12,7 @@ _PENDING_ITEMS_SHOWN = 5
 
 
 def _plan_summary(plan: StudyPlanRead) -> dict[str, Any]:
-    pending = [item.description for item in plan.items if not item.is_done]
+    pending = [item.description for item in plan.items if not item.done]
     return {
         "id": plan.id,
         "title": plan.title,
@@ -24,12 +24,12 @@ def _plan_summary(plan: StudyPlanRead) -> dict[str, Any]:
     }
 
 
-def _format_overview(active: list[StudyPlanRead], backlog: list[StudyPlanRead], max_active_plans: int) -> str:
+def _format_overview(active: list[StudyPlanRead], backlog: list[StudyPlanRead]) -> str:
     if not active and not backlog:
         return "No study plans yet."
-    lines = [f"Active study plans ({len(active)}/{max_active_plans}):"]
+    lines = [f"Active study plans ({len(active)}):"]
     for plan in active:
-        done = sum(1 for item in plan.items if item.is_done)
+        done = sum(1 for item in plan.items if item.done)
         lines.append(f"- #{plan.id} {plan.title} ({done}/{len(plan.items)} done)")
     if backlog:
         lines.append(f"Backlog ({len(backlog)}):")
@@ -45,8 +45,7 @@ async def handle_study(command: str, arguments: dict[str, Any], plan_service: St
         return {
             "active": [_plan_summary(plan) for plan in overview.active],
             "backlog": [_plan_summary(plan) for plan in overview.backlog],
-            "max_active_plans": overview.max_active_plans,
-            "message": _format_overview(overview.active, overview.backlog, overview.max_active_plans),
+            "message": _format_overview(overview.active, overview.backlog),
         }
 
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown study command: {command}")

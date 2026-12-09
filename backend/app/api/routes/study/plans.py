@@ -1,10 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.auth import require_auth
-from app.dependencies import StudyPlanGeneratorServiceDep, StudyPlanServiceDep
+from app.dependencies import StudyItemServiceDep, StudyPlanGeneratorServiceDep, StudyPlanServiceDep
 from app.features.study.generator.service import PlanGenerationError, StudyTrackNotFoundError
-from app.features.study.plans.schemas import StudyPlanFilters, StudyPlanRead, StudyPlansOverview
-from app.features.study.plans.service import ActivePlanCapReachedError, InvalidPlanTransitionError
+from app.features.study.plans.schemas import (
+    StudyPlanFilters,
+    StudyPlanItemCreate,
+    StudyPlanItemRead,
+    StudyPlanRead,
+    StudyPlansOverview,
+)
+from app.features.study.plans.repository import PlanHasLogsError
+from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError
 
 router = APIRouter(prefix="/study/plans", tags=["study"], dependencies=[Depends(require_auth)])
 
@@ -40,14 +47,6 @@ async def generate_plan(service: StudyPlanGeneratorServiceDep):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
 
-@router.post("/items/{item_id}/complete", status_code=status.HTTP_204_NO_CONTENT)
-async def complete_item(item_id: int, service: StudyPlanServiceDep):
-    marked = await service.mark_item_done(item_id)
-    if not marked:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan item not found")
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
 @router.get("/{plan_id}", response_model=StudyPlanRead)
 async def get_plan(plan_id: int, service: StudyPlanServiceDep):
     plan = await service.get_plan(plan_id)
@@ -62,11 +61,8 @@ async def activate_plan(plan_id: int, service: StudyPlanServiceDep):
         plan = await service.activate_plan(plan_id)
     except InvalidPlanTransitionError as exc:
         raise _transition_conflict(exc) from exc
-    except ActivePlanCapReachedError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"You already have {exc.max_active_plans} active plan(s). Finish or abandon one first.",
-        ) from exc
+    except PlanDoesNotFitError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.note) from exc
     if plan is None:
         raise _not_found()
     return plan
@@ -96,7 +92,17 @@ async def abandon_plan(plan_id: int, service: StudyPlanServiceDep):
 
 @router.delete("/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_plan(plan_id: int, service: StudyPlanServiceDep):
-    deleted = await service.delete_plan(plan_id)
+    try:
+        deleted = await service.delete_plan(plan_id)
+    except PlanHasLogsError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if not deleted:
         raise _not_found()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{plan_id}/items", response_model=StudyPlanItemRead, status_code=status.HTTP_201_CREATED)
+async def add_item(plan_id: int, data: StudyPlanItemCreate, plans: StudyPlanServiceDep, items: StudyItemServiceDep):
+    if await plans.get_plan(plan_id) is None:
+        raise _not_found()
+    return await items.create_item(plan_id, data)

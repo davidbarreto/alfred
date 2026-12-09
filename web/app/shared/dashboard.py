@@ -170,7 +170,7 @@ def study_card(overview: dict | None) -> list[dict]:
     cards = []
     for plan in (overview or {}).get("active", []):
         items = plan["items"]
-        pending = [i for i in items if not i["is_done"]]
+        pending = [i for i in items if not i["done"]]
         cards.append({
             "title": plan["title"],
             "done": len(items) - len(pending),

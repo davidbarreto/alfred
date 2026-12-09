@@ -11,7 +11,6 @@
 {% block content %}
 {% set active = overview['active'] if overview else [] %}
 {% set backlog = overview['backlog'] if overview else [] %}
-{% set max_active = overview.max_active_plans if overview else 0 %}
 <div class="page space-y-6">
 
   <div class="page-head">
@@ -30,20 +29,20 @@
   </div>
   {% else %}
 
-  {% if backlog and active | length < max_active %}
+  {% if backlog and not backlog[0].fit_note %}
   <div class="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-700" id="next-up">
-    A slot is free. Next up from the backlog: <span class="font-medium">{{ backlog[0].title }}</span>
+    Next up from the backlog: <span class="font-medium">{{ backlog[0].title }}</span>
     <button onclick="planAction({{ backlog[0].id }}, 'activate')" class="ml-2 underline">Start it</button>
   </div>
   {% endif %}
 
   <!-- Active plans -->
   <div class="space-y-3">
-    <p class="text-sm font-semibold text-gray-900">Active plans <span class="font-normal text-gray-400">({{ active | length }}/{{ max_active }})</span></p>
+    <p class="text-sm font-semibold text-gray-900">Active plans <span class="font-normal text-gray-400">({{ active | length }})</span></p>
     {% if active %}
     <div class="card-row" style="--card-min: 24rem">
       {% for plan in active %}
-      {% set done = plan['items'] | selectattr('is_done') | list | length %}
+      {% set done = plan['items'] | selectattr('done') | list | length %}
       <div class="card bg-white" id="plan-{{ plan.id }}">
         <div class="card-body p-5 space-y-3">
           <div class="flex items-start justify-between gap-3">
@@ -56,11 +55,11 @@
           {% if plan.tags %}<div class="flex flex-wrap gap-1">{{ tag_chips(plan.tags) }}</div>{% endif %}
           <div class="divide-y divide-gray-100">
             {% for item in plan['items'] %}
-            <label class="flex items-start gap-2.5 py-2 text-sm cursor-pointer {% if item.is_done %}opacity-50{% endif %}" id="plan-item-{{ item.id }}">
-              <input type="checkbox" {% if item.is_done %}checked disabled{% endif %}
+            <label class="flex items-start gap-2.5 py-2 text-sm cursor-pointer {% if item.done %}opacity-50{% endif %}" id="plan-item-{{ item.id }}">
+              <input type="checkbox" {% if item.done %}checked disabled{% endif %}
                      onchange="completeItem({{ item.id }})"
                      class="mt-0.5 checkbox checkbox-sm">
-              <span class="{% if item.is_done %}line-through{% endif %}">
+              <span class="{% if item.done %}line-through{% endif %}">
                 {{ item.description }}
                 {% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener" class="text-[#378ADD] ml-1"><i class="ti ti-external-link text-xs"></i></a>{% endif %}
                 {% if item.reason %}<i class="ti ti-info-circle text-xs text-gray-400 ml-1" title="Why: {{ item.reason }}"></i>{% endif %}
@@ -109,14 +108,13 @@
           <div class="flex items-center gap-2 shrink-0">
             <button onclick="deletePlan({{ plan.id }})" class="btn btn-xs btn-ghost text-gray-400" title="Delete"><i class="ti ti-trash"></i></button>
             <button onclick="planAction({{ plan.id }}, 'abandon', 'Abandon this plan?')" class="btn btn-xs btn-ghost text-gray-500">Abandon</button>
-            <button onclick="planAction({{ plan.id }}, 'activate')" class="btn btn-xs btn-outline"
-                    {% if active | length >= max_active %}disabled title="You're at {{ max_active }} active plans"{% endif %}>Start</button>
+            <button onclick="planAction({{ plan.id }}, 'activate')" class="btn btn-xs btn-outline">Start</button>
           </div>
         </div>
         {% endfor %}
       </div>
       {% else %}
-      <p class="text-sm text-gray-400">Nothing waiting. New plans land here when you're at the limit of {{ max_active }} active plans.</p>
+      <p class="text-sm text-gray-400">Nothing waiting. New plans land here when they don't fit their track's weekly share.</p>
       {% endif %}
     </div>
   </div>

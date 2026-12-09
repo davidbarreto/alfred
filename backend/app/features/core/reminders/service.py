@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.core.overload.schemas import OverloadSnapshot
 from app.features.core.overload.service import OverloadService
 from app.features.core.reminders import escalation
-from app.features.core.reminders.schemas import ReminderDigest, ReminderSettingsRead
+from app.features.core.reminders.schemas import ReminderDigest, ReminderSettingsRead, StudyReminderItem
 from app.features.core.reminders.settings_service import ReminderSettingsService
 from app.features.core.working_memory.repository import WorkingMemoryRepository
 from app.features.core.working_memory.schemas import WorkingMemoryCreate, WorkingMemoryFilters
@@ -20,7 +20,7 @@ from app.features.organizer.shopping.schemas import ShoppingItemFilters
 from app.features.organizer.tasks.recurrence import is_due_today
 from app.features.organizer.tasks.schemas import TaskFilters, TaskUpdate
 from app.features.organizer.tasks.service import TaskService
-from app.features.study.plans.service import StudyPlanService
+from app.features.study.today.service import StudyTodayService
 from app.features.travel.reminders import TravelReminderService
 from app.shared.utils.timezone import local_now
 
@@ -129,10 +129,11 @@ class ReminderService:
         self._event_service = CalendarEventService(provider=None, session=session)
         self._shopping_repo = ShoppingRepository(session)
         self._working_memory_repo = WorkingMemoryRepository(session)
-        self._study_plan_service = StudyPlanService(session)
         self._travel_reminder_service = TravelReminderService(session)
         self._settings_service = ReminderSettingsService(session)
         self._overload_service = OverloadService(session, task_service)
+        # The reminders route already stays silent during a global pause, so no pause service is needed here.
+        self._study_today_service = StudyTodayService(session, self._event_service, self._overload_service, None)
 
     async def build_due_digest(self) -> ReminderDigest:
         now = local_now().replace(tzinfo=None)
@@ -156,7 +157,8 @@ class ReminderService:
         lines.extend(_format_task_lines(shown, omitted, summary_lines, today))
         lines.extend(await self._collect_event_lines(now, today, settings.event_lookahead_hours))
         lines.extend(await self._collect_shopping_lines(today))
-        lines.extend(await self._collect_study_plan_lines(today))
+        study_lines, study_items = await self._collect_study_lines(today)
+        lines.extend(study_lines)
         lines.extend(await self._collect_travel_lines(today))
 
         await self._overload_service.record_run(snapshot, listed=len(shown), omitted=len(omitted))
@@ -166,7 +168,9 @@ class ReminderService:
         header = ["⏰ Reminders"]
         if overloaded:
             header.append(_overload_header(snapshot))
-        return ReminderDigest(date=today, has_content=True, text="\n".join([*header, *lines]))
+        return ReminderDigest(
+            date=today, has_content=True, text="\n".join([*header, *lines]), study_items=study_items
+        )
 
     async def _collect_task_entries(
         self, now: datetime, today, settings: ReminderSettingsRead
@@ -285,15 +289,26 @@ class ReminderService:
         await self._mark_reminded("shopping", 0, today, escalation.DAILY_DEDUP_TTL)
         return [f"Shopping list still has {len(items)} pending item(s)"]
 
-    async def _collect_study_plan_lines(self, today) -> list[str]:
-        plans = await self._study_plan_service.get_active_plans()
-        open_plans = [plan for plan in plans if any(not item.done for item in plan.items)]
-        if not open_plans:
-            return []
-        if await self._already_reminded("study_plans", 0, today):
-            return []
-        await self._mark_reminded("study_plans", 0, today, escalation.DAILY_DEDUP_TTL)
-        return [f"You have open items in {len(open_plans)} study plan(s)"]
+    async def _collect_study_lines(self, today) -> tuple[list[str], list[StudyReminderItem]]:
+        """Today's practice session, once a day. Missed practice never repeats or escalates: it just stays due."""
+        session = await self._study_today_service.get_today(today)
+        lines = []
+        if session.items and not await self._already_reminded("study_plans", 0, today):
+            await self._mark_reminded("study_plans", 0, today, escalation.DAILY_DEDUP_TTL)
+            lines.append(f"🎯 Practice today (~{session.minutes} min), tap an item when you've done it")
+            items = [
+                StudyReminderItem(item_id=i.item_id, description=i.description, minutes=i.minutes, track=i.track_name)
+                for i in session.items
+            ]
+        else:
+            items = []
+        if session.review_due and not await self._already_reminded("study_review", 0, today):
+            await self._mark_reminded("study_review", 0, today, escalation.DAILY_DEDUP_TTL)
+            lines.append("📝 Review due: " + ", ".join(session.review_due))
+        if session.idle_tracks and not await self._already_reminded("study_idle", 0, today):
+            await self._mark_reminded("study_idle", 0, today, escalation.DAILY_DEDUP_TTL)
+            lines.append("💤 Nothing practised this week: " + ", ".join(session.idle_tracks))
+        return lines, items
 
     async def _collect_travel_lines(self, today) -> list[str]:
         lines: list[str] = []

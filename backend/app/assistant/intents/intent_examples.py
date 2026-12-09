@@ -452,6 +452,28 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=356, text="What other tags show up on my travel spending?", intent="finance.spending_tags"),
     IntentExample(id=357, text="How much did I spend per tag this year?", intent="finance.spending_tags"),
 
+    # --- study.log ---
+    IntentExample(id=358, text="Practised the spider exercise for 15 minutes, it felt good", intent="study.log"),
+    IntentExample(id=359, text="I did my scales drill today, 10 minutes, hard", intent="study.log"),
+    IntentExample(id=360, text="Log my recursion practice, 30 minutes, went well", intent="study.log"),
+    IntentExample(id=361, text="Just finished the picking warm-up at 95 bpm", intent="study.log"),
+    IntentExample(id=362, text="Done with today's chord changes drill, easy", intent="study.log"),
+    IntentExample(id=363, text="Practice log: system design reading, 20 minutes", intent="study.log"),
+
+    # --- study.today ---
+    IntentExample(id=364, text="What should I practise today?", intent="study.today"),
+    IntentExample(id=365, text="What's on my practice list for today?", intent="study.today"),
+    IntentExample(id=366, text="Show today's study session", intent="study.today"),
+    IntentExample(id=367, text="What do I need to practise?", intent="study.today"),
+    IntentExample(id=368, text="How is my study week going, how many minutes left?", intent="study.budget"),
+    IntentExample(id=369, text="How much have I practised this week?", intent="study.budget"),
+    IntentExample(id=373, text="How many study minutes have I logged this week?", intent="study.budget"),
+
+    # --- study.skip ---
+    IntentExample(id=370, text="Skip the spider drill today", intent="study.skip"),
+    IntentExample(id=371, text="Not practising the scales today, skip it", intent="study.skip"),
+    IntentExample(id=372, text="Postpone my recursion practice until tomorrow", intent="study.skip"),
+
     # --- unknown ---
     IntentExample(id=141, text="What's the weather like today?", intent="weather.current"),
     IntentExample(id=142, text="Tell me a joke", intent="unknown"),

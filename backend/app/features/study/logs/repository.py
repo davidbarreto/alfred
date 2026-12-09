@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.study.logs.tables import StudyPracticeLog
 from app.features.study.plans.tables import StudyPlan, StudyPlanItem
+from app.features.study.tracks.tables import StudyTrack
 
 
 class StudyLogRepository:
@@ -45,3 +46,16 @@ class StudyLogRepository:
             .where(StudyPracticeLog.done_at >= start, StudyPracticeLog.done_at < end)
         )
         return result.scalar_one()
+
+    async def get_recent_logs(self, limit: int, offset: int) -> list[tuple]:
+        """Newest first: (log, item, plan, track) rows."""
+        result = await self._session.execute(
+            select(StudyPracticeLog, StudyPlanItem, StudyPlan, StudyTrack)
+            .join(StudyPlanItem, StudyPlanItem.id == StudyPracticeLog.item_id)
+            .join(StudyPlan, StudyPlan.id == StudyPlanItem.plan_id)
+            .join(StudyTrack, StudyTrack.id == StudyPlan.track_id)
+            .order_by(StudyPracticeLog.done_at.desc(), StudyPracticeLog.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.all())

@@ -153,3 +153,13 @@ class TestToday:
 
     def test_requires_auth(self, client):
         assert client.get("/study/today").status_code == 403
+
+
+class TestRecentLogs:
+    def test_recent_logs_are_paginated(self, client, item_service):
+        item_service.get_recent_logs.return_value = []
+        assert client.get("/study/logs?limit=5&offset=10", headers=AUTH).json() == []
+        item_service.get_recent_logs.assert_awaited_once_with(5, 10)
+
+    def test_limit_is_capped(self, client):
+        assert client.get("/study/logs?limit=500", headers=AUTH).status_code == 422

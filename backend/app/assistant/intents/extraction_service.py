@@ -155,6 +155,18 @@ class MetricLogArgs(BaseModel):
     note: str | None = Field(default=None)
 
 
+class StudyLogArgs(BaseModel):
+    item: str = Field(description="The practice item the user did, as a short name from their wording, e.g. 'spider' or 'scales'.")
+    minutes: int | None = Field(default=None, description="Minutes practised, if mentioned. Omit if not.")
+    value: str | int | float | None = Field(default=None, description="A measured number such as BPM or a score, if mentioned. Omit if not.")
+    rating: str | None = Field(default=None, description="One of again, hard, good, easy, if the user says how it went ('felt good' is good, 'struggled' is hard). Omit if not said.")
+    note: str | None = Field(default=None)
+
+
+class StudySkipArgs(BaseModel):
+    item: str = Field(description="The practice item to skip, as a short name from the user's wording.")
+
+
 class TravelTripGetArgs(BaseModel):
     trip: str = Field(
         description=(
@@ -235,6 +247,8 @@ _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "metric.start": MetricStartArgs,
     "metric.stop": MetricStopArgs,
     "metric.log": MetricLogArgs,
+    "study.log": StudyLogArgs,
+    "study.skip": StudySkipArgs,
     "travel_trip.get": TravelTripGetArgs,
     "place.add": PlaceAddArgs,
     "place.grade": PlaceGradeArgs,

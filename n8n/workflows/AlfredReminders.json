@@ -14,7 +14,10 @@
       },
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [-320, 0],
+      "position": [
+        -320,
+        0
+      ],
       "id": "d1d1d1d1-0001-4000-8000-000000000001",
       "name": "Hourly 08:00-22:00"
     },
@@ -23,12 +26,12 @@
         "method": "GET",
         "sendHeaders": true,
         "headerParameters": {
-            "parameters": [
-                {
-                    "name": "X-Alfred-Client",
-                    "value": "n8n"
-                }
-            ]
+          "parameters": [
+            {
+              "name": "X-Alfred-Client",
+              "value": "n8n"
+            }
+          ]
         },
         "url": "http://api:8000/core/reminders/due",
         "authentication": "genericCredentialType",
@@ -37,7 +40,10 @@
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [-80, 0],
+      "position": [
+        -80,
+        0
+      ],
       "id": "d1d1d1d1-0002-4000-8000-000000000002",
       "name": "Get Due Reminders",
       "credentials": {
@@ -73,7 +79,10 @@
       },
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [160, 0],
+      "position": [
+        160,
+        0
+      ],
       "id": "d1d1d1d1-0003-4000-8000-000000000003",
       "name": "Has Content"
     },
@@ -87,10 +96,118 @@
       },
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [400, -80],
+      "position": [
+        400,
+        -80
+      ],
       "id": "d1d1d1d1-0004-4000-8000-000000000004",
       "name": "Send Message",
       "webhookId": "d1d1d1d1-0004-4000-8000-000000000099",
+      "credentials": {
+        "telegramApi": {
+          "id": "t63z4EHeYTEZtFAR",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "ab5018c1-6538-45d8-944f-9aae3aa46662",
+              "leftValue": "={{ $json.study_items.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        120
+      ],
+      "id": "e988eed3-b7fc-4a55-a559-2f0b3baee3c3",
+      "name": "Has Study Items"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "study_items",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        640,
+        100
+      ],
+      "id": "73a9d605-e196-44b6-9aad-cd6494daf4d4",
+      "name": "Split Study Items"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.description }} · {{ $json.minutes }} min ({{ $json.track }})",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Done",
+                    "additionalFields": {
+                      "callback_data": "=study;{{ $json.item_id }};done"
+                    }
+                  },
+                  {
+                    "text": "😅 Hard",
+                    "additionalFields": {
+                      "callback_data": "=study;{{ $json.item_id }};hard"
+                    }
+                  },
+                  {
+                    "text": "🌟 Easy",
+                    "additionalFields": {
+                      "callback_data": "=study;{{ $json.item_id }};easy"
+                    }
+                  },
+                  {
+                    "text": "⏭ Skip",
+                    "additionalFields": {
+                      "callback_data": "=study;{{ $json.item_id }};skip"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        100
+      ],
+      "id": "00377aea-26ae-4b98-b084-8539a9529146",
+      "name": "Send Study Item",
+      "webhookId": "c43fa0a8-ecf7-4822-b646-e6576dc73d68",
       "credentials": {
         "telegramApi": {
           "id": "t63z4EHeYTEZtFAR",
@@ -101,15 +218,65 @@
   ],
   "connections": {
     "Hourly 08:00-22:00": {
-      "main": [[{ "node": "Get Due Reminders", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Get Due Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Get Due Reminders": {
-      "main": [[{ "node": "Has Content", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Has Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Has Content": {
       "main": [
-        [{ "node": "Send Message", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Send Message",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Study Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
+      ]
+    },
+    "Has Study Items": {
+      "main": [
+        [
+          {
+            "node": "Split Study Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Split Study Items": {
+      "main": [
+        [
+          {
+            "node": "Send Study Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

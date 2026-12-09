@@ -1,10 +1,10 @@
 import datetime
 import logging
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.core.overload.service import OverloadService
-from app.features.core.pause.service import GlobalPauseService
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.calendar_events.service import CalendarEventService
 from app.features.planning import timeline
@@ -26,6 +26,9 @@ from app.features.study.tracks.service import StudyTrackService
 from app.shared.utils.time_text import weekday_key
 from app.shared.utils.timezone import local_today
 
+if TYPE_CHECKING:  # the pause service imports the reminders, which import this service
+    from app.features.core.pause.service import GlobalPauseService
+
 logger = logging.getLogger(__name__)
 
 _IDLE_DAYS = 7
@@ -39,7 +42,7 @@ class StudyTodayService:
         session: AsyncSession,
         event_service: CalendarEventService,
         overload_service: OverloadService,
-        pause_service: GlobalPauseService,
+        pause_service: "GlobalPauseService | None",
     ) -> None:
         self._budget = StudyBudgetService(session)
         self._items = StudyItemRepository(session)
@@ -77,7 +80,7 @@ class StudyTodayService:
         rows = await self._budget.track_budgets(today)
         week = await self._budget_read(today, rows)
         mode, reason = session.session_mode(
-            paused=await self._pause.is_paused(),
+            paused=self._pause is not None and await self._pause.is_paused(),
             rest_day=weekday_key(today) in settings.rest_days,
             busy_hours=await self._busy_hours(today),
             busy_day_hours=settings.busy_day_hours,

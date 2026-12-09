@@ -1,15 +1,94 @@
 import logging
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.features.study.plans.schemas import StudyPlanRead
-from app.features.study.plans.service import StudyPlanService
+from app.assistant.commands.handlers._utils import build_model, parse_tags
+from app.features.study.items.service import InvalidItemActionError, StudyItemService
+from app.features.study.logs.schemas import StudyLogCreate
+from app.features.study.plans.repository import PlanHasLogsError
+from app.features.study.plans.schemas import (
+    StudyPlanCreate,
+    StudyPlanItemCreate,
+    StudyPlanItemRead,
+    StudyPlanItemUpdate,
+    StudyPlanRead,
+)
+from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError, StudyPlanService
+from app.features.study.today.schemas import StudyBudgetRead, StudyTodayRead
+from app.features.study.today.service import StudyTodayService
+from app.features.study.tracks.schemas import (
+    StudyTrackRead,
+    StudyTrackSkillWrite,
+    StudyTrackUpdate,
+)
+from app.features.study.tracks.service import StudyTrackService
 
 logger = logging.getLogger(__name__)
 
 _PENDING_ITEMS_SHOWN = 5
+_RATINGS = {"again": 1, "hard": 2, "good": 3, "easy": 4, "1": 1, "2": 2, "3": 3, "4": 4}
+_PLAN_ACTIONS = ("activate", "complete", "abandon")
 
+
+@dataclass(frozen=True)
+class StudyServices:
+    plans: StudyPlanService
+    items: StudyItemService
+    today: StudyTodayService
+    tracks: StudyTrackService
+
+
+def _bad_request(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+
+def _conflict(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _text(arguments: dict[str, Any], key: str) -> str | None:
+    value = arguments.get(key)
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value or None
+
+
+def _int(arguments: dict[str, Any], key: str) -> int | None:
+    value = _text(arguments, key)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise _bad_request(f"{key} must be a whole number") from exc
+
+
+def _decimal(arguments: dict[str, Any], key: str) -> Decimal | None:
+    value = _text(arguments, key)
+    if value is None:
+        return None
+    try:
+        return Decimal(value)
+    except InvalidOperation as exc:
+        raise _bad_request(f"{key} must be a number") from exc
+
+
+def _rating(arguments: dict[str, Any]) -> int | None:
+    value = _text(arguments, "rating")
+    if value is None:
+        return None
+    rating = _RATINGS.get(value.lower())
+    if rating is None:
+        raise _bad_request("rating must be again, hard, good or easy (or 1-4)")
+    return rating
+
+
+# ---- formatting -------------------------------------------------------------
 
 def _plan_summary(plan: StudyPlanRead) -> dict[str, Any]:
     pending = [item.description for item in plan.items if not item.done]
@@ -37,15 +116,256 @@ def _format_overview(active: list[StudyPlanRead], backlog: list[StudyPlanRead]) 
     return "\n".join(lines)
 
 
-async def handle_study(command: str, arguments: dict[str, Any], plan_service: StudyPlanService) -> Any:
-    logger.debug("handle_study: command=%s args_keys=%s", command, list(arguments.keys()))
+def _item_line(item: StudyPlanItemRead) -> str:
+    cadence = f", {item.cadence_rule}" if item.cadence_rule else ""
+    return f"#{item.id} {item.description} ({item.kind}, {item.minutes} min{cadence})"
 
+
+def _format_today(today: StudyTodayRead) -> str:
+    lines = []
+    if today.mode == "none":
+        lines.append(f"No practice today: {today.reason}.")
+    elif not today.items:
+        lines.append("Nothing due to practise today.")
+    else:
+        header = f"Practice today (~{today.minutes} min)"
+        lines.append(f"{header}: {today.reason}" if today.reason else f"{header}:")
+        lines.extend(f"- #{i.item_id} {i.description} ({i.minutes} min, {i.track_name})" for i in today.items)
+    if today.review_due:
+        lines.append("Review due: " + ", ".join(today.review_due))
+    if today.idle_tracks:
+        lines.append("Nothing logged this week: " + ", ".join(today.idle_tracks))
+    return "\n".join(lines)
+
+
+def _format_budget(budget: StudyBudgetRead) -> str:
+    lines = [f"Week of {budget.week_start}: {budget.logged}/{budget.weekly_minutes} min logged, "
+             f"{budget.committed} min committed"]
+    for track in budget.tracks:
+        flag = " (paused)" if track.paused else ""
+        lines.append(f"- {track.name}{flag}: {track.logged}/{track.share} min logged, {track.committed} committed")
+    return "\n".join(lines)
+
+
+def _track_summary(track: StudyTrackRead, skills: list, review_due: bool) -> dict[str, Any]:
+    return {
+        "id": track.id, "name": track.name, "active": track.is_active, "weekly_minutes": track.weekly_minutes,
+        "review_every_days": track.review_every_days, "level_scale": track.level_scale,
+        "paused_until": track.paused_until.isoformat() if track.paused_until else None, "review_due": review_due,
+        "skills": [{"name": s.name, "level": s.level, "note": s.note} for s in skills],
+    }
+
+
+# ---- resolving references ---------------------------------------------------
+
+async def _item(arguments: dict[str, Any], services: StudyServices) -> StudyPlanItemRead:
+    """The item a command names: an id, or a fragment of its description (it must match exactly one open item)."""
+    ref = _text(arguments, "item")
+    if ref is None:
+        raise _bad_request("item is required (an id or part of its description)")
+    if ref.isdigit():
+        item = await services.items.get_item(int(ref))
+        if item is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Study item {ref} not found")
+        return item
+    matches = await services.items.find_open_items(ref)
+    if not matches:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No open study item matches {ref!r}")
+    exact = [m for m in matches if m.description.lower() == ref.lower()]
+    if len(exact) == 1:
+        return exact[0]
+    if len(matches) > 1:
+        raise _conflict("Several items match: " + "; ".join(f"#{m.id} {m.description}" for m in matches))
+    return matches[0]
+
+
+async def _track(arguments: dict[str, Any], services: StudyServices) -> StudyTrackRead:
+    ref = _text(arguments, "track")
+    if ref is None:
+        raise _bad_request("track is required (an id or a name)")
+    tracks = await services.tracks.get_tracks()
+    if ref.isdigit():
+        matches = [t for t in tracks if t.id == int(ref)]
+    else:
+        matches = [t for t in tracks if t.name.lower() == ref.lower()]
+    if not matches:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Study track {ref!r} not found")
+    return matches[0]
+
+
+def _item_fields(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Item fields shared by item_add and item_update; only the ones given."""
+    fields: dict[str, Any] = {}
+    for key in ("description", "url", "material", "role", "objective", "target_unit", "comparator", "reason"):
+        if (value := _text(arguments, key)) is not None:
+            fields[key] = value
+    if (minutes := _int(arguments, "minutes")) is not None:
+        fields["minutes"] = minutes
+    if (cadence := _text(arguments, "cadence")) is not None:
+        fields["cadence_rule"] = cadence
+    if (target := _decimal(arguments, "target")) is not None:
+        fields["target"] = target
+    return fields
+
+
+# ---- handler ----------------------------------------------------------------
+
+async def handle_study(
+    command: str, arguments: dict[str, Any], services: StudyServices, source: str | None = None
+) -> Any:
+    logger.debug("handle_study: command=%s args_keys=%s", command, list(arguments.keys()))
+    try:
+        return await _dispatch(command, arguments, services, "mcp" if source == "mcp" else "telegram")
+    except (InvalidItemActionError, InvalidPlanTransitionError, PlanDoesNotFitError, PlanHasLogsError) as exc:
+        raise _conflict(getattr(exc, "note", None) or str(exc)) from exc
+
+
+async def _dispatch(command: str, arguments: dict[str, Any], services: StudyServices, log_source: str) -> Any:
     if command == "plans":
-        overview = await plan_service.get_overview()
+        overview = await services.plans.get_overview()
         return {
             "active": [_plan_summary(plan) for plan in overview.active],
             "backlog": [_plan_summary(plan) for plan in overview.backlog],
             "message": _format_overview(overview.active, overview.backlog),
+        }
+
+    if command == "today":
+        today = await services.today.get_today()
+        return {**today.model_dump(mode="json"), "message": _format_today(today)}
+
+    if command == "budget":
+        budget = await services.today.get_budget()
+        return {**budget.model_dump(mode="json"), "message": _format_budget(budget)}
+
+    if command == "log":
+        item = await _item(arguments, services)
+        done_at = None
+        if (raw := _text(arguments, "done_at")) is not None:
+            try:
+                done_at = datetime.fromisoformat(raw)
+            except ValueError as exc:
+                raise _bad_request("done_at must be an ISO date/time, e.g. 2026-12-09T18:30") from exc
+        data = build_model(
+            StudyLogCreate, done_at=done_at, minutes=_int(arguments, "minutes"), value=_decimal(arguments, "value"),
+            rating=_rating(arguments), note=_text(arguments, "note"),
+        )
+        log = await services.items.log_item(item.id, data, log_source)
+        return {"id": log.id, "item_id": item.id, "message": f"Logged: {item.description}"}
+
+    if command == "skip":
+        item = await _item(arguments, services)
+        await services.items.skip_item(item.id)
+        return {"item_id": item.id, "message": f"Skipped until tomorrow: {item.description}"}
+
+    if command == "item_add":
+        plan_id = _int(arguments, "plan")
+        if plan_id is None or await services.plans.get_plan(plan_id) is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found: give its id")
+        fields = _item_fields({**arguments, "description": arguments.get("description")})
+        if (kind := _text(arguments, "kind")) is not None:
+            fields["kind"] = kind
+        data = build_model(StudyPlanItemCreate, **fields)
+        item = await services.items.create_item(plan_id, data)
+        return {"id": item.id, "message": f"Added {_item_line(item)} to plan #{plan_id}"}
+
+    if command == "item_update":
+        item = await _item(arguments, services)
+        fields = _item_fields(arguments)
+        if not fields:
+            raise _bad_request("Nothing to change: give at least one field")
+        updated = await services.items.update_item(item.id, build_model(StudyPlanItemUpdate, **fields))
+        return {"id": item.id, "message": f"Updated {_item_line(updated)}"}
+
+    if command == "item_reached":
+        item = await _item(arguments, services)
+        updated = await services.items.mark_objective_reached(item.id)
+        return {"id": item.id, "message": f"Objective reached, now in maintenance: {updated.description}"}
+
+    if command == "item_retire":
+        item = await _item(arguments, services)
+        await services.items.retire_item(item.id)
+        return {"id": item.id, "message": f"Retired: {item.description}"}
+
+    if command == "plan_add":
+        title = _text(arguments, "title")
+        track = await _track(arguments, services)
+        goal = _text(arguments, "goal")
+        if title is None or goal is None:
+            raise _bad_request("title and --goal are required")
+        data = build_model(
+            StudyPlanCreate, track_id=track.id, title=title, goal=goal,
+            priority=_text(arguments, "priority") or "medium", tags=parse_tags(_text(arguments, "tags")),
+        )
+        plan = await services.plans.create_plan(data)
+        note = f" Waiting in the backlog: {plan.fit_note}" if plan.status == "backlog" and plan.fit_note else ""
+        return {"id": plan.id, "status": plan.status, "message": f"Plan #{plan.id} {plan.title} is {plan.status}.{note}"}
+
+    if command == "plan_action":
+        plan_id = _int(arguments, "plan")
+        action = (_text(arguments, "verb") or "").lower()
+        if plan_id is None or action not in _PLAN_ACTIONS:
+            raise _bad_request(f"give a plan id and an action: {', '.join(_PLAN_ACTIONS)}")
+        plan = await getattr(services.plans, f"{action}_plan")(plan_id)
+        if plan is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
+        return {"id": plan.id, "status": plan.status, "message": f"Plan #{plan.id} {plan.title} is now {plan.status}"}
+
+    if command == "tracks":
+        due = set(await services.tracks.get_review_due())
+        tracks = await services.tracks.get_tracks()
+        summaries = [
+            _track_summary(t, await services.tracks.get_skills(t.id), t.name in due) for t in tracks
+        ]
+        lines = [
+            f"- #{s['id']} {s['name']}: " + (f"{s['weekly_minutes']} min/week" if s["weekly_minutes"] else "even share")
+            + (", review due" if s["review_due"] else "")
+            + (f", paused until {s['paused_until']}" if s["paused_until"] else "")
+            for s in summaries
+        ]
+        return {"tracks": summaries, "message": "\n".join(lines) or "No study tracks."}
+
+    if command == "track_update":
+        track = await _track(arguments, services)
+        changes: dict[str, Any] = {}
+        if (value := _text(arguments, "minutes")) is not None:
+            changes["weekly_minutes"] = None if value.lower() == "none" else _int(arguments, "minutes")
+        if (value := _text(arguments, "pause_until")) is not None:
+            try:
+                changes["paused_until"] = None if value.lower() == "none" else date.fromisoformat(value)
+            except ValueError as exc:
+                raise _bad_request("pause_until must be YYYY-MM-DD or none") from exc
+        if (review_days := _int(arguments, "review_days")) is not None:
+            changes["review_every_days"] = review_days
+        if (scale := _text(arguments, "scale")) is not None:
+            changes["level_scale"] = scale
+        if not changes:
+            raise _bad_request("Nothing to change: give --minutes, --pause-until, --review-days or --scale")
+        updated = await services.tracks.update_track(track.id, build_model(StudyTrackUpdate, **changes))
+        return {"id": updated.id, "message": f"Updated track {updated.name}"}
+
+    if command == "skill_set":
+        track = await _track(arguments, services)
+        data = build_model(
+            StudyTrackSkillWrite, name=_text(arguments, "skill") or "", level=_text(arguments, "level") or "",
+            note=_text(arguments, "note"),
+        )
+        skill = await services.tracks.set_skill(track.id, data)
+        return {"id": skill.id, "message": f"{track.name}: {skill.name} is level {skill.level}"}
+
+    if command == "review_add":
+        track = await _track(arguments, services)
+        note = _text(arguments, "note")
+        if note is None:
+            raise _bad_request("note is required: what the review decided and why")
+        await services.tracks.add_review_note(track.id, note)
+        return {"track_id": track.id, "message": f"Review noted for {track.name}"}
+
+    if command == "reviews":
+        track = await _track(arguments, services)
+        notes = await services.tracks.get_review_notes(track.id)
+        return {
+            "reviews": [n.model_dump(mode="json") for n in notes],
+            "message": "\n".join(f"- {n.reviewed_at:%Y-%m-%d}: {n.note}" for n in notes) or "No reviews yet.",
         }
 
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown study command: {command}")

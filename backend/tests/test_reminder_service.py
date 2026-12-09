@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -51,13 +52,21 @@ def mock_task_service():
     return service
 
 
+def _today(items=(), minutes=0, review_due=(), idle=()):
+    return SimpleNamespace(
+        items=[
+            SimpleNamespace(item_id=i, description=f"Item {i}", minutes=m, track_name="Guitar") for i, m in items
+        ],
+        minutes=minutes, review_due=list(review_due), idle_tracks=list(idle),
+    )
+
+
 @pytest.fixture(autouse=True)
-def mock_study_plan_service():
-    # Autoused so every existing test (none of which cares about study plans) doesn't
-    # have to patch this collaborator individually; study-plan-specific tests override
-    # get_active_plans' return value via this fixture.
-    with patch("app.features.core.reminders.service.StudyPlanService") as MockService:
-        MockService.return_value.get_active_plans = AsyncMock(return_value=[])
+def mock_study_today_service():
+    # Autoused so every existing test (none of which cares about study) doesn't have to patch this
+    # collaborator individually; study-specific tests set get_today's return value via this fixture.
+    with patch("app.features.core.reminders.service.StudyTodayService") as MockService:
+        MockService.return_value.get_today = AsyncMock(return_value=_today())
         yield MockService
 
 
@@ -962,21 +971,8 @@ class TestBuildDueDigestEventsAndShopping:
         assert digest.text == ""
 
 
-def _make_plan_item(is_done=False):
-    item = MagicMock()
-    item.done = is_done
-    return item
-
-
-def _make_plan(id=1, items=None):
-    plan = MagicMock()
-    plan.id = id
-    plan.items = items if items is not None else [_make_plan_item()]
-    return plan
-
-
-async def _digest_with_plans(mock_session, mock_task_service, mock_study_plan_service, plans, reminded=False):
-    mock_study_plan_service.return_value.get_active_plans = AsyncMock(return_value=plans)
+async def _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today, reminded=False):
+    mock_study_today_service.return_value.get_today = AsyncMock(return_value=today)
     with (
         patch("app.features.core.reminders.service.CalendarEventService") as MockEventService,
         patch("app.features.core.reminders.service.ShoppingRepository") as MockShoppingRepo,
@@ -992,45 +988,43 @@ async def _digest_with_plans(mock_session, mock_task_service, mock_study_plan_se
     return digest, MockWMRepo.return_value.upsert
 
 
-class TestBuildDueDigestStudyPlans:
-    async def test_counts_active_plans_with_open_items(
-        self, mock_session, mock_task_service, mock_study_plan_service
+class TestBuildDueDigestStudy:
+    async def test_lists_the_session_with_its_items_for_the_buttons(
+        self, mock_session, mock_task_service, mock_study_today_service
     ):
-        plans = [
-            _make_plan(id=1),
-            _make_plan(id=2, items=[_make_plan_item(is_done=True), _make_plan_item()]),
-            _make_plan(id=3, items=[_make_plan_item(is_done=True)]),
-        ]
+        today = _today(items=[(5, 15), (6, 10)], minutes=25)
 
-        digest, upsert = await _digest_with_plans(mock_session, mock_task_service, mock_study_plan_service, plans)
+        digest, upsert = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today)
 
-        assert "You have open items in 2 study plan(s)" in digest.text
-        upsert.assert_awaited_once()
+        assert "Practice today (~25 min)" in digest.text
+        assert [(i.item_id, i.minutes, i.track) for i in digest.study_items] == [(5, 15, "Guitar"), (6, 10, "Guitar")]
         assert upsert.call_args[0][0].key == f"reminder:study_plans:0:{NOW.date().isoformat()}"
 
-    async def test_no_line_when_every_active_plan_is_done(
-        self, mock_session, mock_task_service, mock_study_plan_service
-    ):
-        plans = [_make_plan(items=[_make_plan_item(is_done=True)])]
+    async def test_no_line_when_nothing_is_due(self, mock_session, mock_task_service, mock_study_today_service):
+        digest, upsert = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, _today())
 
-        digest, upsert = await _digest_with_plans(mock_session, mock_task_service, mock_study_plan_service, plans)
-
-        assert "study plan" not in digest.text
+        assert "Practice today" not in digest.text and digest.study_items == []
         upsert.assert_not_awaited()
 
-    async def test_no_line_without_active_plans(self, mock_session, mock_task_service, mock_study_plan_service):
-        digest, upsert = await _digest_with_plans(mock_session, mock_task_service, mock_study_plan_service, [])
-
-        assert "study plan" not in digest.text
-        upsert.assert_not_awaited()
-
-    async def test_sent_at_most_once_a_day(self, mock_session, mock_task_service, mock_study_plan_service):
-        digest, upsert = await _digest_with_plans(
-            mock_session, mock_task_service, mock_study_plan_service, [_make_plan()], reminded=True
+    async def test_sent_at_most_once_a_day(self, mock_session, mock_task_service, mock_study_today_service):
+        digest, upsert = await _digest_with_study(
+            mock_session, mock_task_service, mock_study_today_service, _today(items=[(5, 15)], minutes=15),
+            reminded=True,
         )
 
-        assert "study plan" not in digest.text
+        assert "Practice today" not in digest.text and digest.study_items == []
         upsert.assert_not_awaited()
+
+    async def test_review_due_and_idle_tracks_get_their_own_lines(
+        self, mock_session, mock_task_service, mock_study_today_service
+    ):
+        today = _today(review_due=["Guitar"], idle=["CS"])
+
+        digest, upsert = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today)
+
+        assert "Review due: Guitar" in digest.text
+        assert "Nothing practised this week: CS" in digest.text
+        assert digest.study_items == []
 
 
 async def _build_digest(mock_session, mock_task_service, reminded_keys=()):

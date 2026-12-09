@@ -170,3 +170,17 @@ class TestActions:
         service._repo.get_item.return_value = _orm()
         await service.update_item(1, StudyPlanItemUpdate(cadence_rule="FREQ=WEEKLY;BYDAY=MO"))
         assert service._repo.update_item.call_args.args[1]["due_at"] is not None
+
+
+class TestRecentLogs:
+    async def test_rows_carry_item_plan_and_track_and_default_the_minutes(self, service):
+        log = MagicMock(id=1, done_at=datetime(2026, 12, 9, 9, 0), minutes=None, value=None, rating=3, source="portal", note=None)
+        item = MagicMock(id=5, description="Spider", minutes=15)
+        plan = MagicMock(id=1, title="Speed")
+        track = MagicMock(id=2)
+        track.name = "Guitar"
+        service._logs.get_recent_logs.return_value = [(log, item, plan, track)]
+
+        rows = await service.get_recent_logs(20, 0)
+
+        assert (rows[0].item_description, rows[0].track_name, rows[0].minutes) == ("Spider", "Guitar", 15)

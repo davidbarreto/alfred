@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.study.items.repository import StudyItemRepository
 from app.features.study.logs.repository import StudyLogRepository
-from app.features.study.logs.schemas import StudyLogCreate, StudyLogRead
+from app.features.study.logs.schemas import StudyLogCreate, StudyLogEntryRead, StudyLogRead
 from app.features.study.plans.schemas import (
     ITEM_CREATE_FIELDS,
     StudyPlanItemCreate,
@@ -34,6 +34,10 @@ class StudyItemService:
     async def get_item(self, item_id: int) -> StudyPlanItemRead | None:
         orm = await self._repo.get_item(item_id)
         return StudyPlanItemRead.model_validate(orm) if orm else None
+
+    async def find_open_items(self, text: str) -> list[StudyPlanItemRead]:
+        """Open items of active plans matching a description fragment (for naming an item in a command)."""
+        return [StudyPlanItemRead.model_validate(o) for o in await self._repo.search_open_items(text)]
 
     async def create_item(self, plan_id: int, data: StudyPlanItemCreate) -> StudyPlanItemRead:
         fields = {name: getattr(data, name) for name in ITEM_CREATE_FIELDS}
@@ -112,3 +116,14 @@ class StudyItemService:
     async def get_logs(self, item_id: int, limit: int = 50) -> list[StudyLogRead]:
         return [StudyLogRead.model_validate(log) for log in await self._logs.get_logs(item_id, limit)]
 
+
+    async def get_recent_logs(self, limit: int = 20, offset: int = 0) -> list[StudyLogEntryRead]:
+        rows = await self._logs.get_recent_logs(limit, offset)
+        return [
+            StudyLogEntryRead(
+                id=log.id, item_id=item.id, item_description=item.description, plan_id=plan.id, plan_title=plan.title,
+                track_id=track.id, track_name=track.name, done_at=log.done_at, minutes=log.minutes or item.minutes,
+                value=log.value, rating=log.rating, source=log.source, note=log.note,
+            )
+            for log, item, plan, track in rows
+        ]

@@ -133,6 +133,7 @@ from app.features.metrics.series.service import MetricSeriesService
 from app.features.metrics.stats.service import MetricStatsService
 from app.features.metrics.tags.service import MetricTagService
 from app.assistant.commands.handlers.place import PlaceServices
+from app.assistant.commands.handlers.study import StudyServices
 from app.assistant.commands.handlers.travel import TravelServices
 from app.features.travel.calendar_import.service import CalendarImportService
 from app.features.travel.default_tags import TripDefaultTagService
@@ -682,6 +683,15 @@ async def get_study_today_service(
         pause_service=get_global_pause_service(session),
     )
 
+async def get_study_services(
+    session: AsyncSession = Depends(get_session),
+    today_service: StudyTodayService = Depends(get_study_today_service),
+) -> StudyServices:
+    return StudyServices(
+        plans=StudyPlanService(session), items=StudyItemService(session), today=today_service,
+        tracks=StudyTrackService(session),
+    )
+
 def get_study_settings_service(session: AsyncSession = Depends(get_session)) -> StudySettingsService:
     return StudySettingsService(session)
 
@@ -1042,6 +1052,7 @@ TripDefaultTagServiceDep = Annotated[TripDefaultTagService, Depends(get_trip_def
 CalendarImportServiceDep = Annotated[CalendarImportService, Depends(get_calendar_import_service)]
 TravelServicesDep = Annotated[TravelServices, Depends(get_travel_services)]
 PlaceServicesDep = Annotated[PlaceServices, Depends(get_place_services)]
+StudyServicesDep = Annotated[StudyServices, Depends(get_study_services)]
 ChecklistServiceDep = Annotated[ChecklistService, Depends(get_checklist_service)]
 TripSnoozeServiceDep = Annotated[TripSnoozeService, Depends(get_trip_snooze_service)]
 TripForecastServiceDep = Annotated[TripForecastService, Depends(get_trip_forecast_service)]

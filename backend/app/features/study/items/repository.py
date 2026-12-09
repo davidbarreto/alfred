@@ -38,3 +38,19 @@ class StudyItemRepository:
             setattr(item, name, value)
         await self._session.commit()
         return await self.get_item(item.id)
+
+    async def search_open_items(self, text: str, limit: int = 10) -> list[StudyPlanItem]:
+        """Open items whose description contains `text` (case-insensitive)."""
+        result = await self._session.execute(
+            select(StudyPlanItem)
+            .join(StudyPlan, StudyPlan.id == StudyPlanItem.plan_id)
+            .options(selectinload(StudyPlanItem.plan))
+            .where(
+                StudyPlan.status == "active",
+                StudyPlanItem.retired_at.is_(None),
+                StudyPlanItem.description.ilike(f"%{text}%"),
+            )
+            .order_by(StudyPlanItem.id)
+            .limit(limit)
+        )
+        return list(result.scalars().all())

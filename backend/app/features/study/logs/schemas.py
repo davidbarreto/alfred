@@ -25,3 +25,21 @@ class StudyLogRead(BaseModel):
     note: str | None
 
     model_config = {"from_attributes": True}
+
+
+class StudyLogEntryRead(BaseModel):
+    """A log row with where it belongs, for the practice log page."""
+
+    id: int
+    item_id: int
+    item_description: str
+    plan_id: int
+    plan_title: str
+    track_id: int
+    track_name: str
+    done_at: datetime
+    minutes: int
+    value: Decimal | None
+    rating: int | None
+    source: str
+    note: str | None

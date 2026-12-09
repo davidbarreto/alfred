@@ -5,10 +5,20 @@ from pydantic import BaseModel
 from app.features.core.settings.metadata import setting
 
 
+class StudyReminderItem(BaseModel):
+    """One practice item of today's session; the Telegram workflow sends it with Done / Hard / Easy / Skip buttons."""
+
+    item_id: int
+    description: str
+    minutes: int
+    track: str
+
+
 class ReminderDigest(BaseModel):
     date: date
     has_content: bool
     text: str
+    study_items: list[StudyReminderItem] = []
 
 
 class ReminderSettingsRead(BaseModel):

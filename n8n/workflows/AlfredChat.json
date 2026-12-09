@@ -1104,13 +1104,13 @@
                             "row": {
                                 "buttons": [
                                     {
-                                        "text": "\u2705 I know",
+                                        "text": "✅ I know",
                                         "additionalFields": {
                                             "callback_data": "=know;{{ $json.review_track_id }};{{ $json.review_chunk_id }};3"
                                         }
                                     },
                                     {
-                                        "text": "\u274c Don't know",
+                                        "text": "❌ Don't know",
                                         "additionalFields": {
                                             "callback_data": "=dont_know;{{ $json.review_track_id }};{{ $json.review_chunk_id }};1"
                                         }
@@ -1773,7 +1773,7 @@
         {
             "parameters": {
                 "chatId": "={{ $('Message Trigger').item.json.message?.chat?.id?.toString() || $('Message Trigger').item.json.callback_query?.message?.chat?.id?.toString() }}",
-                "text": "=Review session complete. \ud83c\udf89",
+                "text": "=Review session complete. 🎉",
                 "additionalFields": {
                     "appendAttribution": false
                 }
@@ -1830,7 +1830,7 @@
                         {
                             "id": "cad0b558-9e3f-4838-b4ac-144423bc5f15",
                             "name": "feedback_text",
-                            "value": "={{ ($json.quality_score != null ? 'Score: ' + Math.round($json.quality_score) + '/100\\n' : '') + ($json.ai_feedback_json?.summary || 'Got it \u2014 nice work.') + ($json.ai_feedback_json?.tip ? '\\nTip: ' + $json.ai_feedback_json.tip : '') }}",
+                            "value": "={{ ($json.quality_score != null ? 'Score: ' + Math.round($json.quality_score) + '/100\\n' : '') + ($json.ai_feedback_json?.summary || 'Got it — nice work.') + ($json.ai_feedback_json?.tip ? '\\nTip: ' + $json.ai_feedback_json.tip : '') }}",
                             "type": "string"
                         }
                     ]
@@ -2164,6 +2164,127 @@
             ],
             "id": "45bb04fe-9673-42f4-947e-e4a002eb1e6c",
             "name": "Set Intents (Empty)"
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "options": {
+                        "caseSensitive": true,
+                        "leftValue": "",
+                        "typeValidation": "strict",
+                        "version": 2
+                    },
+                    "conditions": [
+                        {
+                            "id": "513730fc-909d-45c3-bf26-4689ee0bdd91",
+                            "leftValue": "={{ $json.callback_query.data }}",
+                            "rightValue": "study;",
+                            "operator": {
+                                "type": "string",
+                                "operation": "startsWith"
+                            }
+                        }
+                    ],
+                    "combinator": "and"
+                },
+                "options": {}
+            },
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 2.2,
+            "position": [
+                -800,
+                360
+            ],
+            "id": "a851a5a3-dd6f-4e74-98b4-e10493b70b9d",
+            "name": "Is Study Callback"
+        },
+        {
+            "parameters": {
+                "resource": "callback",
+                "queryId": "={{ $json.callback_query.id }}",
+                "additionalFields": {
+                    "text": "Logged"
+                }
+            },
+            "type": "n8n-nodes-base.telegram",
+            "typeVersion": 1.2,
+            "position": [
+                -656,
+                360
+            ],
+            "id": "5b0e8326-56cf-4485-81b7-e0cda22b0532",
+            "name": "Answer Study Callback",
+            "webhookId": "e6c8e718-deef-48fc-a1e9-44fea2cf4fae",
+            "credentials": {
+                "telegramApi": {
+                    "id": "t63z4EHeYTEZtFAR",
+                    "name": "Telegram account"
+                }
+            },
+            "onError": "continueErrorOutput"
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "X-Alfred-Client",
+                            "value": "n8n"
+                        }
+                    ]
+                },
+                "url": "={{ 'http://api:8000/study/items/' + $('Message Trigger').item.json.callback_query.data.split(';')[1] + ($('Message Trigger').item.json.callback_query.data.split(';')[2] === 'skip' ? '/skip' : '/log') }}",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpBearerAuth",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={{ JSON.stringify({ rating: ({ done: 3, hard: 2, easy: 4 })[$('Message Trigger').item.json.callback_query.data.split(';')[2]] }) }}",
+                "options": {}
+            },
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.4,
+            "position": [
+                -480,
+                360
+            ],
+            "id": "2dfed74a-8b1e-4282-a61c-f00241c25704",
+            "name": "Log Study Practice",
+            "credentials": {
+                "httpBearerAuth": {
+                    "id": "oj5Yf1MhLsryeSrX",
+                    "name": "Bearer Auth account"
+                }
+            },
+            "onError": "continueErrorOutput"
+        },
+        {
+            "parameters": {
+                "resource": "message",
+                "operation": "editMessageText",
+                "chatId": "={{ $('Message Trigger').item.json.callback_query.message.chat.id.toString() }}",
+                "messageId": "={{ $('Message Trigger').item.json.callback_query.message.message_id }}",
+                "text": "={{ ($('Message Trigger').item.json.callback_query.data.split(';')[2] === 'skip' ? '⏭ ' : '✅ ') + $('Message Trigger').item.json.callback_query.message.text }}",
+                "additionalFields": {
+                    "appendAttribution": false
+                }
+            },
+            "type": "n8n-nodes-base.telegram",
+            "typeVersion": 1.2,
+            "position": [
+                -304,
+                360
+            ],
+            "id": "b80792b4-b5ad-4535-bad1-741157714f83",
+            "name": "Edit Study Message",
+            "webhookId": "06c306a0-1fda-4297-a69c-762aa0580021",
+            "credentials": {
+                "telegramApi": {
+                    "id": "t63z4EHeYTEZtFAR",
+                    "name": "Telegram account"
+                }
+            }
         }
     ],
     "pinData": {},
@@ -2197,7 +2318,7 @@
                 ],
                 [
                     {
-                        "node": "Answer Query a callback",
+                        "node": "Is Study Callback",
                         "type": "main",
                         "index": 0
                     }
@@ -3007,6 +3128,60 @@
                 [
                     {
                         "node": "Send Message",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Is Study Callback": {
+            "main": [
+                [
+                    {
+                        "node": "Answer Study Callback",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Answer Query a callback",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Answer Study Callback": {
+            "main": [
+                [
+                    {
+                        "node": "Log Study Practice",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Set Error Message",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Log Study Practice": {
+            "main": [
+                [
+                    {
+                        "node": "Edit Study Message",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Set Error Message",
                         "type": "main",
                         "index": 0
                     }

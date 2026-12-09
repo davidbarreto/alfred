@@ -888,6 +888,78 @@ class TestVisitEvents:
         assert "ti-calendar-event" in html and 'data-event="77"' in html
 
 
+class TestTripPageLayout:
+    """The trip page keeps text short: icons for warnings, one menu for the head actions, a section bar."""
+
+    def _html(self, client, mock_api, **kw):
+        _route(mock_api, {"/travel/trips/1": _detail(**kw), "/travel/places": [], "/travel/trips/1/costs": None})
+        return client.get("/travel/1").text
+
+    def test_head_actions_live_in_one_menu_and_keep_their_ids(self, client, mock_api):
+        html = self._html(client, mock_api)
+        menu = html[html.index('aria-label="Trip actions"'):html.index('id="generate-checklist-msg"')]
+        for needle in ("/travel/1/print", "/travel/1/recap", "map.csv", 'id="import-calendar"', 'id="generate-checklist"',
+                       'id="edit-trip-btn"', 'id="delete-trip"'):
+            assert needle in menu
+
+    def test_warning_text_is_behind_an_icon_not_printed_in_the_row(self, client, mock_api):
+        html = self._html(client, mock_api)
+        assert 'class="warn-btn"' in html and "text-amber-900" not in html
+        assert 'data-pop-title="Heads up"' in html and 'id="pop-dialog"' in html
+
+    def test_section_bar_links_the_main_sections(self, client, mock_api):
+        html = self._html(client, mock_api)
+        for anchor in ("#timeline-card", "#itinerary", "#legs", "#stays"):
+            assert f'href="{anchor}"' in html
+        assert 'id="legs"' in html and 'id="stays"' in html
+
+    def test_ongoing_trip_gets_a_primary_today_button_and_a_day_counter(self, client, mock_api, monkeypatch):
+        monkeypatch.setattr("app.routes.travel.local_today", lambda: date(2026, 12, 19))
+        html = self._html(client, mock_api, status="ongoing", start_date="2026-12-17", end_date="2026-12-21")
+        assert 'btn btn-sm btn-primary" href="/travel/1/today"' in html and "Day 3 of 5" in html
+
+
+class TestTripWhen:
+    def test_labels(self, monkeypatch):
+        from app.routes.travel import _trip_when
+
+        monkeypatch.setattr("app.routes.travel.local_today", lambda: date(2026, 12, 10))
+        assert _trip_when({"start_date": "2026-12-09", "end_date": "2026-12-12"}) == "Day 2 of 4"
+        assert _trip_when({"start_date": "2026-12-11", "end_date": "2026-12-12"}) == "Tomorrow"
+        assert _trip_when({"start_date": "2026-12-20", "end_date": "2026-12-22"}) == "In 10 days"
+        assert _trip_when({"start_date": "2026-12-01", "end_date": "2026-12-09"}) == "Ended yesterday"
+        assert _trip_when({"start_date": "2026-11-01", "end_date": "2026-11-10"}) == "Ended 30 days ago"
+        assert _trip_when({"start_date": "bad"}) == ""
+
+
+class TestCurrentTripLink:
+    def _trips(self, mock_api, ongoing, upcoming):
+        async def get(path, params=None):
+            return {"ongoing": ongoing, "upcoming": upcoming}.get(dict(params or []).get("status"), [])
+
+        mock_api["get"].side_effect = get
+
+    def test_goes_to_the_ongoing_trip_first(self, client, mock_api):
+        self._trips(mock_api, [{"id": 4}], [{"id": 9}])
+        response = client.get("/travel/current", follow_redirects=False)
+        assert response.status_code == 302 and response.headers["location"] == "/travel/4"
+
+    def test_falls_back_to_the_next_upcoming_trip(self, client, mock_api):
+        self._trips(mock_api, [], [{"id": 9}])
+        assert client.get("/travel/current", follow_redirects=False).headers["location"] == "/travel/9"
+
+    def test_today_variant_and_empty_fallback(self, client, mock_api):
+        self._trips(mock_api, [{"id": 4}], [])
+        assert client.get("/travel/current/today", follow_redirects=False).headers["location"] == "/travel/4/today"
+        self._trips(mock_api, [], [])
+        assert client.get("/travel/current", follow_redirects=False).headers["location"] == "/travel"
+
+    def test_list_page_links_to_it(self, client, mock_api):
+        _route(mock_api, {"/travel/trips": [], "/travel/tags": [], "/finance/tags": [], "/travel/settings": None,
+                          "/travel/trips/locations": {"cities": [], "countries": []}})
+        assert 'id="current-trip-link"' in client.get("/travel").text
+
+
 class TestTodayPage:
     def _today(self, **kw):
         item = {"kind": "leg", "at": "2026-12-18T10:00:00Z", "local": "2026-12-18T11:00:00", "timezone": "UTC",
@@ -1293,7 +1365,7 @@ class TestEventLinksPortal:
         visit = _visit(11)
         visit["calendar_event_id"] = None
         html = self._page(client, mock_api, visit, [{"kind": "no_calendar_event", "message": "m", "visit_id": 11}])
-        assert 'data-action="create"' in html and 'class="btn btn-xs btn-ghost link-event" data-kind="visits"' in html
+        assert 'data-action="create"' in html and 'class="link-event" data-kind="visits"' in html
 
     def test_mismatch_offers_both_directions_and_unlink(self, client, mock_api):
         visit = _visit(11)

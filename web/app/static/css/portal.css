@@ -725,3 +725,79 @@ html[data-theme="dark"] .text-\[\#3E9C42\] { color: var(--tint-green-text-2) !im
 html[data-theme="dark"] .border-\[\#3E9C42\] { border-color: var(--tint-green-text-2) !important; }
 html[data-theme="dark"] .text-\[\#2E7D32\] { color: var(--tint-green-text-3) !important; }
 html[data-theme="dark"] .bg-\[\#E9F5E9\]  { background-color: var(--tint-green-bg-2) !important; }
+
+/*
+ * Trip pages (travel_trip.html and its timeline rows): less text on screen, the detail one tap away.
+ * .warn-btn / .info-btn open the shared pop dialog; .warn-row marks a row with a warning by an amber
+ * edge instead of repeating the message; .row-menu is a small "more" popover; .trip-nav is the
+ * section bar that stays at the top while the page scrolls.
+ */
+.warn-btn, .info-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.5rem; height: 1.5rem; border-radius: 9999px; vertical-align: middle;
+  font-size: 0.95rem; line-height: 1; cursor: pointer;
+}
+.warn-btn { color: var(--tint-amber-text); background: var(--tint-amber-bg); }
+.info-btn { color: #9CA3AF; }
+.warn-btn:hover, .info-btn:hover { filter: brightness(0.95); }
+.warn-row { box-shadow: inset 3px 0 0 var(--tint-amber-text); padding-left: 0.5rem; border-radius: 0.25rem; }
+.trip-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.trip-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.trip-row-actions { display: flex; align-items: center; gap: 0.125rem; flex-shrink: 0; }
+
+.row-menu { position: relative; display: inline-block; }
+.row-menu > summary { list-style: none; cursor: pointer; }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu-pop {
+  position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 30;
+  min-width: 13rem; max-width: min(20rem, calc(100vw - 2rem)); padding: 0.375rem;
+  display: flex; flex-direction: column; gap: 0.0625rem;
+  background: var(--surface-card); border: 1px solid var(--surface-border);
+  border-radius: 0.75rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.row-menu-start .row-menu-pop { right: auto; left: 0; }
+.row-menu-pop > a, .row-menu-pop > button {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; text-align: left;
+  padding: 0.5rem 0.625rem; border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.2;
+  height: auto; min-height: 0; justify-content: flex-start; font-weight: 400;
+}
+.row-menu-pop > a:hover, .row-menu-pop > button:hover { background: rgba(128, 128, 128, 0.12); }
+.row-menu-pop .row-menu-label {
+  padding: 0.375rem 0.625rem 0.125rem; font-size: 0.6875rem; text-transform: uppercase;
+  letter-spacing: 0.04em; color: #9CA3AF;
+}
+.row-menu-pop .row-menu-sep { height: 1px; margin: 0.25rem 0.25rem; background: rgba(128, 128, 128, 0.2); }
+.row-menu-pop .row-menu-danger { color: #DC2626; }
+
+.trip-nav {
+  position: sticky; top: 0; z-index: 20; padding-block: 0.5rem;
+  background: var(--surface-page); border-bottom: 1px solid var(--surface-border);
+  margin-top: 0 !important;
+}
+.trip-nav a {
+  display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.3rem 0.7rem; border-radius: 9999px;
+  font-size: 0.75rem; font-weight: 500; white-space: nowrap; color: #4B5563;
+  background: rgba(128, 128, 128, 0.12);
+}
+.trip-nav a:hover { background: rgba(128, 128, 128, 0.22); }
+.trip-nav a.trip-nav-warn { color: var(--tint-amber-text-2); background: var(--tint-amber-bg); }
+.trip-section { scroll-margin-top: 3.5rem; }
+
+.trip-stat {
+  display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.625rem; border-radius: 9999px;
+  font-size: 0.75rem; font-weight: 500; background: rgba(128, 128, 128, 0.12); color: #374151;
+}
+a.trip-stat:hover { background: rgba(128, 128, 128, 0.22); }
+.trip-stat-warn { color: var(--tint-amber-text-2); background: var(--tint-amber-bg); }
+.trip-stat-warn:hover { filter: brightness(0.96); }
+
+.trip-hero { background: linear-gradient(135deg, rgba(55, 138, 221, 0.10), rgba(55, 138, 221, 0) 60%); }
+.trip-status { padding: 0.125rem 0.625rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.trip-status-ongoing { color: #15803D; background: #DCFCE7; }
+.trip-status-upcoming { color: #1D4ED8; background: #DBEAFE; }
+.trip-status-past { color: #6B7280; background: #F3F4F6; }
+html[data-theme="dark"] .trip-status-ongoing { color: #86EFAC; background: #14301F; }
+html[data-theme="dark"] .trip-status-upcoming { color: #93C5FD; background: #172A45; }
+html[data-theme="dark"] .trip-status-past { color: #9CA3AF; background: #26272B; }
+html[data-theme="dark"] .trip-nav a, html[data-theme="dark"] .trip-stat { color: #D1D5DB; }
+html[data-theme="dark"] .trip-nav a.trip-nav-warn, html[data-theme="dark"] .trip-stat-warn { color: var(--tint-amber-text); }

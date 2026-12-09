@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_travel_macros.html" import cost_chip, tx_button, charges_url %}
+{% from "_travel_macros.html" import cost_chip, tx_button, charges_url, warn_btn, info_btn, row_menu %}
 {% set active_page = "travel" %}
 {% block title %}{{ trip.name }}{% endblock %}
 
@@ -8,41 +8,56 @@
 
   <a href="/travel" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> All trips</a>
 
-  <div class="card bg-white">
-    <div class="card-body p-5 space-y-3">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h1 class="text-base font-semibold text-gray-900">{{ trip.name }}</h1>
+  <div class="card bg-white trip-hero" id="trip-header">
+    <div class="card-body p-4 sm:p-5 space-y-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="trip-status trip-status-{{ trip.status }}">{{ trip.status }}</span>
+            {% if when %}<span class="text-xs font-medium text-gray-600" id="trip-when">{{ when }}</span>{% endif %}
+          </div>
+          <h1 class="text-lg font-semibold leading-tight text-gray-900">{{ trip.name }}</h1>
           <p class="text-xs text-gray-500">{{ trip.start_date | short_date }} → {{ trip.end_date | short_date }}</p>
           {% if trip.travelers %}<p class="text-xs text-gray-500 whitespace-pre-line">{{ trip.travelers }}</p>{% endif %}
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="px-2 py-0.5 rounded-full text-xs font-medium
-            {% if trip.status == 'ongoing' %}text-green-700 bg-green-50{% elif trip.status == 'upcoming' %}text-blue-700 bg-blue-50{% else %}text-gray-500 bg-gray-100{% endif %}">{{ trip.status }}</span>
-          {% if trip.status == 'ongoing' %}<a class="btn btn-xs btn-outline" href="/travel/{{ trip.id }}/today">Today</a>{% endif %}
-          <a class="btn btn-xs btn-outline" href="/travel/{{ trip.id }}/print" target="_blank">Print</a>
-          <a class="btn btn-xs btn-outline" href="/travel/{{ trip.id }}/recap">Recap</a>
-          <div class="dropdown dropdown-end">
-            <label tabindex="0" class="btn btn-xs btn-outline"><i class="ti ti-map-pin"></i> Map pins</label>
-            <ul tabindex="0" class="dropdown-content menu menu-xs z-10 w-72 p-2 shadow bg-white rounded-box">
-              <li><a href="/travel/{{ trip.id }}/map.csv?scope=planned"><span>Planned<br><span class="text-[11px] text-gray-400">What is still ahead: the map to use during the trip</span></span></a></li>
-              <li><a href="/travel/{{ trip.id }}/map.csv?scope=visited"><span>Visited<br><span class="text-[11px] text-gray-400">What already happened: for your history map</span></span></a></li>
-              <li><a href="/travel/{{ trip.id }}/map.csv?scope=missed"><span>Missed<br><span class="text-[11px] text-gray-400">Visits you marked missed: places for next time</span></span></a></li>
-              <li><a href="/travel/{{ trip.id }}/map.csv"><span>All places<br><span class="text-[11px] text-gray-400">Everything, with a Status column to style by</span></span></a></li>
-              <li class="px-3 pt-1 text-[11px] text-gray-400 pointer-events-none">Import the CSV in Google My Maps (mymaps.google.com): Create a new map, Import, position by Address, title by Name.</li>
-            </ul>
-          </div>
-          <button class="btn btn-xs btn-outline" id="import-calendar">Import from calendar</button>
-          <button class="btn btn-xs btn-outline" id="generate-checklist" title="Create the template's tasks for this trip">Generate checklist</button>
-          {% if trip.default_tag_names or trip.stays %}<button class="btn btn-xs btn-outline" id="apply-tags" title="List the expenses in the trip's dates and choose which carry its tags, and in which city">Apply trip tags</button>{% endif %}
-          {% if trip.photo_album_url %}<a class="btn btn-xs btn-outline" id="trip-photos" href="{{ trip.photo_album_url }}" target="_blank" rel="noopener noreferrer"><i class="ti ti-photo"></i> {{ trip.photo_album_label }}</a>{% endif %}
-          <button class="btn btn-xs btn-outline" onclick="document.getElementById('edit-trip-wrap').classList.toggle('hidden')">Edit</button>
-          <button class="btn btn-xs btn-outline btn-error" id="delete-trip">Delete</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          {% if trip.status == 'ongoing' %}<a class="btn btn-sm btn-primary" href="/travel/{{ trip.id }}/today"><i class="ti ti-sun"></i> Today</a>{% endif %}
+          {% call row_menu(label='Trip actions', icon='ti-dots-vertical') %}
+          <a href="/travel/{{ trip.id }}/print" target="_blank"><i class="ti ti-printer"></i> Print itinerary</a>
+          <a href="/travel/{{ trip.id }}/recap"><i class="ti ti-list-details"></i> Recap</a>
+          {% if trip.photo_album_url %}<a id="trip-photos" href="{{ trip.photo_album_url }}" target="_blank" rel="noopener noreferrer"><i class="ti ti-photo"></i> {{ trip.photo_album_label }}</a>{% endif %}
+          <div class="row-menu-label">Map pins (CSV for Google My Maps)</div>
+          <a href="/travel/{{ trip.id }}/map.csv?scope=planned" title="What is still ahead: the map to use during the trip"><i class="ti ti-map-pin"></i> Planned</a>
+          <a href="/travel/{{ trip.id }}/map.csv?scope=visited" title="What already happened: for your history map"><i class="ti ti-map-pin-check"></i> Visited</a>
+          <a href="/travel/{{ trip.id }}/map.csv?scope=missed" title="Visits you marked missed: places for next time"><i class="ti ti-map-pin-off"></i> Missed</a>
+          <a href="/travel/{{ trip.id }}/map.csv" title="Everything, with a Status column to style by"><i class="ti ti-map-pins"></i> All places</a>
+          <div class="row-menu-sep"></div>
+          <button id="import-calendar"><i class="ti ti-calendar-plus"></i> Import from calendar</button>
+          <button id="generate-checklist" title="Create the template's tasks for this trip"><i class="ti ti-checklist"></i> Generate checklist</button>
+          {% if trip.default_tag_names or trip.stays %}<button id="apply-tags" title="List the expenses in the trip's dates and choose which carry its tags, and in which city"><i class="ti ti-tags"></i> Apply trip tags</button>{% endif %}
+          <div class="row-menu-sep"></div>
+          <button id="edit-trip-btn"><i class="ti ti-pencil"></i> Edit trip</button>
+          <button id="delete-trip" class="row-menu-danger"><i class="ti ti-trash"></i> Delete trip</button>
+          {% endcall %}
         </div>
       </div>
+
+      {% if trip.warnings or other_events or (costs and (costs.total.transaction_count or costs.tagged.transaction_count)) %}
+      <div class="flex flex-wrap items-center gap-1.5">
+        {% if trip.warnings %}<a id="warnings" href="/travel/{{ trip.id }}/warnings" class="trip-stat trip-stat-warn" title="Worth a look"><i class="ti ti-alert-triangle"></i> {{ trip.warnings|length }} warning{{ '' if trip.warnings|length == 1 else 's' }}</a>{% endif %}
+        {% if other_events %}<a id="other-events" href="/travel/{{ trip.id }}/warnings#other-events" class="trip-stat" title="{{ other_events|length }} other calendar event{{ '' if other_events|length == 1 else 's' }} during the trip"><i class="ti ti-calendar-off"></i> {{ other_events|length }} other event{{ '' if other_events|length == 1 else 's' }}</a>{% endif %}
+        {% if costs and (costs.total.transaction_count or costs.tagged.transaction_count) %}<a class="trip-stat" href="#trip-costs" title="What the trip cost"><i class="ti ti-coin-euro"></i> {{ costs.overall.total_eur | money }} €</a>{% endif %}
+      </div>
+      {% endif %}
+
       {% if trip.tags %}
       <div class="flex flex-wrap gap-1">{% for tag in trip.tags %}<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600">{{ tag }}</span>{% endfor %}</div>
       {% endif %}
+
+      {% if trip.notes or checklist_note or trip.checklist_note_id or trip.preferences or trip.default_tag_names %}
+      <details class="text-sm" id="trip-more">
+        <summary class="text-xs text-gray-500 cursor-pointer select-none"><i class="ti ti-notes"></i> Notes, preferences and tags</summary>
+        <div class="pt-2 space-y-2">
       {% if trip.notes %}<p class="text-sm text-gray-700 whitespace-pre-line">{{ trip.notes }}</p>{% endif %}
       {% if checklist_note %}
       <details id="checklist-note">
@@ -54,6 +69,9 @@
       {% endif %}
       {% if trip.preferences %}<p class="text-xs text-gray-500 whitespace-pre-line"><strong>Preferences:</strong> {{ trip.preferences }}</p>{% endif %}
       {% if trip.default_tag_names %}<p class="text-xs text-gray-400">Default tags (expenses, calendar events): {{ trip.default_tag_names }}</p>{% endif %}
+        </div>
+      </details>
+      {% endif %}
       <p class="text-xs text-gray-500" id="generate-checklist-msg"></p>
 
       <div id="edit-trip-wrap" class="hidden">
@@ -95,35 +113,127 @@
     </div>
   </div>
 
-  {% if other_events %}
-  <a class="card bg-amber-50 border border-amber-200 hover:bg-amber-100" id="other-events" href="/travel/{{ trip.id }}/warnings#other-events">
-    <div class="card-body p-4 flex-row items-center justify-between gap-3">
-      <p class="text-sm font-semibold text-amber-800"><i class="ti ti-calendar-off"></i> {{ other_events|length }} other calendar event{{ '' if other_events|length == 1 else 's' }} during the trip</p>
-      <i class="ti ti-chevron-right text-amber-700"></i>
-    </div>
-  </a>
-  {% endif %}
+  <nav class="trip-nav scroll-row" aria-label="Trip sections">
+    <a href="#timeline-card"><i class="ti ti-timeline"></i> Timeline</a>
+    <a href="#itinerary"><i class="ti ti-map-2"></i> Itinerary</a>
+    <a href="#legs"><i class="ti ti-plane"></i> Legs</a>
+    <a href="#stays"><i class="ti ti-bed"></i> Stays</a>
+    {% if forecast and forecast.mode != 'none' %}<a href="#forecast"><i class="ti ti-cloud"></i> Weather</a>{% endif %}
+    {% if costs and (costs.total.transaction_count or costs.tagged.transaction_count) %}<a href="#trip-costs"><i class="ti ti-coin-euro"></i> Cost</a>{% endif %}
+    <a href="#ideas"><i class="ti ti-bulb"></i> Ideas</a>
+    <a href="#tagged"><i class="ti ti-receipt"></i> Charges</a>
+  </nav>
 
-  {% if trip.warnings %}
-  <a class="card bg-amber-50 border border-amber-200 hover:bg-amber-100" id="warnings" href="/travel/{{ trip.id }}/warnings">
-    <div class="card-body p-4 flex-row items-center justify-between gap-3">
-      <p class="text-sm font-semibold text-amber-800"><i class="ti ti-alert-triangle"></i> Worth a look <span class="font-normal text-amber-700">{{ trip.warnings|length }} warning{{ '' if trip.warnings|length == 1 else 's' }}</span></p>
-      <i class="ti ti-chevron-right text-amber-700"></i>
-    </div>
-  </a>
-  {% endif %}
-
-  <!-- Two independent stacks from lg up (see .split): the trip as it unfolds on the left, bookings and plans on the right -->
+  <!-- Two independent stacks from lg up (see .split): the schedule on the left, the reference cards on the right. On a phone the left stack comes first. -->
   <div class="split">
   <div class="card-stack">
+  <div class="card bg-white trip-section" id="timeline-card">
+    <div class="card-body p-5 space-y-4" id="timeline">
+      <h2 class="text-sm font-semibold text-gray-900">Timeline</h2>
+      {% include "_travel_timeline_days.html" %}
+      {% if timeline_total > timeline_shown %}
+      <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/timeline">See all {{ timeline_total }} steps</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card bg-white trip-section" id="itinerary">
+    <div class="card-body p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-900">Itinerary</h2>
+        <div class="flex items-center gap-2">
+          {% if trip.hidden_visit_count %}
+          <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}?all_visits=1">Show {{ trip.hidden_visit_count }} planned/missed</a>
+          {% elif all_visits and trip.status == 'past' %}
+          <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}">Hide planned/missed</a>
+          {% endif %}
+          <button class="btn btn-xs btn-outline" id="add-visit"><i class="ti ti-plus"></i> Add visit</button>
+        </div>
+      </div>
+      {% if empty_days and trip.visits %}
+      <p class="text-xs text-gray-400" id="empty-days">No visits yet on: {% for d in empty_days %}{{ d | short_date }}{{ ', ' if not loop.last }}{% endfor %}</p>
+      {% endif %}
+      {% for day, visits in visit_days.items() %}
+      <div>
+        <p class="text-xs font-semibold text-gray-500 mb-1">{{ day | short_date if day else 'No day yet' }}</p>
+        <div class="space-y-2">
+          {% for v in visits %}{% set show_place = true %}{% set show_trip = false %}{% set event_actions = true %}{% include "_travel_visit_row.html" %}{% endfor %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-sm text-gray-400">Nothing planned. Add museums, restaurants and activities as planned visits, with or without a day.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card bg-white trip-section" id="legs">
+    <div class="card-body p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-900">Legs <span class="text-xs font-normal text-gray-400">{{ trip.legs|length }}</span></h2>
+        <button class="btn btn-xs btn-outline" id="add-leg"><i class="ti ti-plus"></i> Add leg</button>
+      </div>
+      {% for leg in trip.legs %}
+      {% set lw = warnings_for(trip.warnings, 'leg_id', leg.id) %}
+      <div class="detail-row trip-row cursor-pointer text-sm{{ ' warn-row' if lw }}" id="leg-{{ leg.id }}"{{ ' data-warning-row' if lw }} data-detail-kind="leg" data-detail="{{ leg | tojson | forceescape }}">
+        <div class="space-y-0.5">
+          <p class="text-gray-900"><i class="ti {{ {'flight': 'ti-plane', 'train': 'ti-train', 'bus': 'ti-bus', 'ferry': 'ti-ship', 'car': 'ti-car'}.get(leg.mode, 'ti-route') }} text-gray-400" title="{{ leg.mode }}"></i> {{ leg.origin }} → {{ leg.destination }} {{ warn_btn(lw) }} {{ cost_chip(entity_costs.legs.get(leg.id), 'leg', leg.id, leg.origin ~ ' → ' ~ leg.destination, request.url.path) }} {% if leg.notes %}<i class="ti ti-notes text-gray-400 text-xs" title="{{ leg.notes | e }}"></i>{% endif %}</p>
+          <p class="text-xs text-gray-500"><span class="sr-only">{{ leg.mode }}</span>{{ leg.departs_local[:10] | short_date }} {{ leg.departs_local[11:16] }} ({{ leg.departs_tz }}) → {{ leg.arrives_local[:10] | short_date }} {{ leg.arrives_local[11:16] }} ({{ leg.arrives_tz }}){% if leg.carrier or leg.number %} · {{ leg.carrier or '' }} {{ leg.number or '' }}{% endif %}</p>
+          {% if leg.booking_ref or leg.seat or leg.booking_url %}<p class="text-xs text-gray-400">{% if leg.booking_ref %}Ref {{ leg.booking_ref }}{% endif %}{% if leg.seat %} · Seat {{ leg.seat }}{% endif %}{% if leg.booking_url %}{% if leg.booking_ref or leg.seat %} · {% endif %}<a class="text-[#378ADD] hover:underline" href="{{ leg.booking_url }}" target="_blank" rel="noopener">Booking</a>{% endif %}</p>{% endif %}
+        </div>
+        <div class="trip-row-actions">
+          {% call row_menu() %}
+          {{ tx_button('legs', leg.id, leg.origin ~ ' → ' ~ leg.destination, label='Charges') }}
+          {% if leg.calendar_event_id %}<button class="unlink-event" data-kind="legs" data-id="{{ leg.id }}" title="Detach the calendar event (it stays in the calendar)"><i class="ti ti-unlink"></i> Unlink event</button>{% else %}<button class="link-event" data-kind="legs" data-id="{{ leg.id }}"><i class="ti ti-link"></i> Link event</button>{% endif %}
+          <button class="edit-leg" data-item="{{ leg | tojson | forceescape }}"><i class="ti ti-pencil"></i> Edit</button>
+          <button class="delete-item row-menu-danger" data-url="/travel/legs/{{ leg.id }}"><i class="ti ti-trash"></i> Delete</button>
+          {% endcall %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-sm text-gray-400">No legs yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card bg-white trip-section" id="stays">
+    <div class="card-body p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-900">Stays <span class="text-xs font-normal text-gray-400">{{ trip.stays|length }}</span></h2>
+        <button class="btn btn-xs btn-outline" id="add-stay"><i class="ti ti-plus"></i> Add stay</button>
+      </div>
+      {% for stay in trip.stays %}
+      {% set sw = warnings_for(trip.warnings, 'stay_id', stay.id) %}
+      <div class="detail-row trip-row cursor-pointer text-sm{{ ' warn-row' if sw }}" id="stay-{{ stay.id }}"{{ ' data-warning-row' if sw }} data-detail-kind="stay" data-detail="{{ stay | tojson | forceescape }}">
+        <div class="space-y-0.5">
+          <p class="text-gray-900"><i class="ti ti-bed text-gray-400"></i> {{ stay.place.name }}<a href="/places/cities/{{ stay.place.city.id }}" class="ml-1 text-xs text-gray-400 hover:underline">{{ stay.place.city.name }}</a> {{ warn_btn(sw) }} {{ cost_chip(entity_costs.stays.get(stay.id), 'stay', stay.id, stay.place.name, request.url.path) }} {% if stay.notes %}<i class="ti ti-notes text-gray-400 text-xs" title="{{ stay.notes | e }}"></i>{% endif %}</p>
+          <p class="text-xs text-gray-500">{{ stay.check_in_local[:10] | short_date }} {{ stay.check_in_local[11:16] }} → {{ stay.check_out_local[:10] | short_date }} {{ stay.check_out_local[11:16] }} ({{ stay.timezone }}) · {{ stay.nights }} night{{ '' if stay.nights == 1 else 's' }}</p>
+          <p class="text-xs text-gray-400">{% if stay.booking_ref %}Ref {{ stay.booking_ref }} · {% endif %}{% if stay.grade %}Grade {{ stay.grade }}/5 · {% endif %}<a class="text-[#378ADD] hover:underline" href="{{ stay.place.maps_link }}" target="_blank" rel="noopener">Map</a>{% if stay.booking_url %} · <a class="text-[#378ADD] hover:underline" href="{{ stay.booking_url }}" target="_blank" rel="noopener">Booking</a>{% endif %}</p>
+        </div>
+        <div class="trip-row-actions">
+          {% call row_menu() %}
+          {{ tx_button('stays', stay.id, stay.place.name, label='Charges') }}
+          {% if stay.calendar_event_id %}<button class="unlink-event" data-kind="stays" data-id="{{ stay.id }}" title="Detach the calendar event (it stays in the calendar)"><i class="ti ti-unlink"></i> Unlink event</button>{% else %}<button class="link-event" data-kind="stays" data-id="{{ stay.id }}"><i class="ti ti-link"></i> Link event</button>{% endif %}
+          <button class="edit-stay" data-item="{{ stay | tojson | forceescape }}"><i class="ti ti-pencil"></i> Edit</button>
+          <button class="delete-item row-menu-danger" data-url="/travel/stays/{{ stay.id }}"><i class="ti ti-trash"></i> Delete</button>
+          {% endcall %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-sm text-gray-400">No stays yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+  </div>
+
+  <div class="card-stack">
   {% if costs and (costs.total.transaction_count or costs.tagged.transaction_count) %}
-  <div class="card bg-white" id="trip-costs">
+  <div class="card bg-white trip-section" id="trip-costs">
     <div class="card-body p-5 space-y-2">
       <div class="flex items-baseline justify-between gap-3">
-        <h2 class="text-sm font-semibold text-gray-900">Cost</h2>
+        <h2 class="text-sm font-semibold text-gray-900">Cost {{ info_btn("Linked charges plus tagged charges, each counted once.", "How the cost is counted") }}</h2>
         <a class="text-lg ml-3 font-semibold text-gray-900 hover:underline" id="cost-overall" href="{{ charges_url('trip', trip.id, part='overall', name=trip.name) | trim }}">{{ costs.overall.total_eur | money }} €</a>
       </div>
-      <p class="text-xs text-gray-400">Linked charges plus tagged charges, each counted once{% if costs.overall.unconverted_count %} · {{ costs.overall.unconverted_count }} without an EUR amount yet, not included{% endif %}</p>
+      {% if costs.overall.unconverted_count %}<p class="text-xs text-gray-400">{{ costs.overall.unconverted_count }} without an EUR amount yet, not included</p>{% endif %}
       <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600" id="cost-parts">
         <span>Linked to the trip: <a class="hover:underline" id="cost-linked" href="{{ charges_url('trip', trip.id, part='linked', name=trip.name) | trim }}"><strong>{{ costs.total.total_eur | money }} €</strong></a> <span class="text-gray-400">({{ costs.total.transaction_count }})</span></span>
         {% if costs.tagged.transaction_count %}<span id="cost-tagged">Tagged, not linked: <a class="hover:underline" href="{{ charges_url('trip', trip.id, part='tagged', name=trip.name) | trim }}"><strong>{{ costs.tagged.total_eur | money }} €</strong></a> <span class="text-gray-400">({{ costs.tagged.transaction_count }})</span></span>{% endif %}
@@ -135,42 +245,8 @@
   </div>
   {% endif %}
 
-  <div class="card bg-white">
-    <div class="card-body p-5 space-y-4" id="timeline">
-      <h2 class="text-sm font-semibold text-gray-900">Timeline</h2>
-      {% include "_travel_timeline_days.html" %}
-      {% if timeline_total > timeline_shown %}
-      <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/timeline">See all {{ timeline_total }} steps</a>
-      {% endif %}
-    </div>
-  </div>
-
-  {% set home_cities = trip.cities | selectattr('role', 'equalto', 'home') | list %}
-  {% set stayed = trip.cities | selectattr('role', 'equalto', 'stayed') | list %}
-  {% set passed = trip.cities | selectattr('role', 'equalto', 'passed') | list %}
-  {% if home_cities or stayed or passed or trip.unmatched_leg_ends %}
-  <div class="card bg-white" id="trip-cities">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Cities</h2>
-      {% if home_cities or stayed %}
-      <div class="flex flex-wrap gap-2">
-        {% for c in home_cities %}<a href="/places/cities/{{ c.city.id }}" class="px-2.5 py-1 rounded-full text-xs bg-blue-50 text-blue-700 hover:bg-blue-100" title="Where this trip starts from{{ ' (set for this trip)' if trip.home and trip.home.from_trip }}"><i class="ti ti-home"></i> {{ c.city.country | country_flag_of }} {{ c.city.name }}</a>{% endfor %}
-        {% for c in stayed %}<a href="/places/cities/{{ c.city.id }}" class="px-2.5 py-1 rounded-full text-xs bg-gray-100 text-gray-700 hover:bg-gray-200">{{ c.city.country | country_flag_of }} {{ c.city.name }}</a>{% endfor %}
-      </div>
-      {% endif %}
-      {% if passed %}
-      <p class="text-xs text-gray-500">Passed through:
-        {% for c in passed %}<a href="/places/cities/{{ c.city.id }}" class="hover:underline text-[#378ADD]">{{ c.city.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
-      {% endif %}
-      {% if trip.unmatched_leg_ends %}
-      <p class="text-xs text-amber-700" id="unmatched-leg-ends"><i class="ti ti-alert-triangle"></i> {{ trip.unmatched_leg_ends }} leg end{{ '' if trip.unmatched_leg_ends == 1 else 's' }} {{ 'has' if trip.unmatched_leg_ends == 1 else 'have' }} no city: edit the leg to pick one, or create the city under <a class="underline" href="/places/cities">Places, Cities</a>.</p>
-      {% endif %}
-    </div>
-  </div>
-  {% endif %}
-
   {% if forecast and forecast.mode != 'none' %}
-  <div class="card bg-white" id="forecast">
+  <div class="card bg-white trip-section" id="forecast">
     <div class="card-body p-5 space-y-2">
       <h2 class="text-sm font-semibold text-gray-900">Weather <span class="text-xs font-normal text-gray-400">{{ {'forecast': 'forecast', 'climate': "last year's same dates", 'actual': 'actual weather', 'mixed': 'forecast and actual'}[forecast.mode] }}{% if forecast.as_of %} · {{ 'saved, ' if forecast.finished }}updated {{ forecast.as_of | short_date }}{% endif %}</span></h2>
       {% if forecast.available %}
@@ -201,146 +277,9 @@
   </div>
   {% endif %}
 
-  {% set owner_kind = 'trip' %}{% set owner_id = trip.id %}{% set links_url = '/travel/' ~ trip.id ~ '/links' %}
-  {% include "_travel_web_links_card.html" %}
-  {% include "_travel_link_groups.html" %}
-
-  <div class="card bg-white" id="while-away">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">While you are away</h2>
-      {% if while_away and while_away.birthdays %}<div><p class="text-xs font-semibold text-gray-500">Birthdays</p>
-        {% for b in while_away.birthdays %}<p class="text-sm">{{ b.date | short_date }} · {{ b.name }}</p>{% endfor %}</div>{% endif %}
-      {% if while_away and while_away.tasks %}<div><p class="text-xs font-semibold text-gray-500">Tasks due</p>
-        {% for t in while_away.tasks %}<p class="text-sm">{{ t.due | short_date }} · {{ t.title }}</p>{% endfor %}</div>{% endif %}
-      {% if while_away and while_away.charges %}<div><p class="text-xs font-semibold text-gray-500">Recurring charges</p>
-        {% for c in while_away.charges %}<p class="text-sm">{{ c.date | short_date }} · {{ c.merchant or 'Charge' }} · {{ c.amount }} {{ c.currency }}</p>{% endfor %}</div>{% endif %}
-      {% if not (while_away and (while_away.birthdays or while_away.tasks or while_away.charges)) %}<p class="text-sm text-gray-400">No birthdays, tasks or recurring charges fall on these dates.</p>{% endif %}
-    </div>
-  </div>
-  </div>
-
-  <div class="card-stack">
-  <div class="card bg-white" id="tagged">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Charges with the trip's tags <span class="text-xs font-normal text-gray-400">{{ tagged.transactions|length }}</span></h2>
-      <p class="text-xs text-gray-400">Carrying all the default tags of the trip (extra tags are fine). The ones not linked to a leg, stay or visit are added to the cost; link them to one to tie the cost to a place.</p>
-      {% for t in tagged.transactions[:preview_size] %}
-      {% include "_travel_tagged_row.html" %}
-      {% else %}
-      <p class="text-xs text-gray-500">{% if trip.default_tag_names %}No charges carry the trip's tags yet ({{ trip.default_tag_names }}).{% else %}This trip has no default tags yet; set them in the trip's edit form.{% endif %}</p>
-      {% endfor %}
-      {% if tagged.transactions|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/tagged">See all {{ tagged.transactions|length }}</a>{% endif %}
-    </div>
-  </div>
-
-  <div class="card bg-white" id="itinerary">
+  <div class="card bg-white trip-section" id="ideas">
     <div class="card-body p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-gray-900">Itinerary</h2>
-        <div class="flex items-center gap-2">
-          {% if trip.hidden_visit_count %}
-          <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}?all_visits=1">Show {{ trip.hidden_visit_count }} planned/missed</a>
-          {% elif all_visits and trip.status == 'past' %}
-          <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}">Hide planned/missed</a>
-          {% endif %}
-          <button class="btn btn-xs btn-outline" id="add-visit">Add visit</button>
-        </div>
-      </div>
-      {% if empty_days and trip.visits %}
-      <p class="text-xs text-gray-400" id="empty-days">No visits yet on: {% for d in empty_days %}{{ d | short_date }}{{ ', ' if not loop.last }}{% endfor %}</p>
-      {% endif %}
-      {% for day, visits in visit_days.items() %}
-      <div>
-        <p class="text-xs font-semibold text-gray-500 mb-1">{{ day | short_date if day else 'No day yet' }}</p>
-        <div class="space-y-2">
-          {% for v in visits %}{% set show_place = true %}{% set show_trip = false %}{% set event_actions = true %}{% include "_travel_visit_row.html" %}{% endfor %}
-        </div>
-      </div>
-      {% else %}
-      <p class="text-sm text-gray-400">Nothing planned. Add museums, restaurants and activities as planned visits, with or without a day.</p>
-      {% endfor %}
-    </div>
-  </div>
-
-  <div class="card bg-white">
-    <div class="card-body p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-gray-900">Legs</h2>
-        <button class="btn btn-xs btn-outline" id="add-leg">Add leg</button>
-      </div>
-      {% for leg in trip.legs %}
-      {% set lw = warnings_for(trip.warnings, 'leg_id', leg.id) %}
-      <div class="detail-row action-row cursor-pointer flex items-start justify-between gap-2 text-sm{{ ' rounded-md bg-amber-50 border border-amber-200 -mx-2 px-2 py-1.5' if lw }}" id="leg-{{ leg.id }}"{{ ' data-warning-row' if lw }} data-detail-kind="leg" data-detail="{{ leg | tojson | forceescape }}">
-        <div>
-          {% for message in lw %}<p class="text-sm font-medium text-amber-900"><i class="ti ti-alert-triangle text-amber-600"></i> {{ message }}</p>{% endfor %}
-          <p class="text-gray-900">{{ leg.origin }} → {{ leg.destination }} <span class="text-xs text-gray-400">{{ leg.mode }}{% if leg.carrier or leg.number %} · {{ leg.carrier or '' }} {{ leg.number or '' }}{% endif %}</span> {{ cost_chip(entity_costs.legs.get(leg.id), 'leg', leg.id, leg.origin ~ ' → ' ~ leg.destination, request.url.path) }} {% if leg.notes %}<i class="ti ti-notes text-gray-400 text-xs" title="{{ leg.notes | e }}"></i>{% endif %}</p>
-          <p class="text-xs text-gray-500">{{ leg.departs_local[:10] | short_date }} {{ leg.departs_local[11:16] }} ({{ leg.departs_tz }}) → {{ leg.arrives_local[:10] | short_date }} {{ leg.arrives_local[11:16] }} ({{ leg.arrives_tz }})</p>
-          {% if leg.booking_ref or leg.seat %}<p class="text-xs text-gray-400">{% if leg.booking_ref %}Ref {{ leg.booking_ref }}{% endif %}{% if leg.seat %} · Seat {{ leg.seat }}{% endif %}</p>{% endif %}
-          {% if leg.booking_url %}<a class="text-xs text-[#378ADD] hover:underline" href="{{ leg.booking_url }}" target="_blank" rel="noopener">Booking</a>{% endif %}
-        </div>
-        <div class="flex gap-1 whitespace-nowrap">
-          {{ tx_button('legs', leg.id, leg.origin ~ ' → ' ~ leg.destination) }}
-          {% if leg.calendar_event_id %}<button class="btn btn-xs btn-ghost unlink-event" data-kind="legs" data-id="{{ leg.id }}" title="Detach the calendar event (it stays in the calendar)">Unlink event</button>{% else %}<button class="btn btn-xs btn-ghost link-event" data-kind="legs" data-id="{{ leg.id }}">Link event</button>{% endif %}
-          <button class="btn btn-xs btn-ghost edit-leg" data-item="{{ leg | tojson | forceescape }}">Edit</button>
-          <button class="btn btn-xs btn-ghost text-red-600 delete-item" data-url="/travel/legs/{{ leg.id }}">Delete</button>
-        </div>
-      </div>
-      {% else %}
-      <p class="text-sm text-gray-400">No legs yet.</p>
-      {% endfor %}
-    </div>
-  </div>
-
-  <div class="card bg-white">
-    <div class="card-body p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-gray-900">Stays</h2>
-        <button class="btn btn-xs btn-outline" id="add-stay">Add stay</button>
-      </div>
-      {% for stay in trip.stays %}
-      {% set sw = warnings_for(trip.warnings, 'stay_id', stay.id) %}
-      <div class="detail-row action-row cursor-pointer flex items-start justify-between gap-2 text-sm{{ ' rounded-md bg-amber-50 border border-amber-200 -mx-2 px-2 py-1.5' if sw }}" id="stay-{{ stay.id }}"{{ ' data-warning-row' if sw }} data-detail-kind="stay" data-detail="{{ stay | tojson | forceescape }}">
-        <div>
-          {% for message in sw %}<p class="text-sm font-medium text-amber-900"><i class="ti ti-alert-triangle text-amber-600"></i> {{ message }}</p>{% endfor %}
-          <p class="text-gray-900">{{ stay.place.name }}<a href="/places/cities/{{ stay.place.city.id }}" class="ml-1 text-xs text-gray-400 hover:underline">{{ stay.place.city.name }}</a> {{ cost_chip(entity_costs.stays.get(stay.id), 'stay', stay.id, stay.place.name, request.url.path) }} {% if stay.notes %}<i class="ti ti-notes text-gray-400 text-xs" title="{{ stay.notes | e }}"></i>{% endif %}</p>
-          <p class="text-xs text-gray-500">{{ stay.check_in_local[:10] | short_date }} {{ stay.check_in_local[11:16] }} → {{ stay.check_out_local[:10] | short_date }} {{ stay.check_out_local[11:16] }} ({{ stay.timezone }}) · {{ stay.nights }} night{{ '' if stay.nights == 1 else 's' }}</p>
-          {% if stay.booking_ref %}<p class="text-xs text-gray-400">Ref {{ stay.booking_ref }}</p>{% endif %}
-          <p class="text-xs space-x-3">
-            <a class="text-[#378ADD] hover:underline" href="{{ stay.place.maps_link }}" target="_blank" rel="noopener">Map</a>
-            {% if stay.booking_url %}<a class="text-[#378ADD] hover:underline" href="{{ stay.booking_url }}" target="_blank" rel="noopener">Booking</a>{% endif %}
-          </p>
-          {% if stay.grade %}<p class="text-xs text-gray-500">Grade {{ stay.grade }}/5</p>{% endif %}
-        </div>
-        <div class="flex gap-1 whitespace-nowrap">
-          {{ tx_button('stays', stay.id, stay.place.name) }}
-          {% if stay.calendar_event_id %}<button class="btn btn-xs btn-ghost unlink-event" data-kind="stays" data-id="{{ stay.id }}" title="Detach the calendar event (it stays in the calendar)">Unlink event</button>{% else %}<button class="btn btn-xs btn-ghost link-event" data-kind="stays" data-id="{{ stay.id }}">Link event</button>{% endif %}
-          <button class="btn btn-xs btn-ghost edit-stay" data-item="{{ stay | tojson | forceescape }}">Edit</button>
-          <button class="btn btn-xs btn-ghost text-red-600 delete-item" data-url="/travel/stays/{{ stay.id }}">Delete</button>
-        </div>
-      </div>
-      {% else %}
-      <p class="text-sm text-gray-400">No stays yet.</p>
-      {% endfor %}
-    </div>
-  </div>
-
-  {% if unlinked %}
-  <div class="card bg-white" id="unlinked">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Untagged charges during the trip <span class="text-xs font-normal text-gray-400">{{ unlinked|length }}</span></h2>
-      <p class="text-xs text-gray-400">Expenses dated within the trip that do not carry all of its default tags and are not tied to a leg, stay or visit. Tag them to move them to the tagged charges.</p>
-      {% for t in unlinked[:preview_size] %}
-      {% include "_travel_unlinked_row.html" %}
-      {% endfor %}
-      {% if unlinked|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/unlinked">See all {{ unlinked|length }}</a>{% endif %}
-    </div>
-  </div>
-  {% endif %}
-
-  <div class="card bg-white" id="ideas">
-    <div class="card-body p-5 space-y-3">
-      <h2 class="text-sm font-semibold text-gray-900">Ideas to plan</h2>
-      <p class="text-xs text-gray-400">Planned places with no day yet: this trip's own and your wishlist in the cities you stay in.</p>
+      <h2 class="text-sm font-semibold text-gray-900">Ideas to plan {{ info_btn("Planned places with no day yet: this trip's own and your wishlist in the cities you stay in.", "Ideas to plan") }}</h2>
       {% for group in trip.ideas %}
       <div>
         <p class="text-xs font-semibold text-gray-500 mb-1">{{ group.city }}</p>
@@ -360,6 +299,70 @@
       {% endfor %}
     </div>
   </div>
+
+  {% set home_cities = trip.cities | selectattr('role', 'equalto', 'home') | list %}
+  {% set stayed = trip.cities | selectattr('role', 'equalto', 'stayed') | list %}
+  {% set passed = trip.cities | selectattr('role', 'equalto', 'passed') | list %}
+  {% if home_cities or stayed or passed or trip.unmatched_leg_ends %}
+  <div class="card bg-white" id="trip-cities">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">Cities</h2>
+      {% if home_cities or stayed %}
+      <div class="flex flex-wrap gap-2">
+        {% for c in home_cities %}<a href="/places/cities/{{ c.city.id }}" class="px-2.5 py-1 rounded-full text-xs bg-blue-50 text-blue-700 hover:bg-blue-100" title="Where this trip starts from{{ ' (set for this trip)' if trip.home and trip.home.from_trip }}"><i class="ti ti-home"></i> {{ c.city.country | country_flag_of }} {{ c.city.name }}</a>{% endfor %}
+        {% for c in stayed %}<a href="/places/cities/{{ c.city.id }}" class="px-2.5 py-1 rounded-full text-xs bg-gray-100 text-gray-700 hover:bg-gray-200">{{ c.city.country | country_flag_of }} {{ c.city.name }}</a>{% endfor %}
+      </div>
+      {% endif %}
+      {% if passed %}
+      <p class="text-xs text-gray-500">Passed through:
+        {% for c in passed %}<a href="/places/cities/{{ c.city.id }}" class="hover:underline text-[#378ADD]">{{ c.city.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+      {% endif %}
+      {% if trip.unmatched_leg_ends %}
+      <p class="text-xs text-amber-700" id="unmatched-leg-ends"><i class="ti ti-alert-triangle"></i> {{ trip.unmatched_leg_ends }} leg end{{ '' if trip.unmatched_leg_ends == 1 else 's' }} {{ 'has' if trip.unmatched_leg_ends == 1 else 'have' }} no city: edit the leg to pick one, or create the city under <a class="underline" href="/places/cities">Places, Cities</a>.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% set owner_kind = 'trip' %}{% set owner_id = trip.id %}{% set links_url = '/travel/' ~ trip.id ~ '/links' %}
+  {% include "_travel_web_links_card.html" %}
+  {% include "_travel_link_groups.html" %}
+  <div class="card bg-white" id="while-away">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">While you are away</h2>
+      {% if while_away and while_away.birthdays %}<div><p class="text-xs font-semibold text-gray-500">Birthdays</p>
+        {% for b in while_away.birthdays %}<p class="text-sm">{{ b.date | short_date }} · {{ b.name }}</p>{% endfor %}</div>{% endif %}
+      {% if while_away and while_away.tasks %}<div><p class="text-xs font-semibold text-gray-500">Tasks due</p>
+        {% for t in while_away.tasks %}<p class="text-sm">{{ t.due | short_date }} · {{ t.title }}</p>{% endfor %}</div>{% endif %}
+      {% if while_away and while_away.charges %}<div><p class="text-xs font-semibold text-gray-500">Recurring charges</p>
+        {% for c in while_away.charges %}<p class="text-sm">{{ c.date | short_date }} · {{ c.merchant or 'Charge' }} · {{ c.amount }} {{ c.currency }}</p>{% endfor %}</div>{% endif %}
+      {% if not (while_away and (while_away.birthdays or while_away.tasks or while_away.charges)) %}<p class="text-sm text-gray-400">No birthdays, tasks or recurring charges fall on these dates.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="card bg-white" id="tagged">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">Charges with the trip's tags <span class="text-xs font-normal text-gray-400">{{ tagged.transactions|length }}</span> {{ info_btn("Carrying all the default tags of the trip (extra tags are fine). The ones not linked to a leg, stay or visit are added to the cost; link them to one to tie the cost to a place.", "Charges with the trip's tags") }}</h2>
+      {% for t in tagged.transactions[:preview_size] %}
+      {% include "_travel_tagged_row.html" %}
+      {% else %}
+      <p class="text-xs text-gray-500">{% if trip.default_tag_names %}No charges carry the trip's tags yet ({{ trip.default_tag_names }}).{% else %}This trip has no default tags yet; set them in the trip's edit form.{% endif %}</p>
+      {% endfor %}
+      {% if tagged.transactions|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/tagged">See all {{ tagged.transactions|length }}</a>{% endif %}
+    </div>
+  </div>
+
+  {% if unlinked %}
+  <div class="card bg-white" id="unlinked">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">Untagged charges during the trip <span class="text-xs font-normal text-gray-400">{{ unlinked|length }}</span> {{ info_btn("Expenses dated within the trip that do not carry all of its default tags and are not tied to a leg, stay or visit. Tag them to move them to the tagged charges.", "Untagged charges") }}</h2>
+      {% for t in unlinked[:preview_size] %}
+      {% include "_travel_unlinked_row.html" %}
+      {% endfor %}
+      {% if unlinked|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/unlinked">See all {{ unlinked|length }}</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
   </div>
   </div>
 
@@ -367,6 +370,7 @@
 
   {% include "_travel_tx_dialog.html" %}
   {% include "_travel_detail_dialog.html" %}
+  {% include "_travel_pop_dialog.html" %}
   {% include "_travel_web_link_dialog.html" %}
 
   <dialog id="link-dialog" class="modal">
@@ -494,6 +498,7 @@
 <script src="/static/js/travel-place-history.js"></script>
 <script src="/static/js/travel-transactions.js"></script>
 <script src="/static/js/travel-detail.js"></script>
+<script src="/static/js/travel-ui.js"></script>
 <script src="/static/js/travel-web-links.js"></script>
 {% include "_travel_tx_detail_dialog.html" %}
 <script src="/static/js/travel-unlinked.js"></script>
@@ -501,6 +506,7 @@
 initTravelVisits({ tripId: {{ trip.id }}, placeId: null });
 initTravelTransactions();
 initTravelDetail();
+initTravelUi();
 initWebLinks();
 const TRIP_ID = {{ trip.id }};
 const TRIP_START = {{ trip.start_date | tojson }};
@@ -675,6 +681,11 @@ document.getElementById('generate-checklist')?.addEventListener('click', async (
 
 document.getElementById('apply-tags')?.addEventListener('click', openTagsDialog);
 
+document.getElementById('edit-trip-btn').addEventListener('click', () => {
+  const wrap = document.getElementById('edit-trip-wrap');
+  wrap.classList.toggle('hidden');
+  if (!wrap.classList.contains('hidden')) wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 document.getElementById('delete-trip').addEventListener('click', async () => {
   if (!confirm('Delete this trip and its legs? Stays and notes are kept.')) return;
   const { ok, data } = await send('DELETE', `/travel/trips/${TRIP_ID}`);

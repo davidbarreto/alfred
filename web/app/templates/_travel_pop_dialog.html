@@ -1,0 +1,9 @@
+{# Shared by the warning and info icons: travel-ui.js fills it from data-pop-title and data-pop (a JSON list of lines). #}
+<dialog id="pop-dialog" class="modal modal-bottom sm:modal-middle">
+  <div class="modal-box max-w-md space-y-3">
+    <h3 class="text-sm font-semibold" id="pop-title"></h3>
+    <div class="space-y-2 text-sm text-gray-700" id="pop-body"></div>
+    <button type="button" class="btn btn-sm btn-ghost" id="pop-close">Close</button>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

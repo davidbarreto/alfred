@@ -1,26 +1,34 @@
+{% from "_travel_macros.html" import warn_btn, row_menu %}
 {# The timeline grouped by local day. `days` maps a date to its items. #}
 {% if not days %}
 <p class="text-sm text-gray-400">Nothing booked yet. Add flights and other tickets as legs, and hotels as stays.</p>
 {% endif %}
+{% set link_labels = [('directions', 'Transit', 'ti-bus'), ('drive', 'Taxi / car', 'ti-car'), ('walk', 'Walk', 'ti-walk'), ('check_flight', 'Check flight', 'ti-plane'), ('map', 'Map', 'ti-map-pin'), ('cafes', 'Cafes nearby', 'ti-coffee'), ('restaurants', 'Restaurants nearby', 'ti-tools-kitchen-2'), ('luggage', 'Luggage storage', 'ti-luggage'), ('pharmacy', 'Pharmacy', 'ti-pill'), ('supermarket', 'Supermarket', 'ti-shopping-cart'), ('atm', 'ATM', 'ti-cash')] %}
 {% for day, items in days.items() %}
 <div{% if day == today %} class="rounded-md bg-sky-50 border border-sky-200 -mx-2 px-2 py-1.5" data-today-row{% endif %}>
   <p class="text-xs font-semibold {% if day == today %}text-sky-700{% else %}text-gray-500{% endif %} mb-1">{{ day | short_date }}{% if day == today %} · Today{% endif %}</p>
-  <ul class="space-y-1.5">
+  <ul class="space-y-2">
     {% for item in items %}
-    <li class="flex items-start gap-3 text-sm {% if item.warnings %}rounded-md bg-amber-50 border border-amber-200 -mx-2 px-2 py-1.5{% endif %}"{% if item.warnings %} data-warning-row{% endif %}>
-      <span class="w-12 text-xs text-gray-400 pt-0.5">{{ item.local[11:16] }}</span>
+    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}"{% if item.warnings %} data-warning-row{% endif %}>
+      <span class="w-11 shrink-0 text-xs font-medium text-gray-500 pt-0.5 tabular-nums">{{ item.local[11:16] }}</span>
       <i class="ti {{ {'leg': 'ti-plane-departure', 'arrival': 'ti-plane-arrival', 'check_in': 'ti-login', 'check_out': 'ti-logout', 'leave_home': 'ti-door-exit'}[item.kind] }} {% if item.warnings %}text-amber-600{% else %}text-gray-400{% endif %} pt-0.5"></i>
-      <div class="flex-1">
-        <p class="text-gray-900">{{ item.title }}</p>
+      <div class="flex-1 min-w-0">
+        <p class="text-gray-900">{{ item.title }} {{ warn_btn(item.warnings) }}</p>
         <p class="text-xs text-gray-400">{% if item.subtitle %}{{ item.subtitle }} · {% endif %}{{ item.timezone }}{% if item.home_offset %} ({{ item.home_offset }} vs home){% endif %}</p>
         {% if item.sleep_hint %}<p class="text-xs text-sky-700"><i class="ti ti-moon"></i> {{ item.sleep_hint }}</p>{% endif %}
-        {% for message in item.warnings %}<p class="text-sm font-medium text-amber-900"><i class="ti ti-alert-triangle text-amber-600"></i> {{ message }}</p>{% endfor %}
         {% if item.transfer_label %}<p class="text-xs text-gray-500 pt-0.5">Getting there: {{ item.transfer_label }}</p>{% endif %}
-        <p class="text-xs space-x-3">
-          {% for key, label in [('directions', 'Transit'), ('drive', 'Taxi / car'), ('walk', 'Walk'), ('check_flight', 'Check flight'), ('map', 'Map'), ('cafes', 'Cafes nearby'), ('restaurants', 'Restaurants nearby'), ('luggage', 'Luggage storage'), ('pharmacy', 'Pharmacy'), ('supermarket', 'Supermarket'), ('atm', 'ATM')] %}
-          {% if item.links.get(key) %}<a class="text-[#378ADD] hover:underline" href="{{ item.links[key] }}" target="_blank" rel="noopener">{{ label }}</a>{% endif %}
-          {% endfor %}
-        </p>
+        {% set shown = link_labels | selectattr(0, 'in', item.links.keys()) | selectattr(0, 'in', ['directions', 'map']) | list %}
+        {% set rest = link_labels | selectattr(0, 'in', item.links.keys()) | rejectattr(0, 'in', ['directions', 'map']) | list %}
+        {% if shown or rest %}
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pt-0.5">
+          {% for key, label, icon in shown if item.links.get(key) %}<a class="text-[#378ADD] hover:underline" href="{{ item.links[key] }}" target="_blank" rel="noopener"><i class="ti {{ icon }}"></i> {{ label }}</a>{% endfor %}
+          {% if rest %}
+          {% call row_menu(label='More links', icon='ti-dots', align='start') %}
+          {% for key, label, icon in rest if item.links.get(key) %}<a href="{{ item.links[key] }}" target="_blank" rel="noopener"><i class="ti {{ icon }}"></i> {{ label }}</a>{% endfor %}
+          {% endcall %}
+          {% endif %}
+        </div>
+        {% endif %}
       </div>
     </li>
     {% endfor %}

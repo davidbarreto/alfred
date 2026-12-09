@@ -131,6 +131,10 @@ Every card heading carries a Tabler icon. The morning briefing page keeps only t
 
 Feature pages keep a one-line summary and a link to `/settings#<namespace>`: `/plan`, `/tasks/insights` (Overload), `/travel`; `/finance/settings` redirects there.
 
+## Trip pages: less text, detail on tap
+
+The trip page (`travel_trip.html`) is read on a phone while travelling, so it follows a few rules other dense pages can reuse (macros in `_travel_macros.html`, behaviour in `static/js/travel-ui.js`, styles `.warn-btn`, `.info-btn`, `.warn-row`, `.row-menu`, `.trip-nav`, `.trip-stat` in `portal.css`): a warning on a row is an icon (`warn_btn`) plus an amber edge (`warn-row`), never its text; an explanation longer than a line sits behind an `info_btn`; both open the shared `#pop-dialog` (`_travel_pop_dialog.html`, a bottom sheet on a phone); per-row and page-head actions go in a `row_menu` (a `<details>` popover that closes on an outside click or Escape), keeping the one most-used action visible; and a long page gets a sticky `trip-nav` section bar.
+
 ## Pages
 
 dashboard, tasks (+ `/tasks/insights`), notes, contacts, calendar (+ `/calendar/day/{date}`), shopping (+ `/shopping/insights`), finance, insights, briefing, chat, auth, language, cs, study, metrics (`/metrics`, `/metrics/{name}`), travel (`/travel`, `/travel/{id}`), plan (`/plan`), routines, activities, places (`/places`, `/places/{id}`, `/places/cities`, `/places/countries` and their pages, `/places/map`), settings (`/settings`). Feature-specific portal behaviour is documented in the module docs.

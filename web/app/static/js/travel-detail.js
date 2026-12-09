@@ -127,7 +127,7 @@ function initTravelDetail() {
   }
 
   document.querySelectorAll('.detail-row').forEach((row) => row.addEventListener('click', (event) => {
-    if (event.target.closest('button, a, input, select, textarea, label')) return;
+    if (event.target.closest('button, a, input, select, textarea, label, summary, .row-menu-pop')) return;
     render(row.dataset.detailKind, JSON.parse(row.dataset.detail));
   }));
   document.getElementById('detail-close').addEventListener('click', () => dialog.close());

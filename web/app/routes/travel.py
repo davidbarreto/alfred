@@ -493,6 +493,29 @@ async def delete_web_link(link_id: int):
     return await forward(api.delete(f"/travel/links/{link_id}"), "Could not delete the link.")
 
 
+async def _current_trip_id() -> int | None:
+    """The ongoing trip, else the next upcoming one (the list is ordered by start date)."""
+    for status in ("ongoing", "upcoming"):
+        trips = await safe_get("/travel/trips", params=[("status", status), ("limit", 1)])
+        if trips:
+            return trips[0]["id"]
+    return None
+
+
+@router.get("/current")
+async def current_trip_page():
+    """A stable link to bookmark: the trip happening now, else the next one, else the trip list."""
+    trip_id = await _current_trip_id()
+    return RedirectResponse(f"/travel/{trip_id}" if trip_id else "/travel", status_code=302)
+
+
+@router.get("/current/today")
+async def current_trip_today_page():
+    """The same for the Today page, the one to keep on the phone's home screen during a trip."""
+    trip_id = await _current_trip_id()
+    return RedirectResponse(f"/travel/{trip_id}/today" if trip_id else "/travel", status_code=302)
+
+
 @router.get("/{trip_id}/map.csv")
 async def trip_map_csv(trip_id: int, scope: str = "all"):
     """The trip's pins as a CSV that Google My Maps imports (it geocodes the Address column).
@@ -617,6 +640,22 @@ def _empty_days(trip: dict) -> list[str]:
     planned = {v["visit_date"] for v in trip["visits"]}
     days = [start + timedelta(days=i) for i in range(min((end - start).days + 1, 31))]
     return [d.isoformat() for d in days if d.isoformat() not in planned]
+
+
+def _trip_when(trip: dict) -> str:
+    """A short "where are we" label: "Day 3 of 7", "In 12 days", "Tomorrow", "Ended 3 days ago" (empty when the dates are unusable)."""
+    try:
+        start, end = date.fromisoformat(trip["start_date"]), date.fromisoformat(trip["end_date"])
+    except (KeyError, ValueError):
+        return ""
+    today = local_today()
+    if start <= today <= end:
+        return f"Day {(today - start).days + 1} of {(end - start).days + 1}"
+    if today < start:
+        days = (start - today).days
+        return "Tomorrow" if days == 1 else f"In {days} days"
+    days = (today - end).days
+    return "Ended yesterday" if days == 1 else f"Ended {days} days ago"
 
 
 def _countdown(minutes: int | None) -> str:
@@ -747,6 +786,7 @@ async def trip_page(trip_id: int, request: Request):
         "empty_days": _empty_days(trip),
         "days": _group_by_day(preview),
         "today": local_today().isoformat(),
+        "when": _trip_when(trip),
         "timeline_shown": len(preview),
         "timeline_total": len(trip["timeline"]),
         "visit_days": visit_days,

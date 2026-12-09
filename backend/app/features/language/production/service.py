@@ -46,7 +46,7 @@ from app.features.language.sessions.schemas import ProductionSessionCreate
 from app.features.language.sessions.service import SessionService
 from app.features.language.settings_schemas import DEFAULT_TIMED_TASK_SECONDS
 from app.features.language.settings_service import LanguageSettingsService
-from app.features.language.srs import score_to_quality
+from app.shared.srs import score_to_quality
 from app.features.language.tracks.repository import TrackRepository
 from app.features.language.tracks.schemas import TrackFilters
 from app.integrations.llm_calls.repository import create_llm_call

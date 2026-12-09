@@ -21,7 +21,7 @@ from app.features.language.level_guidance import level_guidance
 from app.features.language.tracks.repository import TrackRepository
 from app.features.language.tracks.schemas import TrackFilters
 from app.features.language.settings_service import LanguageSettingsService
-from app.features.language.srs import (
+from app.shared.srs import (
     CardState,
     Rating,
     next_card_state,

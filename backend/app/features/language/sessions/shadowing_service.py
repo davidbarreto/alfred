@@ -11,7 +11,7 @@ from app.features.core.working_memory.service import WorkingMemoryService
 from app.features.language.chunks.repository import ChunkRepository
 from app.features.language.sessions.schemas import SessionRead, ShadowingSessionCreate
 from app.features.language.sessions.service import SessionService
-from app.features.language.srs import score_to_quality
+from app.shared.srs import score_to_quality
 from app.features.language.tracks.repository import TrackRepository
 from app.integrations.llm_calls.repository import create_llm_call
 from app.shared.protocols.audio import AudioAnalysisProvider, AudioConverter, FileStorage

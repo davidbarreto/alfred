@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.features.language.sessions.shadowing_service import ShadowingService
-from app.features.language.srs import score_to_quality
+from app.shared.srs import score_to_quality
 from app.shared.protocols.audio import PronunciationAnalysis, PronunciationAnalysisResult
 
 

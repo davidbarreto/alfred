@@ -16,7 +16,7 @@ from app.features.language.production.service import (
     _next_task_type,
     _parse_grading_json,
 )
-from app.features.language.srs import score_to_quality
+from app.shared.srs import score_to_quality
 
 
 def _make_chunk_orm(**kwargs):

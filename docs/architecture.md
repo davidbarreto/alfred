@@ -96,7 +96,6 @@ alfred/
 │   │   │   │   ├── recurring_transactions/
 │   │   │   │   └── transactions/
 │   │   │   ├── language/
-│   │   │   │   ├── srs.py         # FSRS-5 algorithm (CardState, next_card_state, is_leech)
 │   │   │   │   ├── chunks/        # Vocabulary chunks; FSRS state fields; Pareto-weighted batch
 │   │   │   │   ├── grammar_scope/ # Per-track grammar curriculum (active/deferred/mastered)
 │   │   │   │   ├── sessions/      # Learning sessions; feeds_srs flag; daily progress
@@ -127,7 +126,7 @@ alfred/
 │   │   │   ├── provider_calls/    # Integration sync log (tables, repo, schemas)
 │   │   │   └── sentence_transformers/  # Local embedding provider
 │   │   ├── nlp/                   # Text extraction, normalisation, patterns
-│   │   └── shared/                # protocols/: provider contracts (LlmProvider, StorageProvider, ...); utils/: pure helpers (timezone, time_text, tags, links, tts, statement_text)
+│   │   └── shared/                # protocols/: provider contracts (LlmProvider, StorageProvider, ...); srs.py: FSRS-5 (language and study); utils/: pure helpers (timezone, time_text, tags, links, tts, statement_text)
 │   ├── alembic/
 │   │   └── versions/
 │   └── tests/                     # All unit tests (flat, mirrors source: test_<module>.py)

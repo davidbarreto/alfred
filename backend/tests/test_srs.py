@@ -1,7 +1,7 @@
 import pytest
 from datetime import datetime, timezone, timedelta
 
-from app.features.language.srs import (
+from app.shared.srs import (
     CardState,
     Rating,
     State,

@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 
 from app.features.core.settings.metadata import setting
-from app.features.language.srs import DEFAULT_LEECH_THRESHOLD, DEFAULT_REQUESTED_RETENTION
+from app.shared.srs import DEFAULT_LEECH_THRESHOLD, DEFAULT_REQUESTED_RETENTION
 
 DEFAULT_TIMED_TASK_SECONDS = 300
 

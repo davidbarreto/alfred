@@ -174,7 +174,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(title="Alfred Backend", version="0.1.0", lifespan=lifespan)
 
-_cors_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+_cors_origins = settings.cors_origin_list
 if _cors_origins:
     app.add_middleware(
         CORSMiddleware,

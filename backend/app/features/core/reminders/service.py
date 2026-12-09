@@ -126,7 +126,7 @@ async def snooze_undated_escalation(
 
 def _session_link() -> str:
     """The portal's practice page (scores, metronome), when the portal's public address is configured."""
-    base = get_settings().public_portal_url.rstrip("/")
+    base = get_settings().portal_url
     return f"\n{base}/study/session" if base else ""
 
 

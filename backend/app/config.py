@@ -102,11 +102,9 @@ class Settings(BaseSettings):
     # Media storage — city and country cover photos
     media_storage_dir: str = Field(default="/data/media", validation_alias="MEDIA_STORAGE_DIR")
 
-    # The portal's public address, for links in Telegram messages (e.g. the study session page). Empty = no links.
-    public_portal_url: str = Field(default="", validation_alias="PUBLIC_PORTAL_URL")
-
     # CORS — comma-separated list of allowed origins for browser clients
-    # e.g. "http://localhost:8080,https://portal.example.com"
+    # e.g. "https://portal.example.com,http://localhost:8080". The first is also the portal's
+    # public address, used for links in Telegram messages (see portal_url).
     cors_origins: str = Field(default="", validation_alias="CORS_ORIGINS")
 
     # Reminders — snooze/reset defaults (escalation and overload tuning live in core.settings)
@@ -135,6 +133,16 @@ class Settings(BaseSettings):
     @property
     def holiday_calendar_map(self) -> dict[str, str]:
         return parse_holiday_calendars(self.holiday_calendars)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def portal_url(self) -> str:
+        """The portal's public address (the first CORS origin, no trailing slash); empty when none is set."""
+        origins = self.cors_origin_list
+        return origins[0].rstrip("/") if origins else ""
 
 
 @lru_cache()

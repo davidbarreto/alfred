@@ -1005,12 +1005,15 @@ class TestBuildDueDigestStudy:
     async def test_links_the_session_page_when_the_portal_url_is_set(
         self, mock_session, mock_task_service, mock_study_today_service, monkeypatch
     ):
-        monkeypatch.setattr(get_settings(), "public_portal_url", "https://portal.example.com/")
+        monkeypatch.setattr(get_settings(), "cors_origins", "https://portal.example.com/, http://localhost:8080")
         today = _today(items=[(5, 15)], minutes=15)
         digest, _ = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today)
         assert "https://portal.example.com/study/session" in digest.text
 
-    async def test_no_link_without_a_portal_url(self, mock_session, mock_task_service, mock_study_today_service):
+    async def test_no_link_without_a_portal_url(
+        self, mock_session, mock_task_service, mock_study_today_service, monkeypatch
+    ):
+        monkeypatch.setattr(get_settings(), "cors_origins", "")
         today = _today(items=[(5, 15)], minutes=15)
         digest, _ = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today)
         assert "/study/session" not in digest.text

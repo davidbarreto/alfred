@@ -20,7 +20,7 @@ Values below are the defaults from `Settings` when the variable is optional. **R
 | `LOG_LEVEL` | `INFO` or `DEBUG` |
 | `TIMEZONE` | IANA zone used for every "today", day boundary and n8n schedule (default set in `Settings.timezone`). Changing it needs no data migration |
 | `SESSION_EXPIRY_HOURS` | How long a chat session stays reusable after its last message (default 4) |
-| `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API |
+| `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API. The first one is also the portal's public address, used for links in Telegram messages (the practice reminder links `/study/session`); empty: no links |
 | `BACKEND_PORT`, `BACKEND_HOST`, `WEB_PORT`, `MCP_PORT`, `N8N_PORT` | Host ports (loopback) |
 
 ### Database
@@ -75,7 +75,6 @@ Values below are the defaults from `Settings` when the variable is optional. **R
 |---|---|
 | `WEB_PASSWORD`, `SESSION_SECRET_KEY` | Portal login and cookie signing |
 | `PUBLIC_BACKEND_URL` | Backend URL as seen by the browser |
-| `PUBLIC_PORTAL_URL` | Portal address as seen from a phone, read by the API for links in Telegram messages (the practice reminder links `/study/session`); empty: no links |
 | `MCP_PUBLIC_URL`, `MCP_LOGIN_PASSWORD`, `MCP_SESSION_SECRET_KEY` | MCP server public URL and OAuth login |
 
 ### n8n

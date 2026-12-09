@@ -801,3 +801,8 @@ html[data-theme="dark"] .trip-status-upcoming { color: #93C5FD; background: #172
 html[data-theme="dark"] .trip-status-past { color: #9CA3AF; background: #26272B; }
 html[data-theme="dark"] .trip-nav a, html[data-theme="dark"] .trip-stat { color: #D1D5DB; }
 html[data-theme="dark"] .trip-nav a.trip-nav-warn, html[data-theme="dark"] .trip-stat-warn { color: var(--tint-amber-text); }
+
+/* Study: the current path unit and alphaTab score views (alphaTab paints its own glyph colours from the theme). */
+.study-unit-current { border-left-color: #378ADD; }
+.study-score { min-height: 4rem; }
+.study-score .at-surface { max-width: 100%; }

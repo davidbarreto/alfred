@@ -43,3 +43,21 @@ class StudyLogEntryRead(BaseModel):
     rating: int | None
     source: str
     note: str | None
+
+
+class StudyItemProgressRead(BaseModel):
+    """One item's practice over a period (the teacher view): sessions, minutes, first and last logged value."""
+
+    item_id: int
+    item_description: str
+    plan_id: int
+    plan_title: str
+    track_name: str
+    sessions: int
+    minutes: int
+    first_at: datetime
+    last_at: datetime
+    first_value: Decimal | None
+    last_value: Decimal | None
+    target: Decimal | None
+    target_unit: str | None

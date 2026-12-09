@@ -54,6 +54,8 @@
     </div>
     <label class="space-y-1 block"><span class="block text-xs text-gray-500">Link (optional)</span>
       <input name="url" type="url" class="input input-sm input-bordered w-full"></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Notes and notation (optional; an ```alphatex or ```theory block becomes the score)</span>
+      <textarea name="material" rows="3" spellcheck="false" class="textarea textarea-sm textarea-bordered w-full font-mono text-xs"></textarea></label>
     <div class="flex flex-wrap items-center gap-3">
       <button type="submit" class="btn btn-sm btn-outline">Add</button>
       <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>

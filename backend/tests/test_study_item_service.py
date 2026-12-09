@@ -185,6 +185,33 @@ class TestRecentLogs:
 
         assert (rows[0].item_description, rows[0].track_name, rows[0].minutes) == ("Spider", "Guitar", 15)
 
+    async def test_since_becomes_local_midnight(self, service):
+        service._logs.get_recent_logs.return_value = []
+        await service.get_recent_logs(20, 0, track_id=2, since=date(2026, 12, 1))
+        assert service._logs.get_recent_logs.await_args.args == (20, 0, 2, datetime(2026, 12, 1, 0, 0))
+
+
+class TestProgress:
+    def _row(self, item_id, value, minutes=None, day=1):
+        log = MagicMock(done_at=datetime(2026, 12, day, 9), minutes=minutes, value=value)
+        item = MagicMock(id=item_id, description=f"Item {item_id}", minutes=15, target=Decimal(120), target_unit="bpm")
+        plan = MagicMock(id=1, title="Speed")
+        track = MagicMock()
+        track.name = "Guitar"
+        return (log, item, plan, track)
+
+    async def test_first_and_last_value_per_item(self, service):
+        service._logs.get_logs_since.return_value = [
+            self._row(1, Decimal(90), day=1), self._row(2, None, minutes=10, day=2), self._row(1, None, day=3),
+            self._row(1, Decimal(104), day=5),
+        ]
+        progress = await service.get_progress(date(2026, 12, 1), track_id=2)
+        assert service._logs.get_logs_since.await_args.args == (datetime(2026, 12, 1), 2)
+        first = progress[0]
+        assert (first.item_id, first.sessions, first.minutes, first.first_value, first.last_value) == (1, 3, 45, 90, 104)
+        assert first.last_at == datetime(2026, 12, 5, 9)
+        assert (progress[1].item_id, progress[1].first_value, progress[1].minutes) == (2, None, 10)
+
 
 class TestItemUnit:
     async def test_create_rejects_a_unit_of_another_plan(self, service):

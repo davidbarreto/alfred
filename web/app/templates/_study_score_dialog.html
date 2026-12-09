@@ -1,0 +1,25 @@
+{# Score dialog of the plan page (script: static/js/study-scores.js). #}
+<dialog id="score-dialog" class="modal">
+  <div class="modal-box max-w-3xl space-y-3">
+    <h3 class="text-sm font-semibold" data-title>Score</h3>
+    <p class="text-xs text-gray-400 hidden" data-empty>No score yet: upload a file or write alphaTex below.</p>
+    <div class="study-score rounded border border-gray-200 overflow-x-auto" data-score-view></div>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">alphaTex (the preview follows as you type; a ```theory block in the item's notes is shown when this is empty)</span>
+      <textarea name="alphatex" rows="5" spellcheck="false" class="textarea textarea-sm textarea-bordered w-full font-mono text-xs" placeholder=":8 5.3 7.3 5.2 8.2 | :4 7.2 5.2"></textarea></label>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-sm btn-outline" data-save-notation>Save notation</button>
+    </div>
+    <div class="border-t border-gray-100 pt-3 space-y-2">
+      <p class="text-xs text-gray-500"><span data-file-state></span> Guitar Pro, MusicXML or .alphatex, up to 5 MB.</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.alphatex" class="file-input file-input-sm file-input-bordered w-full sm:w-auto">
+        <button type="button" class="btn btn-sm btn-outline" data-upload>Upload</button>
+        <button type="button" class="btn btn-sm btn-ghost text-gray-500 hidden" data-remove-file>Remove file</button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('dialog').close()">Close</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </div>
+</dialog>

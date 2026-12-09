@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -159,7 +159,18 @@ class TestRecentLogs:
     def test_recent_logs_are_paginated(self, client, item_service):
         item_service.get_recent_logs.return_value = []
         assert client.get("/study/logs?limit=5&offset=10", headers=AUTH).json() == []
-        item_service.get_recent_logs.assert_awaited_once_with(5, 10)
+        item_service.get_recent_logs.assert_awaited_once_with(5, 10, None, None)
+
+    def test_filtered_by_track_and_since(self, client, item_service):
+        item_service.get_recent_logs.return_value = []
+        client.get("/study/logs?track_id=2&since=2026-12-01", headers=AUTH)
+        assert item_service.get_recent_logs.await_args.args == (20, 0, 2, date(2026, 12, 1))
+
+    def test_progress_needs_since(self, client, item_service):
+        item_service.get_progress.return_value = []
+        assert client.get("/study/logs/progress", headers=AUTH).status_code == 422
+        assert client.get("/study/logs/progress?since=2026-12-01&track_id=2", headers=AUTH).status_code == 200
+        assert item_service.get_progress.await_args.args == (date(2026, 12, 1), 2)
 
     def test_limit_is_capped(self, client):
         assert client.get("/study/logs?limit=500", headers=AUTH).status_code == 422

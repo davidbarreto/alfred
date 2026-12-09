@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.study.items.repository import StudyItemRepository
 from app.features.study.logs.repository import StudyLogRepository
-from app.features.study.logs.schemas import StudyLogCreate, StudyLogEntryRead, StudyLogRead
+from app.features.study.logs.schemas import StudyItemProgressRead, StudyLogCreate, StudyLogEntryRead, StudyLogRead
 from app.features.study.plans.schemas import (
     ITEM_CREATE_FIELDS,
     StudyPlanItemCreate,
@@ -31,6 +31,30 @@ class UnitNotInPlanError(ValueError):
 
     def __init__(self, unit_id: int, plan_id: int) -> None:
         super().__init__(f"Unit {unit_id} is not a unit of plan {plan_id}")
+
+
+def item_progress(rows: list[tuple]) -> list[StudyItemProgressRead]:
+    """(log, item, plan, track) rows, oldest first, folded per item in order of first practice. Values are the logged
+    ones (BPM, %...); sessions without a value don't move first/last value."""
+    progress: dict[int, dict] = {}
+    for log, item, plan, track in rows:
+        minutes = log.minutes or item.minutes
+        entry = progress.get(item.id)
+        if entry is None:
+            entry = progress[item.id] = {
+                "item_id": item.id, "item_description": item.description, "plan_id": plan.id,
+                "plan_title": plan.title, "track_name": track.name, "sessions": 0, "minutes": 0,
+                "first_at": log.done_at, "last_at": log.done_at, "first_value": None, "last_value": None,
+                "target": item.target, "target_unit": item.target_unit,
+            }
+        entry["sessions"] += 1
+        entry["minutes"] += minutes
+        entry["last_at"] = log.done_at
+        if log.value is not None:
+            if entry["first_value"] is None:
+                entry["first_value"] = log.value
+            entry["last_value"] = log.value
+    return [StudyItemProgressRead(**entry) for entry in progress.values()]
 
 
 class StudyItemService:
@@ -137,9 +161,16 @@ class StudyItemService:
     async def get_logs(self, item_id: int, limit: int = 50) -> list[StudyLogRead]:
         return [StudyLogRead.model_validate(log) for log in await self._logs.get_logs(item_id, limit)]
 
+    async def get_progress(self, since: datetime.date, track_id: int | None = None) -> list[StudyItemProgressRead]:
+        """Per item practised since a local date: sessions, minutes, first and last value (for the teacher)."""
+        rows = await self._logs.get_logs_since(datetime.datetime.combine(since, datetime.time.min), track_id)
+        return item_progress(rows)
 
-    async def get_recent_logs(self, limit: int = 20, offset: int = 0) -> list[StudyLogEntryRead]:
-        rows = await self._logs.get_recent_logs(limit, offset)
+    async def get_recent_logs(
+        self, limit: int = 20, offset: int = 0, track_id: int | None = None, since: datetime.date | None = None
+    ) -> list[StudyLogEntryRead]:
+        start = datetime.datetime.combine(since, datetime.time.min) if since else None
+        rows = await self._logs.get_recent_logs(limit, offset, track_id, start)
         return [
             StudyLogEntryRead(
                 id=log.id, item_id=item.id, item_description=item.description, plan_id=plan.id, plan_title=plan.title,

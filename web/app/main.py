@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -44,6 +45,9 @@ s = get_settings()
 app.add_middleware(AuthMiddleware)
 app.add_middleware(SessionMiddleware, secret_key=s.session_secret_key, https_only=False)
 
+# Slim images may lack /etc/mime.types: the vendored alphaTab modules, worklet and fonts need real types.
+for _type, _ext in (("text/javascript", ".mjs"), ("font/woff2", ".woff2"), ("font/woff", ".woff"), ("font/otf", ".otf")):
+    mimetypes.add_type(_type, _ext)
 _static = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=str(_static)), name="static")
 

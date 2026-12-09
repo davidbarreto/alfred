@@ -3,11 +3,57 @@
 {% block title %}Practice log{% endblock %}
 
 {% block content %}
+{% set extra = ('&' ~ filter_query) if filter_query else '' %}
 <div class="page space-y-4">
   <div class="page-head">
     <h1 class="text-base font-semibold text-gray-900">Practice log</h1>
     <div class="page-actions"><a href="/study" class="btn btn-sm btn-ghost">Back to study</a></div>
   </div>
+
+  <form method="get" action="/study/log" class="filter-bar">
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Track</span>
+      <select name="track" class="select select-sm select-bordered w-full sm:w-48">
+        <option value="">All tracks</option>
+        {% for t in tracks %}<option value="{{ t.id }}" {% if filters.track == t.id | string %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Since (e.g. the last lesson)</span>
+      <input type="date" name="since" value="{{ filters.since or '' }}" class="input input-sm input-bordered w-full sm:w-44"></label>
+    <div class="flex items-end gap-2">
+      <button type="submit" class="btn btn-sm btn-outline">Show</button>
+      {% if filters %}<a href="/study/log" class="btn btn-sm btn-ghost">Clear</a>{% endif %}
+    </div>
+  </form>
+
+  {% if progress is not none %}
+  <div class="card bg-white">
+    <div class="card-body p-5 space-y-3">
+      <h2 class="text-sm font-semibold text-gray-900">Since {{ filters.since }}: {{ progress | length }} item(s) practised</h2>
+      {% if not progress %}
+      <p class="text-sm text-gray-400">Nothing logged in this period.</p>
+      {% else %}
+      <div class="table-scroll">
+        <table class="table table-sm min-w-[36rem]">
+          <thead><tr><th>Item</th><th class="text-right">Sessions</th><th class="text-right">Minutes</th><th class="text-right">First → last value</th><th>Last</th></tr></thead>
+          <tbody>
+            {% for p in progress %}
+            <tr>
+              <td><p>{{ p.item_description }}</p><p class="text-xs text-gray-500"><a href="/study/plans/{{ p.plan_id }}" class="underline">{{ p.plan_title }}</a></p></td>
+              <td class="text-right">{{ p.sessions }}</td>
+              <td class="text-right">{{ p.minutes }}</td>
+              <td class="text-right whitespace-nowrap">
+                {% if p.first_value is not none %}{{ p.first_value | float | round(1) | replace('.0', '') }} → {{ p.last_value | float | round(1) | replace('.0', '') }}{% if p.target_unit %} {{ p.target_unit }}{% endif %}{% if p.target is not none %} <span class="text-xs text-gray-400">(target {{ p.target | float | round(1) | replace('.0', '') }})</span>{% endif %}{% else %}<span class="text-gray-400">no values</span>{% endif %}
+              </td>
+              <td class="whitespace-nowrap text-xs text-gray-500">{{ p.last_at[:10] }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   <div class="card bg-white">
     <div class="card-body p-5 space-y-3">
       {% if not logs %}
@@ -29,8 +75,8 @@
       </div>
       {% endif %}
       <div class="flex items-center justify-between pt-3 border-t border-gray-100">
-        {% if has_prev %}<a href="/study/log?offset={{ [offset - page_size, 0] | max }}" class="btn btn-sm btn-ghost text-xs"><i class="ti ti-chevron-left text-sm"></i>Newer</a>{% else %}<span></span>{% endif %}
-        {% if has_next %}<a href="/study/log?offset={{ offset + page_size }}" class="btn btn-sm btn-ghost text-xs">Older<i class="ti ti-chevron-right text-sm"></i></a>{% endif %}
+        {% if has_prev %}<a href="/study/log?offset={{ [offset - page_size, 0] | max }}{{ extra }}" class="btn btn-sm btn-ghost text-xs"><i class="ti ti-chevron-left text-sm"></i>Newer</a>{% else %}<span></span>{% endif %}
+        {% if has_next %}<a href="/study/log?offset={{ offset + page_size }}{{ extra }}" class="btn btn-sm btn-ghost text-xs">Older<i class="ti ti-chevron-right text-sm"></i></a>{% endif %}
       </div>
     </div>
   </div>

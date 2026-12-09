@@ -49,6 +49,13 @@ async def get_bytes(path: str, params: dict[str, Any] | None = None) -> tuple[by
     return resp.content, resp.headers.get("content-type", "application/octet-stream")
 
 
+async def get_raw(path: str) -> httpx.Response:
+    """The backend's response itself (bytes and headers), for files the portal passes through."""
+    resp = await _http().get(_url(path), headers=_headers(), timeout=30.0)
+    resp.raise_for_status()
+    return resp
+
+
 async def post_multipart(
     path: str,
     data: dict[str, Any] | None = None,

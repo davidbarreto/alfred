@@ -47,15 +47,35 @@ class StudyLogRepository:
         )
         return result.scalar_one()
 
-    async def get_recent_logs(self, limit: int, offset: int) -> list[tuple]:
-        """Newest first: (log, item, plan, track) rows."""
-        result = await self._session.execute(
+    @staticmethod
+    def _entries(track_id: int | None, since: datetime.datetime | None):
+        stmt = (
             select(StudyPracticeLog, StudyPlanItem, StudyPlan, StudyTrack)
             .join(StudyPlanItem, StudyPlanItem.id == StudyPracticeLog.item_id)
             .join(StudyPlan, StudyPlan.id == StudyPlanItem.plan_id)
             .join(StudyTrack, StudyTrack.id == StudyPlan.track_id)
+        )
+        if track_id is not None:
+            stmt = stmt.where(StudyPlan.track_id == track_id)
+        if since is not None:
+            stmt = stmt.where(StudyPracticeLog.done_at >= since)
+        return stmt
+
+    async def get_recent_logs(
+        self, limit: int, offset: int, track_id: int | None = None, since: datetime.datetime | None = None
+    ) -> list[tuple]:
+        """Newest first: (log, item, plan, track) rows, optionally of one track and from a local time on."""
+        result = await self._session.execute(
+            self._entries(track_id, since)
             .order_by(StudyPracticeLog.done_at.desc(), StudyPracticeLog.id.desc())
             .limit(limit)
             .offset(offset)
+        )
+        return list(result.all())
+
+    async def get_logs_since(self, since: datetime.datetime, track_id: int | None = None) -> list[tuple]:
+        """Oldest first: every (log, item, plan, track) row from a local time on."""
+        result = await self._session.execute(
+            self._entries(track_id, since).order_by(StudyPracticeLog.done_at, StudyPracticeLog.id)
         )
         return list(result.all())

@@ -1729,7 +1729,114 @@
           }
         },
         {
-          "name": "50 - Restore Settings",
+          "name": "50 - Logs Of A Track Since A Date",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Only that track', () => pm.response.json().forEach(l => pm.expect(l.track_id).to.eql(Number(pm.environment.get('study_track_id')))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/logs?track_id={{study_track_id}}&since=2026-12-01",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "track_id",
+                  "value": "{{study_track_id}}"
+                },
+                {
+                  "key": "since",
+                  "value": "2026-12-01"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "51 - Practice Progress Since A Date",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('One row per item', () => {",
+                  "    const ids = pm.response.json().map(p => p.item_id);",
+                  "    pm.expect(new Set(ids).size).to.eql(ids.length);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/logs/progress?since=2026-12-01",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "logs",
+                "progress"
+              ],
+              "query": [
+                {
+                  "key": "since",
+                  "value": "2026-12-01"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "52 - Practice Progress (no since, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/logs/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "logs",
+                "progress"
+              ]
+            }
+          }
+        },
+        {
+          "name": "53 - Restore Settings",
           "event": [
             {
               "listen": "test",

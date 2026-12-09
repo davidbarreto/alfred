@@ -136,8 +136,8 @@
           {% if plan['items'] | length > 5 %}
           <a href="/study/plans/{{ plan.id }}" class="text-xs text-[#378ADD]">See all {{ plan['items'] | length }} items</a>
           {% endif %}
-          {% if plan['items'] and done == plan['items'] | length %}
-          <p class="text-xs text-green-700">All items done. Does this gap look closed?</p>
+          {% if plan.completion_suggested %}
+          <p class="text-xs text-green-700">The goal looks reached. Does this gap look closed?</p>
           {% endif %}
           <div class="flex items-center justify-between pt-1">
             <span class="text-xs text-gray-400">{{ done }}/{{ plan['items'] | length }} done</span>

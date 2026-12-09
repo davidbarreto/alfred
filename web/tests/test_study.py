@@ -151,7 +151,8 @@ class TestStudyPage:
 
     def test_nudges_to_close_plan_when_all_items_done(self, client, mock_api):
         _serve(mock_api, _overview(
-            active=[_plan(1, "Dynamic programming", items=[_item(1, "Review DP basics", is_done=True)])],
+            active=[_plan(1, "Dynamic programming", items=[_item(1, "Review DP basics", is_done=True)])
+                    | {"completion_suggested": True}],
         ), _today())
 
         assert "Does this gap look closed?" in client.get("/study").text
@@ -178,6 +179,45 @@ class TestPlanPage:
 
         assert resp.status_code == 200 and "Item number 7" in resp.text
 
+    def test_path_shows_path_wide_items_and_units_by_status(self, client, mock_api):
+        units = [
+            {"id": 7, "plan_id": 1, "position": 0, "title": "Triads", "concept": "Three notes", "material": None,
+             "objective": "clean at 100", "status": "done", "started_at": None, "done_at": "2026-12-01T10:00:00"},
+            {"id": 8, "plan_id": 1, "position": 1, "title": "Sevenths", "concept": "Four notes", "material": None,
+             "objective": "clean at 90", "status": "current", "started_at": "2026-12-01T10:00:00", "done_at": None},
+            {"id": 9, "plan_id": 1, "position": 2, "title": "Connecting", "concept": None, "material": None,
+             "objective": "over changes", "status": "locked", "started_at": None, "done_at": None},
+        ]
+        items = [
+            _item(1, "Warm-up spider", unit_id=None, role="warmup"),
+            _item(2, "Seventh sweeps", unit_id=8, material="```theory\nkind: scale\n```", score="theory"),
+            _item(3, "Connect over ii-V", unit_id=9),
+        ]
+        plan = _plan(1, "Arpeggios", items=items) | {"units": units, "completion_suggested": False}
+
+        async def get(path, params=None):
+            return plan if path == "/study/plans/1" else []
+
+        mock_api["get"].side_effect = get
+        resp = client.get("/study/plans/1")
+
+        text = resp.text
+        assert "Whole path" in text and "Warm-up spider" in text
+        assert "unitReached(8)" in text and "unitReached(7)" not in text and "unitReached(9)" not in text
+        assert text.index("Triads") < text.index("Sevenths") < text.index("Connecting")
+        assert "openScore(2)" in text and "study-scores.js" in text
+        assert '"score": "theory"' in text  # items data for the score dialog
+        assert "complete this plan?" not in text
+
+    def test_completion_suggestion_offers_to_complete(self, client, mock_api):
+        plan = _plan(1, "Arpeggios", items=[_item(1, "x", is_done=True)]) | {"completion_suggested": True}
+
+        async def get(path, params=None):
+            return plan if path == "/study/plans/1" else []
+
+        mock_api["get"].side_effect = get
+        assert "complete this plan?" in client.get("/study/plans/1").text
+
     def test_missing_plan_is_404(self, client, mock_api):
         mock_api["get"].side_effect = _status_error("GET", "/study/plans/9", 404, "Study plan not found")
         assert client.get("/study/plans/9").status_code == 404
@@ -189,18 +229,47 @@ class TestPracticeLogPage:
                 "track_id": 1, "track_name": "Guitar", "done_at": "2026-12-09T09:30:00", "minutes": 15,
                 "value": 95, "rating": 3, "source": "portal", "note": None}
 
+    def _serve(self, mock_api, logs, progress=None):
+        async def get(path, params=None):
+            return {"/study/logs": logs, "/study/logs/progress": progress or [],
+                    "/study/tracks": [{"id": 1, "name": "Guitar"}]}[path]
+        mock_api["get"].side_effect = get
+
     def test_paginates(self, client, mock_api):
-        mock_api["get"].return_value = [self._log(i) for i in range(26)]
+        self._serve(mock_api, [self._log(i) for i in range(26)])
 
         resp = client.get("/study/log?offset=0")
 
-        mock_api["get"].assert_awaited_once_with("/study/logs", params={"limit": 26, "offset": 0})
+        assert mock_api["get"].await_args_list[0].args == ("/study/logs",)
+        assert mock_api["get"].await_args_list[0].kwargs == {"params": {"limit": 26, "offset": 0}}
+        assert "/study/logs/progress" not in [c.args[0] for c in mock_api["get"].await_args_list]
         assert "Spider 24" in resp.text and "Spider 25" not in resp.text
         assert "offset=25" in resp.text and "2026-12-09 09:30" in resp.text and "good" in resp.text
 
     def test_empty(self, client, mock_api):
-        mock_api["get"].return_value = []
+        self._serve(mock_api, [])
         assert "Nothing logged yet." in client.get("/study/log").text
+
+    def test_teacher_view_filters_and_shows_first_and_last_value(self, client, mock_api):
+        progress = [{"item_id": 5, "item_description": "Spider", "plan_id": 1, "plan_title": "Speed",
+                     "track_name": "Guitar", "sessions": 4, "minutes": 60, "first_at": "2026-12-02T09:00:00",
+                     "last_at": "2026-12-08T09:00:00", "first_value": "90", "last_value": "104", "target": "120",
+                     "target_unit": "bpm"}]
+        self._serve(mock_api, [self._log(i) for i in range(26)], progress)
+
+        resp = client.get("/study/log?track=1&since=2026-12-01")
+
+        calls = {c.args[0]: c.kwargs.get("params") for c in mock_api["get"].await_args_list}
+        assert calls["/study/logs"] == {"limit": 26, "offset": 0, "track_id": 1, "since": "2026-12-01"}
+        assert calls["/study/logs/progress"] == {"since": "2026-12-01", "track_id": 1}
+        assert "Since 2026-12-01: 1 item(s) practised" in resp.text
+        assert "90 → 104 bpm" in resp.text and "target 120" in resp.text
+        assert "offset=25&amp;track=1&amp;since=2026-12-01" in resp.text
+
+    def test_bad_filters_are_dropped(self, client, mock_api):
+        self._serve(mock_api, [])
+        client.get("/study/log?track=abc&since=yesterday")
+        assert mock_api["get"].await_args_list[0].kwargs == {"params": {"limit": 26, "offset": 0}}
 
 
 class TestHistorySection:
@@ -310,7 +379,61 @@ class TestItemAndTrackWrites:
         paths = [call.args[0] for call in mock_api["post"].await_args_list]
         assert paths == ["/study/plans", "/study/plans/7/items"]
 
+    def test_update_item_and_unit_reached(self, client, mock_api):
+        mock_api["patch"].return_value = {"id": 5}
+        mock_api["post"].return_value = {"id": 1, "completion_suggested": False}
+        assert client.patch("/study/items/5", json={"material": "x"}).status_code == 200
+        mock_api["patch"].assert_awaited_once_with("/study/items/5", json={"material": "x"})
+        assert client.post("/study/units/8/reached").status_code == 200
+        mock_api["post"].assert_awaited_once_with("/study/units/8/reached")
+
+    def test_score_passes_through_with_its_format(self, client, mock_api):
+        request = httpx.Request("GET", "http://api/study/items/5/score")
+        mock_api["get_raw"].return_value = httpx.Response(
+            200, request=request, content=b":4 5.6", headers={"content-type": "text/plain", "x-score-format": "alphatex"}
+        )
+        resp = client.get("/study/items/5/score")
+        assert resp.status_code == 200 and resp.content == b":4 5.6" and resp.headers["x-score-format"] == "alphatex"
+
+    def test_missing_score_is_404(self, client, mock_api):
+        mock_api["get_raw"].side_effect = _status_error("GET", "/study/items/5/score", 404, "This item has no score")
+        resp = client.get("/study/items/5/score")
+        assert resp.status_code == 404 and resp.json() == {"error": "This item has no score"}
+
+    def test_upload_and_remove_score(self, client, mock_api):
+        mock_api["put_multipart"].return_value = {"id": 5, "score": "file"}
+        resp = client.put("/study/items/5/score", files={"file": ("lick.alphatex", b":4 5.6", "text/plain")})
+        assert resp.status_code == 200
+        path = mock_api["put_multipart"].await_args.args[0]
+        assert path == "/study/items/5/score"
+        assert mock_api["put_multipart"].await_args.kwargs["files"]["file"][:2] == ("lick.alphatex", b":4 5.6")
+        assert client.delete("/study/items/5/score").json() == {"ok": True}
+        mock_api["delete"].side_effect = _status_error("DELETE", "/study/items/5/score", 404, "Study item not found")
+        assert client.delete("/study/items/5/score").status_code == 404
+
+    def test_upload_error_is_relayed(self, client, mock_api):
+        mock_api["put_multipart"].side_effect = _status_error("PUT", "/study/items/5/score", 422, "not a score")
+        resp = client.put("/study/items/5/score", files={"file": ("x.pdf", b"%PDF", "application/pdf")})
+        assert resp.status_code == 422 and resp.json() == {"error": "not a score"}
+
     def test_update_track(self, client, mock_api):
         mock_api["patch"].return_value = {"id": 1}
         client.patch("/study/tracks/1", json={"weekly_minutes": 120, "paused_until": None})
         mock_api["patch"].assert_awaited_once_with("/study/tracks/1", json={"weekly_minutes": 120, "paused_until": None})
+
+
+class TestVendoredAlphaTab:
+    @pytest.mark.parametrize(("path", "kind"), [
+        ("alphaTab.min.mjs", "javascript"), ("alphaTab.core.min.mjs", "javascript"),
+        ("alphaTab.worker.min.mjs", "javascript"), ("alphaTab.worklet.min.mjs", "javascript"),
+        ("font/Bravura.woff2", "font/woff2"), ("LICENSE", None), ("soundfont/sonivox.sf3", None),
+    ])
+    def test_served_same_origin_with_a_usable_type(self, client, path, kind):
+        resp = client.get(f"/static/vendor/alphatab/1.9.0/{path}")
+        assert resp.status_code == 200
+        if kind:
+            assert kind in resp.headers["content-type"]
+
+    def test_pinned_version_and_licence_kept(self, client):
+        assert "v1.9.0" in client.get("/static/vendor/alphatab/1.9.0/alphaTab.min.mjs").text[:200]
+        assert "MPL-2.0" in client.get("/static/vendor/alphatab/1.9.0/LICENSE").text

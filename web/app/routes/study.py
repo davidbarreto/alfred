@@ -1,6 +1,9 @@
+from datetime import date
+from urllib.parse import urlencode
+
 import httpx
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import app.client as api
 from app.shared.forward import forward, safe_get
@@ -66,13 +69,40 @@ async def study_page(request: Request):
     })
 
 
+def _log_filters(request: Request) -> dict[str, str]:
+    """The practice log's filters from the query string: `track` (an id) and `since` (YYYY-MM-DD); bad values drop."""
+    filters = {}
+    if (track := request.query_params.get("track", "")).isdigit():
+        filters["track"] = track
+    since = request.query_params.get("since", "")
+    try:
+        filters["since"] = date.fromisoformat(since).isoformat()
+    except ValueError:
+        pass
+    return filters
+
+
 @router.get("/log", response_class=HTMLResponse)
 async def log_page(request: Request):
+    """Every practice log, newest first; with a track and a "since" date it is the teacher view: what was practised
+    in the period with each item's first and last value."""
     offset = max(0, int(request.query_params.get("offset", "0")))
-    raw = await safe_get("/study/logs", params={"limit": _LOG_PAGE_SIZE + 1, "offset": offset}, default=[])
+    filters = _log_filters(request)
+    params: dict = {"limit": _LOG_PAGE_SIZE + 1, "offset": offset}
+    if "track" in filters:
+        params["track_id"] = int(filters["track"])
+    if "since" in filters:
+        params["since"] = filters["since"]
+    raw = await safe_get("/study/logs", params=params, default=[])
     logs, has_next, has_prev = _log_pagination(raw or [], offset)
+    progress = None
+    if "since" in filters:
+        progress_params = {k: v for k, v in params.items() if k in ("since", "track_id")}
+        progress = await safe_get("/study/logs/progress", params=progress_params, default=[])
+    tracks = await safe_get("/study/tracks", default=[])
     return templates.TemplateResponse(request, "study_log.html", {
         "logs": logs, "offset": offset, "page_size": _LOG_PAGE_SIZE, "has_next": has_next, "has_prev": has_prev,
+        "filters": filters, "filter_query": urlencode(filters), "progress": progress, "tracks": tracks or [],
     })
 
 
@@ -85,9 +115,17 @@ async def plan_page(request: Request, plan_id: int):
             raise HTTPException(status_code=404, detail="Study plan not found") from exc
         raise
     tracks = await safe_get("/study/tracks", default=[])
+    unit_items: dict[int, list] = {}
+    for item in plan["items"]:
+        if item.get("unit_id") is not None:
+            unit_items.setdefault(item["unit_id"], []).append(item)
     return templates.TemplateResponse(request, "study_plan.html", {
         "plan": plan, "tracks": tracks or [], "cadences": _CADENCES, "cadence_labels": _CADENCE_LABELS,
-        "kind_label": _KIND_LABEL,
+        "kind_label": _KIND_LABEL, "units": plan.get("units") or [], "unit_items": unit_items,
+        "path_items": [item for item in plan["items"] if item.get("unit_id") is None],
+        "items_by_id": {
+            item["id"]: {k: item.get(k) for k in ("id", "description", "material", "score")} for item in plan["items"]
+        },
     })
 
 
@@ -162,6 +200,51 @@ async def add_plan(request: Request):
 @router.post("/items/{item_id}/log")
 async def log_item(item_id: int, request: Request):
     return await forward(api.post(f"/study/items/{item_id}/log", json=await request.json()), "Could not log it.")
+
+
+@router.patch("/items/{item_id}")
+async def update_item(item_id: int, request: Request):
+    return await forward(api.patch(f"/study/items/{item_id}", json=await request.json()), "Could not save the item.")
+
+
+@router.get("/items/{item_id}/score")
+async def get_score(item_id: int):
+    """The item's score passed through with its X-Score-Format header (the score view picks the reader by it)."""
+    try:
+        resp = await api.get_raw(f"/study/items/{item_id}/score")
+    except httpx.HTTPStatusError as exc:
+        return JSONResponse({"error": _error_detail(exc, "No score.")}, status_code=exc.response.status_code)
+    except httpx.HTTPError:
+        return JSONResponse({"error": "Could not load the score."}, status_code=502)
+    return Response(
+        content=resp.content, media_type=resp.headers.get("content-type", "application/octet-stream"),
+        headers={"X-Score-Format": resp.headers.get("x-score-format", ""), "Cache-Control": "private, no-cache"},
+    )
+
+
+@router.put("/items/{item_id}/score")
+async def set_score(item_id: int, file: UploadFile):
+    data = await file.read()
+    files = {"file": (file.filename or "score", data, file.content_type or "application/octet-stream")}
+    return await forward(api.put_multipart(f"/study/items/{item_id}/score", files=files), "Could not upload the score.")
+
+
+@router.delete("/items/{item_id}/score")
+async def remove_score(item_id: int):
+    try:
+        await api.delete(f"/study/items/{item_id}/score")
+    except httpx.HTTPStatusError as exc:
+        return JSONResponse(
+            {"error": _error_detail(exc, "Could not remove the score.")}, status_code=exc.response.status_code
+        )
+    except httpx.HTTPError:
+        return JSONResponse({"error": "Could not remove the score."}, status_code=502)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/units/{unit_id}/reached")
+async def unit_reached(unit_id: int):
+    return await forward(api.post(f"/study/units/{unit_id}/reached"), "Could not mark the unit reached.")
 
 
 @router.post("/items/{item_id}/{action}")

@@ -59,6 +59,17 @@ async function deletePlan(planId) {
   }
 }
 
+async function unitReached(unitId) {
+  if (!confirm('Unit reached? The next unit unlocks and this unit\'s drills move to maintenance.')) return;
+  try {
+    const plan = await studyCall(`/study/units/${unitId}/reached`);
+    if (plan.completion_suggested) alert('That was the last unit: the goal looks reached.');
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
 async function logToday(itemId, rating) {
   try {
     await studyCall(`/study/items/${itemId}/log`, 'POST', { rating });

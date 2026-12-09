@@ -1,7 +1,7 @@
 import json
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -30,6 +30,7 @@ from app.features.study.tracks.schemas import (
     StudyTrackUpdate,
 )
 from app.features.study.tracks.service import StudyTrackService, TrackNameTakenError
+from app.shared.utils.timezone import local_today
 from app.features.study.units.schemas import (
     StudyPathCreate,
     StudyUnitCreate,
@@ -41,10 +42,11 @@ from app.features.study.units.service import InvalidUnitActionError, StudyUnitSe
 logger = logging.getLogger(__name__)
 
 _PENDING_ITEMS_SHOWN = 5
+_PROGRESS_DEFAULT_DAYS = 14
 _RATINGS = {"again": 1, "hard": 2, "good": 3, "easy": 4, "1": 1, "2": 2, "3": 3, "4": 4}
 _PLAN_ACTIONS = ("activate", "complete", "abandon")
 _PATH_COMMANDS = (
-    "theory", "track_add", "path_add", "units", "unit_add", "unit_update", "unit_reached", "unit_reorder", "unit_delete",
+    "progress", "theory", "track_add", "path_add", "units", "unit_add", "unit_update", "unit_reached", "unit_reorder", "unit_delete",
 )
 
 
@@ -445,7 +447,25 @@ def _plan_not_found(plan_id: int) -> HTTPException:
 
 
 async def _dispatch_paths(command: str, arguments: dict[str, Any], services: StudyServices) -> Any:
-    """Track and path writes used by the advisor skills, and the theory preview."""
+    """Track and path writes used by the advisor skills, the progress read and the theory preview."""
+    if command == "progress":
+        track = await _track(arguments, services)
+        if (raw := _text(arguments, "since")) is not None:
+            try:
+                since = date.fromisoformat(raw)
+            except ValueError as exc:
+                raise _bad_request("since must be YYYY-MM-DD") from exc
+        else:
+            notes = await services.tracks.get_review_notes(track.id, 1)
+            since = notes[0].reviewed_at.date() if notes else local_today() - timedelta(days=_PROGRESS_DEFAULT_DAYS)
+        rows = await services.items.get_progress(since, track.id)
+        lines = [f"{track.name} since {since}: {len(rows)} item(s) practised"]
+        for r in rows:
+            values = f", {r.first_value:g} → {r.last_value:g}" if r.first_value is not None else ""
+            target = f" (target {r.target:g}{' ' + r.target_unit if r.target_unit else ''})" if r.target is not None else ""
+            lines.append(f"- #{r.item_id} {r.item_description}: {r.sessions} sessions, {r.minutes} min{values}{target}")
+        return {"since": since.isoformat(), "items": [r.model_dump(mode="json") for r in rows], "message": "\n".join(lines)}
+
     if command == "theory":
         spec = _text(arguments, "spec")
         if spec is None:

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.assistant.commands.handlers.study import StudyServices, handle_study
 from app.features.study.items.service import InvalidItemActionError
+from app.features.study.logs.schemas import StudyItemProgressRead
 from app.features.study.plans.service import PlanDoesNotFitError
 from app.features.study.today.schemas import StudyBudgetRead, StudyTodayItem, StudyTodayRead
 from app.features.study.tracks.schemas import StudyTrackRead
@@ -386,3 +387,29 @@ class TestTheory:
         with pytest.raises(HTTPException) as exc:
             await handle_study("theory", {"spec": "kind: song"}, services)
         assert exc.value.status_code == 400 and "Bad theory spec" in exc.value.detail
+
+
+class TestProgress:
+    def _row(self):
+        return StudyItemProgressRead(
+            item_id=5, item_description="Spider", plan_id=1, plan_title="Speed", track_name="Guitar", sessions=4,
+            minutes=60, first_at=datetime(2026, 12, 2, 9), last_at=datetime(2026, 12, 8, 9), first_value=92,
+            last_value=104, target=120, target_unit="bpm",
+        )
+
+    async def test_since_defaults_to_the_last_review(self, services):
+        services.tracks.get_review_notes.return_value = [
+            type("Note", (), {"reviewed_at": datetime(2026, 12, 2, 20, tzinfo=timezone.utc)})()
+        ]
+        services.items.get_progress.return_value = [self._row()]
+        result = await handle_study("progress", {"track": "Guitar"}, services)
+        assert services.items.get_progress.await_args.args == (date(2026, 12, 2), 1)
+        assert "#5 Spider: 4 sessions, 60 min, 92 → 104 (target 120 bpm)" in result["message"]
+
+    async def test_explicit_since_and_bad_date(self, services):
+        services.items.get_progress.return_value = []
+        await handle_study("progress", {"track": "Guitar", "since": "2026-11-20"}, services)
+        assert services.items.get_progress.await_args.args == (date(2026, 11, 20), 1)
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("progress", {"track": "Guitar", "since": "last week"}, services)
+        assert exc.value.status_code == 400

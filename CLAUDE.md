@@ -26,6 +26,7 @@ This file holds the rules that apply to every change. Reference material lives i
 | `docs/operations.md` | Running or debugging anything on prod or CI: deploy checks, logs, restarts, migrations, database access, one-off scripts, a failed smoke test |
 | `docs/docker.md` | Changing compose services, volumes, startup/seed steps, deploy workflows, cron workflows, `X-Alfred-Client`, or where audio/statement files are stored |
 | `docs/configuration.md` | Adding or changing an env variable, a runtime setting (`core.settings`) or an auth path |
+| `docs/advisors.md` | Writing or changing an advisor skill (`.claude/skills/alfred-*`): facts in Alfred, method in the skill, the five-step review |
 | `docs/features.md` | Needing to know what a module does, or where a feature is exposed (portal / commands / API); update it when adding a user-facing feature |
 | `docs/modules/interviews.md` | Interview stories, prep questions, candidate questions, interview tags |
 | `docs/modules/metrics.md` | Metrics series/entries, `/mstart` and friends |

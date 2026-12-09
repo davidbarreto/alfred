@@ -955,6 +955,14 @@ COMMAND_DEFINITIONS = {
             "requires_args": True,
             "arg_keys": ["unit"],
         },
+        "progress": {
+            "description": "Practice per item of a track since a date (default: its last review): sessions, minutes, first and last logged value vs target",
+            "details": "since is YYYY-MM-DD; without it, the date of the track's last review note (or 14 days ago). Values are what the logs carry (BPM, speed %).",
+            "aliases": ["/studyprogress"],
+            "flags": {"--since": "since"},
+            "requires_args": True,
+            "arg_keys": ["track"],
+        },
         "theory": {
             "description": "Preview a theory spec (scale, arpeggio, arpeggio-progression, chromatic): a plain tab, bar count and alphaTex",
             "details": _THEORY_SPEC_DETAILS,

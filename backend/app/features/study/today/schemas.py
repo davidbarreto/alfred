@@ -1,6 +1,7 @@
 from datetime import date
+from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class StudyTodayItem(BaseModel):
@@ -15,6 +16,13 @@ class StudyTodayItem(BaseModel):
     role: str | None
     minutes: int
     objective: str | None
+    target: Decimal | None = None
+    target_unit: str | None = None
+    material: str | None = None
+    score: str | None = Field(default=None, description="file, alphatex, theory or null (GET /study/items/{id}/score)")
+    unit_title: str | None = None
+    unit_concept: str | None = None
+    extra: bool = Field(default=False, description="Track tab only: beyond the daily slot, offered if there is time")
 
 
 class StudyTrackBudgetRead(BaseModel):
@@ -37,7 +45,11 @@ class StudyBudgetRead(BaseModel):
 
 
 class StudyTodayRead(BaseModel):
+    """The day's session; with `track_id`, that track's session sized to its daily slot (the session page's tab)."""
+
     date: date
+    track_id: int | None = None
+    slot_minutes: int | None = None
     mode: str
     reason: str | None
     minutes: int

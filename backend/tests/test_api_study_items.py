@@ -76,6 +76,10 @@ class TestLog:
         assert response.status_code == 201
         assert item_service.log_item.call_args.args[2] == "portal"
 
+    def test_the_session_page_says_so_explicitly(self, client, item_service):
+        client.post("/study/items/5/log", json={"source": "session", "value": 96}, headers=AUTH | {"X-Alfred-Client": "web"})
+        assert item_service.log_item.call_args.args[2] == "session"
+
     def test_n8n_logs_come_from_telegram(self, client, item_service):
         client.post("/study/items/5/log", json={}, headers=AUTH | {"X-Alfred-Client": "n8n"})
         assert item_service.log_item.call_args.args[2] == "telegram"
@@ -145,6 +149,12 @@ class TestPlanItems:
 
 
 class TestToday:
+    def test_track_tab(self, client, today_service):
+        assert client.get("/study/today?track_id=2", headers=AUTH).status_code == 200
+        assert today_service.get_today.await_args.kwargs == {"track_id": 2}
+        today_service.get_today.return_value = None
+        assert client.get("/study/today?track_id=9", headers=AUTH).status_code == 404
+
     def test_today(self, client):
         assert client.get("/study/today", headers=AUTH).json()["mode"] == "normal"
 

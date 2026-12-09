@@ -55,7 +55,7 @@ async def get_logs(item_id: int, service: StudyItemServiceDep, limit: int = 50):
 @router.post("/{item_id}/log", response_model=StudyLogRead, status_code=status.HTTP_201_CREATED)
 async def log_item(item_id: int, data: StudyLogCreate, request: Request, service: StudyItemServiceDep):
     try:
-        log = await service.log_item(item_id, data, _source(request))
+        log = await service.log_item(item_id, data, data.source or _source(request))
     except InvalidItemActionError as exc:
         raise _conflict(exc) from exc
     if log is None:

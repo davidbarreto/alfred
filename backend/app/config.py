@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     # Media storage — city and country cover photos
     media_storage_dir: str = Field(default="/data/media", validation_alias="MEDIA_STORAGE_DIR")
 
+    # The portal's public address, for links in Telegram messages (e.g. the study session page). Empty = no links.
+    public_portal_url: str = Field(default="", validation_alias="PUBLIC_PORTAL_URL")
+
     # CORS — comma-separated list of allowed origins for browser clients
     # e.g. "http://localhost:8080,https://portal.example.com"
     cors_origins: str = Field(default="", validation_alias="CORS_ORIGINS")

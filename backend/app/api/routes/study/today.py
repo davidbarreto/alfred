@@ -1,6 +1,6 @@
 import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.auth import require_auth
 from app.dependencies import StudyItemServiceDep, StudyTodayServiceDep
@@ -11,8 +11,13 @@ router = APIRouter(prefix="/study", tags=["study"], dependencies=[Depends(requir
 
 
 @router.get("/today", response_model=StudyTodayRead)
-async def get_today(service: StudyTodayServiceDep):
-    return await service.get_today()
+async def get_today(service: StudyTodayServiceDep, track_id: int | None = Query(default=None)):
+    """The day's session; with `track_id`, that track's due items sized to its daily slot (share / 7), whatever the
+    day's mode, with the rest marked `extra`."""
+    today = await service.get_today(track_id=track_id)
+    if today is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not an active study track")
+    return today
 
 
 @router.get("/budget", response_model=StudyBudgetRead)

@@ -437,3 +437,51 @@ class TestVendoredAlphaTab:
     def test_pinned_version_and_licence_kept(self, client):
         assert "v1.9.0" in client.get("/static/vendor/alphatab/1.9.0/alphaTab.min.mjs").text[:200]
         assert "MPL-2.0" in client.get("/static/vendor/alphatab/1.9.0/LICENSE").text
+
+
+class TestSessionPage:
+    def _today(self, track_id=None, mode="normal", reason=None):
+        item = _today_item(5, "Spider") | {
+            "role": "warmup", "target": "120", "target_unit": "bpm", "material": "Slowly.\n\n```theory\nkind: scale\n```",
+            "score": None, "unit_title": "Sevenths", "unit_concept": "Four notes", "extra": False,
+        }
+        scored = _today_item(6, "Lick") | {"score": "alphatex", "target": "100", "target_unit": "%", "material": None,
+                                           "unit_title": None, "unit_concept": None, "extra": bool(track_id)}
+        return _today(items=[item, scored], mode=mode, reason=reason) | {"track_id": track_id, "slot_minutes": 30 if track_id else None}
+
+    def _serve(self, mock_api, today):
+        async def get(path, params=None):
+            assert path == "/study/today"
+            return today
+        mock_api["get"].side_effect = get
+
+    def test_today_tab(self, client, mock_api):
+        self._serve(mock_api, self._today())
+        resp = client.get("/study/session")
+        text = resp.text
+        assert resp.status_code == 200
+        assert mock_api["get"].await_args.kwargs == {"params": None}
+        assert 'href="/study/session?track=1"' in text  # a tab per active track
+        assert 'data-session-item="5"' in text and "data-metronome" in text  # no score: a metronome
+        assert 'data-session-item="6"' in text and "data-player" in text  # a score: the player
+        assert "Slowly." in text and "kind: scale" not in text  # notes without the notation block
+        assert "Four notes" in text and "study-session.js" in text
+
+    def test_track_tab_lists_the_slot_and_extras(self, client, mock_api):
+        self._serve(mock_api, self._today(track_id=1))
+        text = client.get("/study/session?track=1").text
+        assert mock_api["get"].await_args.kwargs == {"params": {"track_id": 1}}
+        assert "30 min a day for this track" in text and "If you have more time" in text
+        assert text.index('data-session-item="5"') < text.index("If you have more time") < text.index('data-session-item="6"')
+
+    def test_no_session_today_points_to_the_track_tabs(self, client, mock_api):
+        self._serve(mock_api, self._today(mode="none", reason="Rest day") | {"items": []})
+        assert "No practice today: Rest day. Pick a track above" in client.get("/study/session").text
+
+    def test_unknown_track_is_404(self, client, mock_api):
+        mock_api["get"].side_effect = _status_error("GET", "/study/today", 404, "Not an active study track")
+        assert client.get("/study/session?track=9").status_code == 404
+
+    def test_study_page_links_the_session_page(self, client, mock_api):
+        _serve(mock_api, _overview(), _today())
+        assert 'href="/study/session"' in client.get("/study").text

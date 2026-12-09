@@ -1,6 +1,8 @@
 from datetime import date
 from urllib.parse import urlencode
 
+import re
+
 import httpx
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -65,6 +67,32 @@ async def study_page(request: Request):
         "priority_color": _PRIORITY_COLOR,
         "cadences": _CADENCES,
         "cadence_labels": _CADENCE_LABELS,
+        "kind_label": _KIND_LABEL,
+    })
+
+
+_FENCED = re.compile(r"^```[ \t]*\w*[ \t]*\n.*?^```[ \t]*$", re.MULTILINE | re.DOTALL)
+
+
+def _material_text(material: str | None) -> str:
+    """An item's notes without its fenced notation blocks (the score shows those)."""
+    return _FENCED.sub("", material or "").strip()
+
+
+@router.get("/session", response_class=HTMLResponse)
+async def session_page(request: Request):
+    """The practice page: today's mixed session, or one track's session (`?track=<id>`, sized to its daily slot),
+    with each item's score player or a metronome and one-tap logging."""
+    track = request.query_params.get("track", "")
+    track_id = int(track) if track.isdigit() else None
+    today = await safe_get("/study/today", params={"track_id": track_id} if track_id else None)
+    if today is None and track_id is not None:
+        raise HTTPException(status_code=404, detail="Not an active study track")
+    items = [item | {"notes": _material_text(item.get("material"))} for item in (today or {}).get("items", [])]
+    tabs = [t for t in (today or {}).get("budget", {}).get("tracks", []) if not t.get("paused")]
+    return templates.TemplateResponse(request, "study_session.html", {
+        "today": today, "track_id": track_id, "tabs": tabs,
+        "session_items": [i for i in items if not i.get("extra")], "extra_items": [i for i in items if i.get("extra")],
         "kind_label": _KIND_LABEL,
     })
 

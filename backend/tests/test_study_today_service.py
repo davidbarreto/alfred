@@ -21,7 +21,7 @@ def _item(item_id, track_id, kind="drill", minutes=15, due=TODAY, units=(), **kw
         description=f"Item {item_id}", url=None, kind=kind, role=None, minutes=minutes, objective=None,
         cadence_rule="FREQ=DAILY" if kind == "drill" else None, anchor=TODAY, due_at=due_at, created_at=_CREATED,
         fsrs_state=None, stability=None, difficulty=None, last_review_at=None, repetitions=0, lapses=0,
-        retired_at=None, snoozed_until=None, position=0,
+        retired_at=None, snoozed_until=None, position=0, target=None, target_unit=None, material=None, score_file=None,
     )
     return SimpleNamespace(**(values | kwargs))
 
@@ -113,7 +113,7 @@ class TestToday:
 
 
 def _unit(unit_id, status, position=0):
-    return SimpleNamespace(id=unit_id, status=status, position=position)
+    return SimpleNamespace(id=unit_id, status=status, position=position, title=f"Unit {unit_id}", concept=None)
 
 
 class TestPaths:
@@ -140,6 +140,41 @@ class TestPaths:
         today = await service.get_today(TODAY)
         assert [i.item_id for i in today.items] == [5, 4, 3, 1]
         assert today.items[0].role == "warmup"
+
+
+class TestTrackTab:
+    async def test_track_session_fills_the_daily_slot_and_lists_the_rest_as_extra(self, service):
+        # Guitar share 150 -> slot 21 min: two 10-minute items fit, the third is extra.
+        service._items.get_open_items.return_value = [
+            _item(1, 2, minutes=10), _item(2, 2, minutes=10), _item(3, 2, minutes=10), _item(4, 1, minutes=10),
+        ]
+        today = await service.get_today(TODAY, track_id=2)
+        assert (today.track_id, today.slot_minutes, today.minutes) == (2, 21, 20)
+        assert [(i.item_id, i.extra) for i in today.items] == [(1, False), (2, False), (3, True)]
+
+    async def test_track_session_ignores_the_day_mode(self, service):
+        service._pause.is_paused.return_value = True
+        service._items.get_open_items.return_value = [_item(1, 2)]
+        today = await service.get_today(TODAY, track_id=2)
+        assert today.mode == "normal" and [i.item_id for i in today.items] == [1]
+
+    async def test_current_unit_items_already_done_today_are_offered_as_extra(self, service):
+        current = _unit(1, "current")
+        tomorrow = TODAY + timedelta(days=1)
+        service._items.get_open_items.return_value = [
+            _item(1, 2, units=[current], unit_id=1, unit=SimpleNamespace(
+                id=1, status="current", title="Sevenths", concept="Four notes", position=0), due=tomorrow),
+        ]
+        today = await service.get_today(TODAY, track_id=2)
+        item = today.items[0]
+        assert (item.item_id, item.extra, item.unit_title, item.unit_concept) == (1, True, "Sevenths", "Four notes")
+
+    async def test_unknown_or_inactive_track(self, service):
+        assert await service.get_today(TODAY, track_id=9) is None
+
+    async def test_items_carry_their_score_source(self, service):
+        service._items.get_open_items.return_value = [_item(1, 2, material="```theory\nkind: scale\n```")]
+        assert (await service.get_today(TODAY, track_id=2)).items[0].score == "theory"
 
 
 class TestBudget:

@@ -11,6 +11,7 @@ from app.features.planning import timeline
 from app.features.study.budget.service import StudyBudgetService
 from app.features.study.items.repository import StudyItemRepository
 from app.features.study.logs.repository import StudyLogRepository
+from app.features.study.plans.schemas import score_source
 from app.features.study.scheduling import budget as budget_math
 from app.features.study.scheduling import practice, session
 from app.features.study.scheduling import units as unit_rules
@@ -75,11 +76,14 @@ class StudyTodayService:
             ],
         )
 
-    async def get_today(self, today: datetime.date | None = None) -> StudyTodayRead:
+    async def get_today(self, today: datetime.date | None = None, track_id: int | None = None) -> StudyTodayRead | None:
+        """Today's session, or with `track_id` that track's session (None when it is not an active track)."""
         today = today or local_today()
         settings = await self._settings.get()
         rows = await self._budget.track_budgets(today)
         week = await self._budget_read(today, rows)
+        if track_id is not None:
+            return await self._track_today(today, track_id, rows, week)
         mode, reason = session.session_mode(
             paused=self._pause is not None and await self._pause.is_paused(),
             rest_day=weekday_key(today) in settings.rest_days,
@@ -91,14 +95,7 @@ class StudyTodayService:
         candidates = [item for item in open_items if practice.is_due(practice.schedule_of(item), today)]
         picks = session.build_session(
             mode,
-            [
-                SessionItem(
-                    item_id=i.id, track_id=i.plan.track_id, kind=i.kind, minutes=i.minutes,
-                    overdue_days=_overdue_days(i, today), in_current_unit=_in_current_unit(i), position=i.position,
-                    role=i.role,
-                )
-                for i in candidates
-            ],
+            [_session_item(i, today) for i in candidates],
             rows,
             settings.daily_max_minutes,
             path_track_ids=frozenset(
@@ -107,20 +104,37 @@ class StudyTodayService:
         )
         by_id = {i.id: i for i in candidates}
         names = {r.track_id: r.name for r in rows}
-        items = [
-            StudyTodayItem(
-                item_id=p.item_id, plan_id=by_id[p.item_id].plan_id, plan_title=by_id[p.item_id].plan.title,
-                track_id=p.track_id, track_name=names[p.track_id], description=by_id[p.item_id].description,
-                url=by_id[p.item_id].url, kind=by_id[p.item_id].kind, role=by_id[p.item_id].role,
-                minutes=p.minutes, objective=by_id[p.item_id].objective,
-            )
-            for p in picks
-        ]
+        items = [_today_item(by_id[p.item_id], names[p.track_id], p.minutes) for p in picks]
         logger.debug("Study today built: mode=%s items=%d", mode, len(items))
         return StudyTodayRead(
             date=today, mode=mode, reason=reason, minutes=sum(p.minutes for p in picks), items=items, budget=week,
             review_due=await self._tracks.get_review_due(),
             idle_tracks=[t.name for t in week.tracks if t.idle],
+        )
+
+    async def _track_today(
+        self, today: datetime.date, track_id: int, rows: list[TrackBudget], week: StudyBudgetRead
+    ) -> StudyTodayRead | None:
+        row = next((r for r in rows if r.track_id == track_id), None)
+        if row is None:
+            return None
+        open_items = [i for i in await self._items.get_open_items() if i.plan.track_id == track_id]
+        due = [i for i in open_items if practice.is_due(practice.schedule_of(i), today)]
+        path_track = any(unit_rules.current_unit(i.plan.units) is not None for i in open_items)
+        slot = max(1, row.share // 7)
+        picks, extras = session.track_session([_session_item(i, today) for i in due], path_track, slot)
+        by_id = {i.id: i for i in open_items}
+        listed = {p.item_id for p in picks} | {e.item_id for e in extras}
+        # Current-unit items already practised today (not due) are offered too: a unit is worked on as a whole.
+        unit_extras = [i for i in open_items if i.id not in listed and _in_current_unit(i) and i.retired_at is None]
+        items = [_today_item(by_id[p.item_id], row.name, p.minutes) for p in picks]
+        items += [_today_item(by_id[e.item_id], row.name, e.minutes, extra=True) for e in extras]
+        items += [_today_item(i, row.name, i.minutes, extra=True) for i in unit_extras]
+        logger.debug("Study track session built: track_id=%d picks=%d extras=%d", track_id, len(picks), len(items) - len(picks))
+        return StudyTodayRead(
+            date=today, track_id=track_id, slot_minutes=slot, mode="normal", reason=None,
+            minutes=sum(p.minutes for p in picks), items=items, budget=week,
+            review_due=[name for name in await self._tracks.get_review_due() if name == row.name], idle_tracks=[],
         )
 
     async def _idle_track_ids(self, today: datetime.date) -> set[int]:
@@ -141,6 +155,25 @@ class StudyTodayService:
             timeline.event_start_end(e) for e in timeline.events_for_day(events, today) if e.availability != "free"
         ]
         return timeline.merged_minutes(spans) / 60
+
+
+def _session_item(item, today: datetime.date) -> SessionItem:
+    return SessionItem(
+        item_id=item.id, track_id=item.plan.track_id, kind=item.kind, minutes=item.minutes,
+        overdue_days=_overdue_days(item, today), in_current_unit=_in_current_unit(item), position=item.position,
+        role=item.role,
+    )
+
+
+def _today_item(item, track_name: str, minutes: int, extra: bool = False) -> StudyTodayItem:
+    unit = item.unit if item.unit_id is not None else None
+    return StudyTodayItem(
+        item_id=item.id, plan_id=item.plan_id, plan_title=item.plan.title, track_id=item.plan.track_id,
+        track_name=track_name, description=item.description, url=item.url, kind=item.kind, role=item.role,
+        minutes=minutes, objective=item.objective, target=item.target, target_unit=item.target_unit,
+        material=item.material, score=score_source(item.score_file, item.material),
+        unit_title=unit.title if unit else None, unit_concept=unit.concept if unit else None, extra=extra,
+    )
 
 
 def _in_current_unit(item) -> bool:

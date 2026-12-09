@@ -303,3 +303,20 @@ class TestBuildSession:
         items = [SessionItem(1, 1, "drill", 15), SessionItem(2, 2, "drill", 15)]
         tracks = [_track(1, share=150, logged=200), _track(2, share=150, logged=0)]
         assert session.build_session("short", items, tracks, 45)[0].track_id == 2
+
+
+class TestTrackSession:
+    def test_fills_the_slot_in_practice_order_and_returns_the_rest(self):
+        items = [SessionItem(1, 1, "drill", 10), SessionItem(2, 1, "drill", 15, in_current_unit=True, role="warmup"),
+                 SessionItem(3, 1, "one_shot", 10)]
+        picks, extras = session.track_session(items, True, 30)
+        assert [p.item_id for p in picks] == [2, 1] and [e.item_id for e in extras] == [3]
+
+    def test_a_slot_smaller_than_the_first_item_still_gets_it(self):
+        picks, extras = session.track_session([SessionItem(1, 1, "drill", 40)], False, 30)
+        assert [p.item_id for p in picks] == [1] and extras == []
+
+    def test_path_track_keeps_one_maintenance_item(self):
+        items = [SessionItem(1, 1, "maintenance", 5), SessionItem(2, 1, "maintenance", 5)]
+        picks, extras = session.track_session(items, True, 30)
+        assert [p.item_id for p in picks] == [1] and extras == []

@@ -123,3 +123,26 @@ def build_session(
             if mode == "short":
                 return picks
     return picks
+
+
+def track_session(
+    items: list[SessionItem], path_track: bool, slot_minutes: int
+) -> tuple[list[SessionPick], list[SessionItem]]:
+    """One track practised on demand (the session page's track tab): its due items in practice order, filling the
+    track's daily slot (weekly share / 7). Ignores the day's mode: practising off-plan is never blocked, it counts.
+
+    Returns the picks and the rest of the due items, in order, to offer as extra.
+    """
+    picks: list[SessionPick] = []
+    extras: list[SessionItem] = []
+    remaining = slot_minutes
+    for item in order_track_items(items, path_track):
+        if item.minutes <= remaining:
+            picks.append(SessionPick(item.item_id, item.track_id, item.minutes))
+            remaining -= item.minutes
+        else:
+            extras.append(item)
+    if not picks and extras:  # a slot smaller than the first item still gets that item
+        first = extras.pop(0)
+        picks.append(SessionPick(first.item_id, first.track_id, first.minutes))
+    return picks, extras

@@ -1,6 +1,8 @@
 from datetime import datetime
 from decimal import Decimal
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -12,6 +14,9 @@ class StudyLogCreate(BaseModel):
     value: Decimal | None = None
     rating: int | None = Field(default=None, ge=1, le=4, description="1 Again, 2 Hard, 3 Good, 4 Easy")
     note: str | None = None
+    source: Literal["session"] | None = Field(
+        default=None, description="session = logged from the portal's practice page (else derived from the client)"
+    )
 
 
 class StudyLogRead(BaseModel):

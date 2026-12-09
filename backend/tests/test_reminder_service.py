@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.config import get_settings
+
 from app.features.core.overload.schemas import OverloadSnapshot
 from app.features.core.reminders import escalation
 from app.features.core.reminders.schemas import ReminderSettingsRead
@@ -999,6 +1001,19 @@ class TestBuildDueDigestStudy:
         assert "Practice today (~25 min)" in digest.text
         assert [(i.item_id, i.minutes, i.track) for i in digest.study_items] == [(5, 15, "Guitar"), (6, 10, "Guitar")]
         assert upsert.call_args[0][0].key == f"reminder:study_plans:0:{NOW.date().isoformat()}"
+
+    async def test_links_the_session_page_when_the_portal_url_is_set(
+        self, mock_session, mock_task_service, mock_study_today_service, monkeypatch
+    ):
+        monkeypatch.setattr(get_settings(), "public_portal_url", "https://portal.example.com/")
+        today = _today(items=[(5, 15)], minutes=15)
+        digest, _ = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today)
+        assert "https://portal.example.com/study/session" in digest.text
+
+    async def test_no_link_without_a_portal_url(self, mock_session, mock_task_service, mock_study_today_service):
+        today = _today(items=[(5, 15)], minutes=15)
+        digest, _ = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, today)
+        assert "/study/session" not in digest.text
 
     async def test_no_line_when_nothing_is_due(self, mock_session, mock_task_service, mock_study_today_service):
         digest, upsert = await _digest_with_study(mock_session, mock_task_service, mock_study_today_service, _today())

@@ -5,6 +5,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
+
 from app.features.core.overload.schemas import OverloadSnapshot
 from app.features.core.overload.service import OverloadService
 from app.features.core.reminders import escalation
@@ -120,6 +122,12 @@ async def snooze_undated_escalation(
         await task_service.update_task(task_id, TaskUpdate(urgency="NORMAL"))
         logger.info("Task urgency reset on snooze: id=%d", task_id)
     return expires_at
+
+
+def _session_link() -> str:
+    """The portal's practice page (scores, metronome), when the portal's public address is configured."""
+    base = get_settings().public_portal_url.rstrip("/")
+    return f"\n{base}/study/session" if base else ""
 
 
 class ReminderService:
@@ -295,7 +303,7 @@ class ReminderService:
         lines = []
         if session.items and not await self._already_reminded("study_plans", 0, today):
             await self._mark_reminded("study_plans", 0, today, escalation.DAILY_DEDUP_TTL)
-            lines.append(f"🎯 Practice today (~{session.minutes} min), tap an item when you've done it")
+            lines.append(f"🎯 Practice today (~{session.minutes} min), tap an item when you've done it{_session_link()}")
             items = [
                 StudyReminderItem(item_id=i.item_id, description=i.description, minutes=i.minutes, track=i.track_name)
                 for i in session.items

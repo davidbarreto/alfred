@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% set active_page = "study" %}
+{% block title %}Practice{% endblock %}
+
+{% macro practice_card(item) %}
+<div class="card bg-white" id="session-item-{{ item.item_id }}" data-session-item="{{ item.item_id }}"
+     data-target-unit="{{ item.target_unit or '' }}" data-target="{{ item.target if item.target is not none else '' }}"
+     data-score="{{ item.score or '' }}">
+  <div class="card-body p-4 space-y-3">
+    <div class="action-row">
+      <div class="min-w-0">
+        <p class="text-sm font-medium text-gray-900">{{ item.description }}
+          {% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener" class="text-[#378ADD] ml-1"><i class="ti ti-external-link text-xs"></i></a>{% endif %}
+        </p>
+        <p class="text-xs text-gray-500">
+          {% if item.role %}<span class="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">{{ item.role }}</span>{% endif %}
+          {{ item.minutes }} min · {{ item.track_name }} · <a href="/study/plans/{{ item.plan_id }}" class="underline">{{ item.plan_title }}</a>{% if item.unit_title %} · {{ item.unit_title }}{% endif %}
+        </p>
+        {% if item.objective %}<p class="text-xs text-gray-500">Goal: {{ item.objective }}{% if item.target is not none %} ({{ item.target | float | round(1) | replace('.0', '') }}{% if item.target_unit %} {{ item.target_unit }}{% endif %}){% endif %}</p>{% endif %}
+      </div>
+    </div>
+    {% if item.unit_concept %}
+    <details class="text-sm"><summary class="text-xs text-gray-500 cursor-pointer">The unit's concept</summary>
+      <p class="mt-1 text-gray-700 whitespace-pre-line">{{ item.unit_concept }}</p></details>
+    {% endif %}
+    {% if item.notes %}<p class="text-sm text-gray-700 whitespace-pre-line">{{ item.notes }}</p>{% endif %}
+
+    {% if item.score %}
+    <div class="space-y-2" data-player>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-sm btn-outline" data-open-score><i class="ti ti-music"></i>Score</button>
+        <button type="button" class="btn btn-sm btn-outline hidden" data-play disabled><i class="ti ti-player-play"></i><span>Play</span></button>
+        <label class="flex items-center gap-2 text-xs text-gray-500">Speed
+          <input type="range" min="25" max="150" step="5" value="{{ 100 if item.target_unit != '%' else 70 }}" class="range range-xs w-28" data-speed>
+          <span class="w-10" data-speed-label>{{ 100 if item.target_unit != '%' else 70 }}%</span></label>
+        <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-loop>Loop selection</label>
+        <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-click checked>Metronome</label>
+        <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-count-in checked>Count-in</label>
+      </div>
+      <p class="text-xs text-gray-400 hidden" data-player-hint>Drag across the score to choose a passage, then tick Loop.</p>
+      <div class="study-score rounded border border-gray-200 overflow-x-auto hidden" data-score-view></div>
+    </div>
+    {% else %}
+    <div class="flex flex-wrap items-center gap-2" data-metronome>
+      <span class="text-xs text-gray-500">Metronome</span>
+      <button type="button" class="btn btn-xs btn-ghost" data-bpm-step="-5">−5</button>
+      <button type="button" class="btn btn-xs btn-ghost" data-bpm-step="-1">−1</button>
+      <span class="text-sm font-medium w-16 text-center" data-bpm-label></span>
+      <button type="button" class="btn btn-xs btn-ghost" data-bpm-step="1">+1</button>
+      <button type="button" class="btn btn-xs btn-ghost" data-bpm-step="5">+5</button>
+      <button type="button" class="btn btn-sm btn-outline" data-tick><i class="ti ti-player-play"></i><span>Start</span></button>
+    </div>
+    {% endif %}
+
+    <div class="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3" data-log-row>
+      <button type="button" class="btn btn-sm btn-outline" data-log="3">Done</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-log="2">Hard</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-log="4">Easy</button>
+      <button type="button" class="btn btn-sm btn-ghost text-gray-400" data-skip>Skip</button>
+      <span class="text-xs text-gray-500" data-value-label></span>
+      <span class="text-xs text-red-600" data-error></span>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="page space-y-4 max-w-3xl">
+  <div class="page-head">
+    <h1 class="text-base font-semibold text-gray-900">Practice</h1>
+    <div class="page-actions"><a href="/study" class="btn btn-sm btn-ghost">Back to study</a></div>
+  </div>
+
+  <div class="scroll-row gap-2">
+    <a href="/study/session" class="btn btn-sm {{ 'btn-active' if not track_id else 'btn-ghost' }}">Today</a>
+    {% for t in tabs %}<a href="/study/session?track={{ t.track_id }}" class="btn btn-sm {{ 'btn-active' if track_id == t.track_id else 'btn-ghost' }}">{{ t.name }}</a>{% endfor %}
+  </div>
+
+  {% if not today %}
+  <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">The session is unavailable right now.</p></div></div>
+  {% else %}
+  <p class="text-sm text-gray-600">
+    {% if track_id %}
+    {{ today.slot_minutes }} min a day for this track{% if session_items %} · {{ today.minutes }} min below{% endif %}. Practising off-plan is fine: it counts against the track's share.
+    {% elif today.mode == 'none' %}No practice today: {{ today.reason }}. Pick a track above to practise anyway.
+    {% else %}{% if session_items %}~{{ today.minutes }} min today{% endif %}{% if today.reason %} · {{ today.reason }}{% endif %}
+    {% endif %}
+  </p>
+  {% if not session_items and not extra_items %}
+  <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Nothing due to practise{% if track_id %} in this track{% endif %} today.</p></div></div>
+  {% endif %}
+  <div class="space-y-3">{% for item in session_items %}{{ practice_card(item) }}{% endfor %}</div>
+  {% if extra_items %}
+  <h2 class="text-sm font-semibold text-gray-900 pt-2">If you have more time</h2>
+  <div class="space-y-3">{% for item in extra_items %}{{ practice_card(item) }}{% endfor %}</div>
+  {% endif %}
+  {% endif %}
+</div>
+<script type="module" src="/static/js/study-session.js?v={{ static_version }}"></script>
+{% endblock %}

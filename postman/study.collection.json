@@ -1836,7 +1836,81 @@
           }
         },
         {
-          "name": "53 - Restore Settings",
+          "name": "53 - Track Session (session page tab)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sized to the daily slot', () => {",
+                  "    const today = pm.response.json();",
+                  "    pm.expect(today.track_id).to.eql(Number(pm.environment.get('study_track_id')));",
+                  "    pm.expect(today.slot_minutes).to.be.a('number');",
+                  "    today.items.forEach(i => pm.expect(i.track_id).to.eql(today.track_id));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/today?track_id={{study_track_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "today"
+              ],
+              "query": [
+                {
+                  "key": "track_id",
+                  "value": "{{study_track_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "54 - Track Session (unknown track, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/today?track_id=999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "today"
+              ],
+              "query": [
+                {
+                  "key": "track_id",
+                  "value": "999999"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "55 - Restore Settings",
           "event": [
             {
               "listen": "test",
@@ -2256,7 +2330,7 @@
           }
         },
         {
-          "name": "111 - Log Drill (backdated, with value and rating)",
+          "name": "111 - Log Drill (backdated, with value and rating, from the session page)",
           "event": [
             {
               "listen": "test",
@@ -2266,7 +2340,8 @@
                   "pm.test('Value and rating kept', () => {",
                   "    pm.expect(Number(pm.response.json().value)).to.eql(60);",
                   "    pm.expect(pm.response.json().rating).to.eql(2);",
-                  "});"
+                  "});",
+                  "pm.test('Source is the session page', () => pm.expect(pm.response.json().source).to.eql('session'));"
                 ],
                 "type": "text/javascript"
               }
@@ -2294,7 +2369,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"done_at\": \"2026-01-05T09:00:00\",\n  \"minutes\": 15,\n  \"value\": 60,\n  \"rating\": 2\n}"
+              "raw": "{\n  \"done_at\": \"2026-01-05T09:00:00\",\n  \"minutes\": 15,\n  \"value\": 60,\n  \"rating\": 2,\n  \"source\": \"session\"\n}"
             }
           }
         },

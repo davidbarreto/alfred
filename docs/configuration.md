@@ -75,6 +75,7 @@ Values below are the defaults from `Settings` when the variable is optional. **R
 |---|---|
 | `WEB_PASSWORD`, `SESSION_SECRET_KEY` | Portal login and cookie signing |
 | `PUBLIC_BACKEND_URL` | Backend URL as seen by the browser |
+| `PUBLIC_PORTAL_URL` | Portal address as seen from a phone, read by the API for links in Telegram messages (the practice reminder links `/study/session`); empty: no links |
 | `MCP_PUBLIC_URL`, `MCP_LOGIN_PASSWORD`, `MCP_SESSION_SECRET_KEY` | MCP server public URL and OAuth login |
 
 ### n8n

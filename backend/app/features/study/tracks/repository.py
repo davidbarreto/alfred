@@ -23,6 +23,13 @@ class StudyTrackRepository:
         result = await self._session.execute(select(StudyTrack).order_by(StudyTrack.name))
         return list(result.scalars().all())
 
+    async def add_track(self, fields: dict) -> StudyTrack:
+        track = StudyTrack(is_active=True, **fields)
+        self._session.add(track)
+        await self._session.commit()
+        await self._session.refresh(track)
+        return track
+
     async def update_track(self, track: StudyTrack, changes: dict) -> StudyTrack:
         for name, value in changes.items():
             setattr(track, name, value)

@@ -189,6 +189,7 @@ from app.features.study.plans.service import StudyPlanService
 from app.features.study.settings.service import StudySettingsService
 from app.features.study.today.service import StudyTodayService
 from app.features.study.tracks.service import StudyTrackService
+from app.features.study.units.service import StudyUnitService
 from app.integrations.codeforces.client import CodeforcesClient
 from app.integrations.leetcode.client import LeetCodeClient
 
@@ -672,6 +673,9 @@ def get_study_plan_service(session: AsyncSession = Depends(get_session)) -> Stud
 def get_study_item_service(session: AsyncSession = Depends(get_session)) -> StudyItemService:
     return StudyItemService(session)
 
+def get_study_unit_service(session: AsyncSession = Depends(get_session)) -> StudyUnitService:
+    return StudyUnitService(session)
+
 async def get_study_today_service(
     session: AsyncSession = Depends(get_session),
     event_service: CalendarEventService = Depends(get_calendar_event_service),
@@ -689,7 +693,7 @@ async def get_study_services(
 ) -> StudyServices:
     return StudyServices(
         plans=StudyPlanService(session), items=StudyItemService(session), today=today_service,
-        tracks=StudyTrackService(session),
+        tracks=StudyTrackService(session), units=StudyUnitService(session),
     )
 
 def get_study_settings_service(session: AsyncSession = Depends(get_session)) -> StudySettingsService:
@@ -1011,6 +1015,7 @@ CsRecommendationServiceDep = Annotated[CsRecommendationService, Depends(get_cs_r
 StudyTrackServiceDep = Annotated[StudyTrackService, Depends(get_study_track_service)]
 StudyPlanServiceDep = Annotated[StudyPlanService, Depends(get_study_plan_service)]
 StudyItemServiceDep = Annotated[StudyItemService, Depends(get_study_item_service)]
+StudyUnitServiceDep = Annotated[StudyUnitService, Depends(get_study_unit_service)]
 StudyTodayServiceDep = Annotated[StudyTodayService, Depends(get_study_today_service)]
 StudySettingsServiceDep = Annotated[StudySettingsService, Depends(get_study_settings_service)]
 StudyPlanGeneratorServiceDep = Annotated[StudyPlanGeneratorService, Depends(get_study_plan_generator_service)]

@@ -1153,7 +1153,361 @@
           }
         },
         {
-          "name": "34 - Restore Settings",
+          "name": "34 - Create Track (no name, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "35 - Create Track (name taken, 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Software Engineering\"\n}"
+            }
+          }
+        },
+        {
+          "name": "36 - Create Path (unknown track, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/paths",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "paths"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"track_id\": 999999,\n  \"title\": \"x\",\n  \"goal\": \"y\",\n  \"units\": [\n    {\n      \"title\": \"u\",\n      \"objective\": \"o\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "37 - Create Path (no units, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/paths",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "paths"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"track_id\": 999999,\n  \"title\": \"x\",\n  \"goal\": \"y\",\n  \"units\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "38 - List Units (unknown plan, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "units"
+              ]
+            }
+          }
+        },
+        {
+          "name": "39 - Add Unit (unknown plan, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "units"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"u\",\n  \"objective\": \"o\"\n}"
+            }
+          }
+        },
+        {
+          "name": "40 - Reorder Units (unknown plan, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/units/reorder",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "units",
+                "reorder"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unit_ids\": [\n    1\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "41 - Update Unit (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/units/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\"\n}"
+            }
+          }
+        },
+        {
+          "name": "42 - Delete Unit (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/units/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "43 - Unit Reached (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/units/999999/reached",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "999999",
+                "reached"
+              ]
+            }
+          }
+        },
+        {
+          "name": "44 - Restore Settings",
           "event": [
             {
               "listen": "test",
@@ -2200,6 +2554,401 @@
                 "tracks",
                 "{{study_track_id}}",
                 "reviews"
+              ]
+            }
+          }
+        },
+        {
+          "name": "129 - Create Path",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Path with units', () => {",
+                  "    const plan = pm.response.json();",
+                  "    pm.expect(plan.units).to.have.length(2);",
+                  "    pm.environment.set('study_path_id', plan.id);",
+                  "    pm.environment.set('study_unit_1_id', plan.units[0].id);",
+                  "    pm.environment.set('study_unit_2_id', plan.units[1].id);",
+                  "    if (plan.status === 'active') pm.expect(plan.units[0].status).to.eql('current');",
+                  "    else pm.expect(plan.fit_note).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/paths",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "paths"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"track_id\": {{study_track_id}},\n  \"title\": \"Postman path\",\n  \"goal\": \"Exercise units\",\n  \"priority\": \"low\",\n  \"tags\": [\n    \"postman\"\n  ],\n  \"items\": [\n    {\n      \"description\": \"Postman warm-up\",\n      \"kind\": \"drill\",\n      \"role\": \"warmup\",\n      \"minutes\": 5,\n      \"cadence_rule\": \"FREQ=DAILY\"\n    }\n  ],\n  \"units\": [\n    {\n      \"title\": \"Postman unit 1\",\n      \"objective\": \"pass 1\",\n      \"concept\": \"First concept\",\n      \"items\": [\n        {\n          \"description\": \"Postman exercise 1\",\n          \"kind\": \"drill\",\n          \"role\": \"exercise\",\n          \"minutes\": 5,\n          \"cadence_rule\": \"FREQ=DAILY\"\n        }\n      ]\n    },\n    {\n      \"title\": \"Postman unit 2\",\n      \"objective\": \"pass 2\",\n      \"items\": [\n        {\n          \"description\": \"Postman exercise 2\",\n          \"minutes\": 5\n        }\n      ]\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "130 - Add Item (unit of another plan, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_plan_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_plan_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Wrong unit\",\n  \"unit_id\": {{study_unit_1_id}}\n}"
+            }
+          }
+        },
+        {
+          "name": "131 - List Units",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Units carry their items', () => {",
+                  "    const units = pm.response.json();",
+                  "    pm.expect(units[0].items[0].description).to.eql('Postman exercise 1');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_path_id}}/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_path_id}}",
+                "units"
+              ]
+            }
+          }
+        },
+        {
+          "name": "132 - Add Unit At The End",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Three units, new one locked', () => {",
+                  "    const units = pm.response.json();",
+                  "    pm.expect(units).to.have.length(3);",
+                  "    pm.expect(units[2].status).to.eql('locked');",
+                  "    pm.environment.set('study_unit_3_id', units[2].id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_path_id}}/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_path_id}}",
+                "units"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman unit 3\",\n  \"objective\": \"pass 3\",\n  \"items\": [\n    {\n      \"description\": \"Postman exercise 3\",\n      \"minutes\": 5\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "133 - Reorder Locked Units",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200, or 409 when the path waits in the backlog', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_path_id}}/units/reorder",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_path_id}}",
+                "units",
+                "reorder"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unit_ids\": [{{study_unit_3_id}}, {{study_unit_2_id}}]\n}"
+            }
+          }
+        },
+        {
+          "name": "134 - Update Unit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Objective changed', () => pm.expect(pm.response.json().objective).to.eql('pass 3 cleanly'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/units/{{study_unit_3_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "{{study_unit_3_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"objective\": \"pass 3 cleanly\"\n}"
+            }
+          }
+        },
+        {
+          "name": "135 - Delete Locked Unit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/units/{{study_unit_3_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "{{study_unit_3_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "136 - Unit Reached (first unit, next unlocks)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200, or 409 when the path waits in the backlog', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+                  "if (pm.response.code === 200) pm.test('Unit 2 is current', () => {",
+                  "    const units = pm.response.json().units;",
+                  "    pm.expect(units.find(u => u.id === pm.environment.get('study_unit_2_id')).status).to.eql('current');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/units/{{study_unit_1_id}}/reached",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "{{study_unit_1_id}}",
+                "reached"
+              ]
+            }
+          }
+        },
+        {
+          "name": "137 - Delete Done Unit (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409 (not locked)', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/units/{{study_unit_1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "{{study_unit_1_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "138 - Unit Reached (last unit, completion suggested)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200, or 409 when the path waits in the backlog', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+                  "if (pm.response.code === 200) pm.test('Completion suggested', () => pm.expect(pm.response.json().completion_suggested).to.eql(true));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/units/{{study_unit_2_id}}/reached",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "units",
+                "{{study_unit_2_id}}",
+                "reached"
+              ]
+            }
+          }
+        },
+        {
+          "name": "139 - Delete Path (no logs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_path_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_path_id}}"
               ]
             }
           }

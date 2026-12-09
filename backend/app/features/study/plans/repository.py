@@ -5,7 +5,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.features.study.plans.schemas import ITEM_CREATE_FIELDS, StudyPlanCreate, StudyPlanFilters
+from app.features.study.plans.schemas import (
+    ITEM_CREATE_FIELDS,
+    StudyPlanCreate,
+    StudyPlanFilters,
+    StudyPlanItemCreate,
+)
 from app.features.study.plans.tables import StudyPlan, StudyPlanItem, StudyPlanUnit
 from app.features.study.scheduling import practice
 from app.features.study.tags.repository import StudyTagRepository
@@ -22,6 +27,15 @@ class PlanHasLogsError(Exception):
 
     def __init__(self) -> None:
         super().__init__("This plan has practice logs; abandon it instead of deleting it")
+
+
+def new_item(item: StudyPlanItemCreate, today: datetime.date, **overrides) -> StudyPlanItem:
+    """A plan item row from its create schema, with its first due date (`overrides` sets e.g. plan_id, unit_id)."""
+    return StudyPlanItem(
+        **({name: getattr(item, name) for name in ITEM_CREATE_FIELDS} | overrides),
+        due_at=practice.initial_due_at(item.kind, item.cadence_rule, today),
+        fsrs_state="new" if item.kind == "maintenance" else None,
+    )
 
 
 class StudyPlanRepository:
@@ -77,7 +91,9 @@ class StudyPlanRepository:
         )
         return list(result.scalars().all())
 
-    async def create_plan(self, data: StudyPlanCreate, status: str) -> StudyPlan:
+    async def create_plan(self, data: StudyPlanCreate, status: str, units: list | None = None) -> StudyPlan:
+        """The plan with its items; `units` (a path's, each with its own `items`) are created locked, in order."""
+        units = units or []
         plan = StudyPlan(
             track_id=data.track_id,
             title=data.title,
@@ -88,15 +104,19 @@ class StudyPlanRepository:
         )
         plan.tags = await self._tags.resolve_tags(data.tags)
         today = local_today()
-        plan.items = [
-            StudyPlanItem(
-                **{name: getattr(item, name) for name in ITEM_CREATE_FIELDS},
-                due_at=practice.initial_due_at(item.kind, item.cadence_rule, today),
-                fsrs_state="new" if item.kind == "maintenance" else None,
-            )
-            for item in data.items
-        ]
+        plan.items = [new_item(item, today) for item in data.items]
         self._session.add(plan)
+        await self._session.flush()
+        for position, unit_data in enumerate(units):
+            unit = StudyPlanUnit(
+                plan_id=plan.id, position=position, status="locked",
+                **unit_data.model_dump(include={"title", "concept", "material", "objective"}),
+            )
+            self._session.add(unit)
+            await self._session.flush()
+            self._session.add_all(
+                new_item(item, today, plan_id=plan.id, unit_id=unit.id) for item in unit_data.items
+            )
         await self._session.commit()
         return await self.get_plan(plan.id)
 

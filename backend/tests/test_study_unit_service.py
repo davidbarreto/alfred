@@ -7,7 +7,14 @@ import pytest
 from app.features.study.budget.service import item_cost
 from app.features.study.plans.schemas import completion_suggested
 from app.features.study.scheduling import units as unit_rules
-from app.features.study.units.service import InvalidUnitActionError, StudyUnitService
+from app.features.study.units.repository import UnitHasLogsError
+from app.features.study.units.schemas import StudyUnitCreate, StudyUnitUpdate
+from app.features.study.units.service import (
+    InvalidUnitActionError,
+    StudyUnitService,
+    insert_index,
+    reorder_positions,
+)
 
 _NOW = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
 
@@ -156,3 +163,87 @@ class TestItemCost:
         assert item_cost(item, _NOW.date()) == 0
         assert item_cost(item, _NOW.date(), unlocked_unit_id=4) == 70
         assert item_cost(item, _NOW.date(), unlocked_unit_id=5) == 0
+
+
+class TestInsertIndex:
+    def test_defaults_to_the_end(self):
+        assert insert_index([_unit(1, "current"), _unit(2)], None) == 2
+
+    def test_after_the_current_unit(self):
+        assert insert_index([_unit(1, "done"), _unit(2, "current"), _unit(3)], 2) == 2
+
+    def test_before_the_current_unit_is_refused(self):
+        with pytest.raises(InvalidUnitActionError):
+            insert_index([_unit(1, "done"), _unit(2, "current"), _unit(3)], 1)
+
+    def test_a_large_position_is_the_end(self):
+        assert insert_index([_unit(1)], 9) == 1
+
+    def test_backlog_path_accepts_any_position(self):
+        assert insert_index([_unit(1), _unit(2)], 0) == 0
+
+
+class TestReorderPositions:
+    def test_locked_units_follow_the_current_one(self):
+        units = [_unit(1, "done", 0), _unit(2, "current", 1), _unit(3, "locked", 2), _unit(4, "locked", 3)]
+        assert [(u.id, p) for u, p in reorder_positions(units, [4, 3])] == [(4, 2), (3, 3)]
+
+    def test_every_locked_unit_exactly_once(self):
+        units = [_unit(2, "current", 0), _unit(3, "locked", 1), _unit(4, "locked", 2)]
+        for ids in ([3], [3, 4, 4], [2, 3, 4]):
+            with pytest.raises(InvalidUnitActionError):
+                reorder_positions(units, ids)
+
+
+def _plan_orm(units, items=(), status="active"):
+    return SimpleNamespace(id=1, status=status, units=list(units), items=list(items))
+
+
+class TestUnitWrites:
+    async def test_add_unit_to_a_finished_path_starts_it(self, service):
+        done = _unit(1, "done", 0)
+        before, after = _plan_orm([done]), _plan_orm([done, _unit(2, "locked", 1)])
+        service._plans.get_plan.side_effect = [before, after, after]
+        service._repo.add_unit.return_value = 2
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("app.features.study.units.service.units_with_items", lambda plan: [])
+            await service.add_unit(1, StudyUnitCreate(title="Drop 2", objective="clean"))
+        assert service._repo.add_unit.await_args.args[3] == 1
+        assert service._repo.advance.await_args.args[1].id == 2
+
+    async def test_add_unit_to_a_closed_plan_is_refused(self, service):
+        service._plans.get_plan.return_value = _plan_orm([], status="completed")
+        with pytest.raises(InvalidUnitActionError):
+            await service.add_unit(1, StudyUnitCreate(title="x", objective="y"))
+
+    async def test_add_unit_missing_plan(self, service):
+        service._plans.get_plan.return_value = None
+        assert await service.add_unit(1, StudyUnitCreate(title="x", objective="y")) is None
+
+    async def test_delete_only_a_locked_unit(self, service):
+        service._repo.get_unit.return_value = _unit(2, "current")
+        with pytest.raises(InvalidUnitActionError):
+            await service.delete_unit(2)
+        service._repo.delete_unit.assert_not_called()
+
+    async def test_delete_with_logs_is_a_conflict(self, service):
+        service._repo.get_unit.return_value = _unit(3, "locked")
+        service._repo.delete_unit.side_effect = UnitHasLogsError()
+        with pytest.raises(InvalidUnitActionError):
+            await service.delete_unit(3)
+
+    async def test_update_never_clears_title_or_objective(self, service):
+        service._repo.get_unit.return_value = _unit(3)
+        service._plans.get_plan.return_value = _plan_orm([])
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("app.features.study.units.service.units_with_items", lambda plan: [SimpleNamespace(id=3)])
+            await service.update_unit(3, StudyUnitUpdate(title=None, concept=None, objective="clean at 90"))
+        assert service._repo.update_unit.await_args.args[1] == {"concept": None, "objective": "clean at 90"}
+
+    async def test_reorder(self, service):
+        units = [_unit(2, "current", 0), _unit(3, "locked", 1), _unit(4, "locked", 2)]
+        service._plans.get_plan.return_value = _plan_orm(units)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("app.features.study.units.service.units_with_items", lambda plan: [])
+            await service.reorder_units(1, [4, 3])
+        assert [(u.id, p) for u, p in service._repo.set_positions.await_args.args[0]] == [(4, 1), (3, 2)]

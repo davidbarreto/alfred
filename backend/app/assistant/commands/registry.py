@@ -282,6 +282,17 @@ _DAY_PLAN_GET_DETAILS = (
     "user (link a location, set the event's travel minutes, or mark it remote or free), not a fact."
 )
 
+_STUDY_PATH_DETAILS = (
+    "path is a JSON object: {\"track\": track id or name, \"title\", \"goal\", \"priority\": low|medium|high, \"tags\": [...], "
+    "\"units\": [{\"title\", \"objective\", \"concept\" (markdown), \"material\" (markdown), \"items\": [...]}, ...] in order, "
+    "\"items\": [...] path-wide items (no unit: active in every unit, e.g. a warm-up or the song the path builds towards)}. "
+    "An item is {\"description\", \"kind\": one_shot|drill|maintenance, \"role\": warmup|exercise|application, \"minutes\", "
+    "\"cadence_rule\" (drills: FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,WE,FR), \"objective\", \"target\", \"comparator\": >=|<=, "
+    "\"target_unit\": bpm|%|min|grade|count, \"material\", \"url\", \"source_type\", \"reason\"}. "
+    "Units start locked; when the path goes live (it fits its track's share, else it waits in the backlog with the reason) "
+    "the first unit becomes current. Only the current unit's items and path-wide items are practised; locked units cost nothing."
+)
+
 _DAY_PLAN_SAVE_DETAILS = (
     "days is a JSON string: a list of {\"date\": \"YYYY-MM-DD\", \"items\": [...], \"notes\": \"why / intent for that day only\"}. "
     "Each item is {\"start\": ISO datetime WITH UTC offset, \"end\": ISO datetime with offset, \"kind\": one of "
@@ -785,11 +796,12 @@ COMMAND_DEFINITIONS = {
         },
         "item_add": {
             "description": "Add a practice item to a plan: plan id, then the description. --kind one_shot|drill|maintenance, --minutes, --cadence (drills)",
-            "details": "kind: one_shot (done at its first log), drill (needs --cadence, an RRULE such as FREQ=DAILY or FREQ=WEEKLY;BYDAY=MO,WE,FR) or maintenance (spaced forever). Optional: --objective text, --target number with --comparator >= or <= and --unit (bpm, %, min, grade, count), --role warmup|exercise|application, --url, --material, --reason.",
+            "details": "kind: one_shot (done at its first log), drill (needs --cadence, an RRULE such as FREQ=DAILY or FREQ=WEEKLY;BYDAY=MO,WE,FR) or maintenance (spaced forever). Optional: --objective text, --target number with --comparator >= or <= and --target-unit (bpm, %, min, grade, count), --role warmup|exercise|application, --path-unit (a unit id of the same plan; omit for a path-wide item), --url, --material, --reason.",
             "aliases": ["/itemadd"],
             "flags": {
                 "--kind": "kind", "--minutes": "minutes", "--cadence": "cadence", "--objective": "objective",
-                "--target": "target", "--comparator": "comparator", "--unit": "target_unit", "--role": "role",
+                "--target": "target", "--comparator": "comparator", "--unit": "target_unit",
+                "--target-unit": "target_unit", "--role": "role", "--path-unit": "unit",
                 "--url": "url", "--material": "material", "--reason": "reason",
             },
             "requires_args": True,
@@ -797,12 +809,13 @@ COMMAND_DEFINITIONS = {
         },
         "item_update": {
             "description": "Change a practice item (id or part of its name): minutes, cadence, objective, target, description, url...",
+            "details": "--path-unit moves the item to another unit of its plan (a unit id), or none to make it path-wide.",
             "aliases": ["/itemedit"],
             "flags": {
                 "--description": "description", "--minutes": "minutes", "--cadence": "cadence",
                 "--objective": "objective", "--target": "target", "--comparator": "comparator",
-                "--unit": "target_unit", "--role": "role", "--url": "url", "--material": "material",
-                "--reason": "reason",
+                "--unit": "target_unit", "--target-unit": "target_unit", "--role": "role", "--path-unit": "unit",
+                "--url": "url", "--material": "material", "--reason": "reason",
             },
             "requires_args": True,
             "arg_keys": ["item"],
@@ -865,6 +878,69 @@ COMMAND_DEFINITIONS = {
             "flags": {},
             "requires_args": True,
             "arg_keys": ["track", "note"],
+        },
+        "track_add": {
+            "description": "Create a study track: name, --minutes weekly share, --review-days review cadence, --scale cefr|grade|rating, --description",
+            "details": "Without --minutes the track gets an even split of the weekly budget. --review-days defaults to 7.",
+            "aliases": ["/trackadd"],
+            "flags": {
+                "--description": "description", "--minutes": "minutes", "--review-days": "review_days",
+                "--scale": "scale",
+            },
+            "requires_args": True,
+            "arg_keys": ["name"],
+        },
+        "path_add": {
+            "description": "Create a path (a plan of ordered units) from JSON: track, title, goal, units with their items, path-wide items",
+            "details": _STUDY_PATH_DETAILS,
+            "aliases": ["/pathadd"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["path"],
+        },
+        "units": {
+            "description": "List a path's units (plan id) with their status, objective and items",
+            "aliases": ["/units"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["plan"],
+        },
+        "unit_add": {
+            "description": "Insert a unit into a path: plan id, then the unit as JSON (title, objective, concept, material, position, items)",
+            "details": "unit is a JSON object: {\"title\", \"objective\", \"concept\" (markdown), \"material\" (markdown), \"position\" (0-based index in the unit order, only after the current unit; omit for the end), \"items\": [item objects as in path_add]}. It starts locked; in an active path with no current unit it becomes current.",
+            "aliases": ["/unitadd"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["plan", "unit"],
+        },
+        "unit_update": {
+            "description": "Change a unit (id): --title, --concept, --material, --objective",
+            "aliases": ["/unitedit"],
+            "flags": {"--title": "title", "--concept": "concept", "--material": "material", "--objective": "objective"},
+            "requires_args": True,
+            "arg_keys": ["unit"],
+        },
+        "unit_reached": {
+            "description": "Mark a path's current unit (id) as reached: the next unit unlocks and its unreached drills move to maintenance",
+            "aliases": ["/unitreached"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["unit"],
+        },
+        "unit_reorder": {
+            "description": "Reorder a path's locked units: plan id, then every locked unit id in the new order (comma-separated)",
+            "details": "Locked units always stay after the current and done ones.",
+            "aliases": ["/unitorder"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["plan", "units"],
+        },
+        "unit_delete": {
+            "description": "Delete a locked unit (id) and its items; refused when any of its items was logged",
+            "aliases": ["/unitdelete"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["unit"],
         },
         "reviews": {
             "description": "Show the latest review notes of a track",

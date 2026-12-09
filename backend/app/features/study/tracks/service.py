@@ -8,6 +8,7 @@ from app.features.study.tracks.schemas import (
     StudyReviewNoteRead,
     StudyTrackRead,
     StudyTrackSkillRead,
+    StudyTrackCreate,
     StudyTrackSkillWrite,
     StudyTrackUpdate,
 )
@@ -34,6 +35,13 @@ def review_due_names(
     return due
 
 
+class TrackNameTakenError(Exception):
+    """A track with this name already exists."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"A study track named {name!r} already exists")
+
+
 class StudyTrackService:
 
     def __init__(self, session: AsyncSession) -> None:
@@ -53,6 +61,15 @@ class StudyTrackService:
     async def get_tracks(self) -> list[StudyTrackRead]:
         orms = await self._repo.get_tracks()
         return [StudyTrackRead.model_validate(orm) for orm in orms]
+
+    async def create_track(self, data: StudyTrackCreate) -> StudyTrackRead:
+        name = data.name.strip()
+        existing = [t for t in await self._repo.get_tracks() if t.name.lower() == name.lower()]
+        if existing:
+            raise TrackNameTakenError(existing[0].name)
+        orm = await self._repo.add_track(data.model_dump() | {"name": name})
+        logger.info("Study track created: id=%d name=%r", orm.id, orm.name)
+        return StudyTrackRead.model_validate(orm)
 
     async def update_track(self, track_id: int, data: StudyTrackUpdate) -> StudyTrackRead | None:
         orm = await self._repo.get_track(track_id)

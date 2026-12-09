@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanItemCreate
 from app.features.study.plans.repository import PlanHasLogsError
+from app.features.study.units.schemas import StudyPathCreate, StudyUnitCreate
 from app.features.study.plans.service import (
     InvalidPlanTransitionError,
     PlanDoesNotFitError,
@@ -238,3 +240,24 @@ class TestItemDone:
         drill = _item_orm(kind="drill", cadence_rule="FREQ=DAILY", last_review_at=_NOW)
         assert StudyPlanItemRead.model_validate(drill).done is False
         assert StudyPlanItemRead.model_validate(_item_orm(kind="drill", retired_at=_NOW)).done is True
+
+
+class TestCreatePath:
+    async def test_creates_units_and_goes_live_unlocking_the_first(self, service):
+        units = [SimpleNamespace(
+            id=6, plan_id=1, status="locked", position=0, title="Triads", concept=None, material=None,
+            objective="clean", started_at=None, done_at=None,
+        )]
+        created = _plan_orm(status="backlog", units=units)
+        service._repo.create_plan.return_value = created
+        service._repo.set_status.return_value = _plan_orm(status="active", units=units)
+        data = StudyPathCreate(
+            track_id=1, title="Arpeggios", goal="Connect", units=[StudyUnitCreate(title="Triads", objective="clean")]
+        )
+
+        result = await service.create_path(data)
+
+        assert service._repo.create_plan.await_args.kwargs["units"] == data.units
+        assert service._budget.fit_note.await_args.kwargs["unlocked_unit_id"] == 6
+        service._units.start_first_unit.assert_awaited_once()
+        assert result.status == "active"

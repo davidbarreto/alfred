@@ -2,9 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.auth import require_auth
 from app.dependencies import StudyTrackServiceDep
+from app.features.study.tracks.service import TrackNameTakenError
 from app.features.study.tracks.schemas import (
     StudyReviewNoteCreate,
     StudyReviewNoteRead,
+    StudyTrackCreate,
     StudyTrackRead,
     StudyTrackSkillRead,
     StudyTrackSkillWrite,
@@ -21,6 +23,14 @@ def _not_found() -> HTTPException:
 @router.get("", response_model=list[StudyTrackRead])
 async def list_tracks(service: StudyTrackServiceDep):
     return await service.get_tracks()
+
+
+@router.post("", response_model=StudyTrackRead, status_code=status.HTTP_201_CREATED)
+async def create_track(data: StudyTrackCreate, service: StudyTrackServiceDep):
+    try:
+        return await service.create_track(data)
+    except TrackNameTakenError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.patch("/{track_id}", response_model=StudyTrackRead)

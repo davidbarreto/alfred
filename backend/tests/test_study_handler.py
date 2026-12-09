@@ -9,7 +9,9 @@ from app.features.study.items.service import InvalidItemActionError
 from app.features.study.plans.service import PlanDoesNotFitError
 from app.features.study.today.schemas import StudyBudgetRead, StudyTodayItem, StudyTodayRead
 from app.features.study.tracks.schemas import StudyTrackRead
-from app.features.study.plans.schemas import StudyPlanItemRead, StudyPlanRead, StudyPlansOverview
+from app.features.study.plans.schemas import StudyPlanItemRead, StudyPlanRead, StudyPlansOverview, StudyPlanUnitRead
+from app.features.study.units.schemas import StudyUnitWithItemsRead
+from app.features.study.units.service import InvalidUnitActionError
 
 _NOW = datetime(2026, 9, 27, tzinfo=timezone.utc)
 
@@ -44,7 +46,7 @@ def _budget() -> StudyBudgetRead:
 
 @pytest.fixture
 def services():
-    svc = StudyServices(plans=AsyncMock(), items=AsyncMock(), today=AsyncMock(), tracks=AsyncMock())
+    svc = StudyServices(plans=AsyncMock(), items=AsyncMock(), today=AsyncMock(), tracks=AsyncMock(), units=AsyncMock())
     svc.items.get_item.return_value = _item(5, "Spider")
     svc.items.find_open_items.return_value = [_item(5, "Spider")]
     svc.tracks.get_tracks.return_value = [_track()]
@@ -273,3 +275,103 @@ class TestTracks:
         services.tracks.get_skills.return_value = []
         result = await handle_study("tracks", {}, services)
         assert result["tracks"][0]["review_due"] is True and "review due" in result["message"]
+
+
+def _unit(unit_id, status="locked", position=0, items=()) -> StudyUnitWithItemsRead:
+    return StudyUnitWithItemsRead(
+        id=unit_id, plan_id=1, position=position, title=f"Unit {unit_id}", concept=None, material=None,
+        objective="clean at 100", status=status, started_at=None, done_at=None, items=list(items),
+    )
+
+
+def _path(units, status="active", fit_note=None) -> StudyPlanRead:
+    plan = _plan(3, "Arpeggios", status=status).model_dump() | {
+        "units": [StudyPlanUnitRead(**u.model_dump(exclude={"items"})) for u in units], "fit_note": fit_note,
+    }
+    return StudyPlanRead(**plan)
+
+
+class TestPaths:
+    async def test_track_add(self, services):
+        services.tracks.create_track.return_value = _track(4, "Guitar")
+        result = await handle_study("track_add", {"name": "Guitar", "minutes": "210", "scale": "grade"}, services)
+        data = services.tracks.create_track.await_args.args[0]
+        assert (data.name, data.weekly_minutes, data.level_scale, data.review_every_days) == ("Guitar", 210, "grade", 7)
+        assert result["id"] == 4
+
+    async def test_path_add_parses_json_and_resolves_the_track_by_name(self, services):
+        services.plans.create_path.return_value = _path([_unit(7, "current"), _unit(8)])
+        payload = (
+            '{"track": "guitar", "title": "Arpeggios", "goal": "Connect arpeggios", '
+            '"items": [{"description": "Warm-up", "role": "warmup", "kind": "drill", "cadence_rule": "FREQ=DAILY"}], '
+            '"units": [{"title": "Triads", "objective": "clean at 100", "items": [{"description": "Sweep"}]}, '
+            '{"title": "Sevenths", "objective": "clean at 90"}]}'
+        )
+        result = await handle_study("path_add", {"path": payload}, services)
+        data = services.plans.create_path.await_args.args[0]
+        assert data.track_id == 1 and [u.title for u in data.units] == ["Triads", "Sevenths"]
+        assert data.items[0].role == "warmup" and data.units[0].items[0].description == "Sweep"
+        assert result["units"] == [7, 8] and "2 units" in result["message"]
+
+    async def test_path_add_rejects_bad_json(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("path_add", {"path": "{not json"}, services)
+        assert exc.value.status_code == 400
+
+    async def test_path_add_needs_units(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("path_add", {"path": '{"track": "Guitar", "title": "T", "goal": "G", "units": []}'}, services)
+        assert exc.value.status_code == 400
+
+    async def test_units_lists_with_marks(self, services):
+        services.units.get_units.return_value = [_unit(7, "done"), _unit(8, "current", 1, [_item(5, "Spider")])]
+        result = await handle_study("units", {"plan": "3"}, services)
+        assert "✓ unit #7" in result["message"] and "▶ unit #8" in result["message"] and "#5 Spider" in result["message"]
+
+    async def test_unit_add(self, services):
+        services.units.add_unit.return_value = [_unit(9)]
+        await handle_study("unit_add", {"plan": "3", "unit": '{"title": "Drop 2", "objective": "x", "position": 2}'}, services)
+        plan_id, data = services.units.add_unit.await_args.args
+        assert plan_id == 3 and data.position == 2
+
+    async def test_unit_reached_reports_the_next_unit(self, services):
+        services.units.reach_unit.return_value = _path([_unit(7, "done"), _unit(8, "current", 1)])
+        result = await handle_study("unit_reached", {"unit": "7"}, services)
+        assert result["current_unit"] == 8 and "Now on unit #8" in result["message"]
+
+    async def test_unit_reached_last_unit_suggests_completion(self, services):
+        services.units.reach_unit.return_value = _path([_unit(7, "done")])
+        result = await handle_study("unit_reached", {"unit": "7"}, services)
+        assert result["completion_suggested"] is True and "complete the plan" in result["message"]
+
+    async def test_unit_reached_conflict_is_409(self, services):
+        services.units.reach_unit.side_effect = InvalidUnitActionError("Only the current unit can be reached")
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("unit_reached", {"unit": "8"}, services)
+        assert exc.value.status_code == 409
+
+    async def test_unit_reorder_parses_ids(self, services):
+        services.units.reorder_units.return_value = []
+        await handle_study("unit_reorder", {"plan": "3", "units": "12, 14,13"}, services)
+        assert services.units.reorder_units.await_args.args == (3, [12, 14, 13])
+
+    async def test_unit_update_and_delete(self, services):
+        services.units.update_unit.return_value = _unit(7)
+        await handle_study("unit_update", {"unit": "7", "objective": "clean at 110"}, services)
+        assert services.units.update_unit.await_args.args[1].objective == "clean at 110"
+        services.units.delete_unit.return_value = False
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("unit_delete", {"unit": "7"}, services)
+        assert exc.value.status_code == 404
+
+    async def test_item_add_with_a_path_unit(self, services):
+        services.plans.get_plan.return_value = _plan(3, "Arpeggios")
+        services.items.create_item.return_value = _item(6, "Sweep")
+        await handle_study("item_add", {"plan": "3", "description": "Sweep", "unit": "8"}, services)
+        assert services.items.create_item.await_args.args[1].unit_id == 8
+
+    async def test_item_update_path_unit_none_makes_it_path_wide(self, services):
+        services.items.update_item.return_value = _item(5, "Spider")
+        await handle_study("item_update", {"item": "5", "unit": "none"}, services)
+        data = services.items.update_item.await_args.args[1]
+        assert data.unit_id is None and "unit_id" in data.model_fields_set

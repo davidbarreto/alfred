@@ -21,6 +21,14 @@ class StudyTrackRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class StudyTrackCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = None
+    weekly_minutes: int | None = Field(default=None, ge=0, le=3000, description="Weekly share; null = even split")
+    review_every_days: int = Field(default=7, ge=1, le=365)
+    level_scale: LevelScale | None = None
+
+
 class StudyTrackUpdate(BaseModel):
     """Only the fields sent change; `weekly_minutes: null` goes back to an even split, `paused_until: null` resumes."""
 

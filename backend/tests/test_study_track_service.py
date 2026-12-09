@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.features.study.tracks.schemas import StudyTrackRead, StudyTrackSkillWrite, StudyTrackUpdate
-from app.features.study.tracks.service import StudyTrackService, review_due_names
+from app.features.study.tracks.schemas import StudyTrackCreate, StudyTrackRead, StudyTrackSkillWrite, StudyTrackUpdate
+from app.features.study.tracks.service import StudyTrackService, TrackNameTakenError, review_due_names
 
 _CREATED = datetime(2026, 11, 1, tzinfo=timezone.utc)
 
@@ -84,3 +84,22 @@ class TestTracks:
     async def test_review_note_for_missing_track(self, service):
         service._repo.get_track.return_value = None
         assert await service.add_review_note(9, "ok") is None
+
+
+class TestCreateTrack:
+    async def test_creates_with_a_trimmed_name(self, service):
+        service._repo.get_tracks.return_value = []
+        orm = MagicMock()
+        for name, value in _track(4, "Guitar").model_dump().items():
+            setattr(orm, name, value)
+        service._repo.add_track.return_value = orm
+        result = await service.create_track(StudyTrackCreate(name="  Guitar ", weekly_minutes=210, level_scale="grade"))
+        fields = service._repo.add_track.await_args.args[0]
+        assert fields["name"] == "Guitar" and fields["weekly_minutes"] == 210 and fields["review_every_days"] == 7
+        assert result.id == 4
+
+    async def test_a_taken_name_is_refused_case_insensitively(self, service):
+        service._repo.get_tracks.return_value = [SimpleNamespace(name="Guitar")]
+        with pytest.raises(TrackNameTakenError):
+            await service.create_track(StudyTrackCreate(name="guitar"))
+        service._repo.add_track.assert_not_called()

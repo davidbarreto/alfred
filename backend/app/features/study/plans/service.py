@@ -6,6 +6,7 @@ from app.features.study.budget.service import StudyBudgetService
 from app.features.study.plans.repository import PlanHasLogsError, StudyPlanRepository
 from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanFilters, StudyPlanRead, StudyPlansOverview
 from app.features.study.scheduling import units as unit_rules
+from app.features.study.units.schemas import StudyPathCreate
 from app.features.study.units.service import StudyUnitService
 from app.shared.utils.timezone import local_today
 
@@ -69,12 +70,20 @@ class StudyPlanService:
 
     async def create_plan(self, data: StudyPlanCreate) -> StudyPlanRead:
         """A new plan goes live when its weekly cost fits its track's share, otherwise it waits in the backlog."""
-        orm = await self._repo.create_plan(data, status="backlog")
+        return await self._go_live_if_it_fits(await self._repo.create_plan(data, status="backlog"))
+
+    async def create_path(self, data: StudyPathCreate) -> StudyPlanRead:
+        """A path: its units are created locked, in order; going live unlocks the first one. Priced like a plan, with
+        only the path-wide items and the first unit's items (locked units cost nothing)."""
+        return await self._go_live_if_it_fits(await self._repo.create_plan(data, status="backlog", units=data.units))
+
+    async def _go_live_if_it_fits(self, orm) -> StudyPlanRead:
         note = await self._fit_note(orm)
         if note is None:
             orm = await self._activate(orm)
         logger.info(
-            "Study plan created: id=%d title=%r status=%s items=%d", orm.id, orm.title, orm.status, len(orm.items)
+            "Study plan created: id=%d title=%r status=%s items=%d units=%d",
+            orm.id, orm.title, orm.status, len(orm.items), len(orm.units),
         )
         return StudyPlanRead.model_validate(orm).model_copy(update={"fit_note": note})
 

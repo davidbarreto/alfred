@@ -1,3 +1,4 @@
+import json
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -7,7 +8,7 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from app.assistant.commands.handlers._utils import build_model, parse_tags
-from app.features.study.items.service import InvalidItemActionError, StudyItemService
+from app.features.study.items.service import InvalidItemActionError, StudyItemService, UnitNotInPlanError
 from app.features.study.logs.schemas import StudyLogCreate
 from app.features.study.plans.repository import PlanHasLogsError
 from app.features.study.plans.schemas import (
@@ -21,17 +22,28 @@ from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoe
 from app.features.study.today.schemas import StudyBudgetRead, StudyTodayRead
 from app.features.study.today.service import StudyTodayService
 from app.features.study.tracks.schemas import (
+    StudyTrackCreate,
     StudyTrackRead,
     StudyTrackSkillWrite,
     StudyTrackUpdate,
 )
-from app.features.study.tracks.service import StudyTrackService
+from app.features.study.tracks.service import StudyTrackService, TrackNameTakenError
+from app.features.study.units.schemas import (
+    StudyPathCreate,
+    StudyUnitCreate,
+    StudyUnitUpdate,
+    StudyUnitWithItemsRead,
+)
+from app.features.study.units.service import InvalidUnitActionError, StudyUnitService
 
 logger = logging.getLogger(__name__)
 
 _PENDING_ITEMS_SHOWN = 5
 _RATINGS = {"again": 1, "hard": 2, "good": 3, "easy": 4, "1": 1, "2": 2, "3": 3, "4": 4}
 _PLAN_ACTIONS = ("activate", "complete", "abandon")
+_PATH_COMMANDS = (
+    "track_add", "path_add", "units", "unit_add", "unit_update", "unit_reached", "unit_reorder", "unit_delete",
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +52,7 @@ class StudyServices:
     items: StudyItemService
     today: StudyTodayService
     tracks: StudyTrackService
+    units: StudyUnitService
 
 
 def _bad_request(detail: str) -> HTTPException:
@@ -76,6 +89,19 @@ def _decimal(arguments: dict[str, Any], key: str) -> Decimal | None:
         return Decimal(value)
     except InvalidOperation as exc:
         raise _bad_request(f"{key} must be a number") from exc
+
+
+def _json_object(arguments: dict[str, Any], key: str, example: str) -> dict[str, Any]:
+    """A JSON-object argument (MCP params are strings)."""
+    raw = arguments.get(key)
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise _bad_request(f"{key} must be valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})") from exc
+    if not isinstance(raw, dict):
+        raise _bad_request(f"{key} must be a JSON object like {example}")
+    return raw
 
 
 def _rating(arguments: dict[str, Any]) -> int | None:
@@ -147,6 +173,19 @@ def _format_budget(budget: StudyBudgetRead) -> str:
     return "\n".join(lines)
 
 
+_UNIT_MARK = {"current": "▶", "done": "✓", "locked": "·"}
+
+
+def _format_units(units: list[StudyUnitWithItemsRead]) -> str:
+    if not units:
+        return "This plan has no units."
+    lines = []
+    for unit in units:
+        lines.append(f"{_UNIT_MARK[unit.status]} unit #{unit.id} [{unit.position}] {unit.title} ({unit.status}): {unit.objective}")
+        lines.extend(f"    {_item_line(item)}" for item in unit.items)
+    return "\n".join(lines)
+
+
 def _track_summary(track: StudyTrackRead, skills: list, review_due: bool) -> dict[str, Any]:
     return {
         "id": track.id, "name": track.name, "active": track.is_active, "weekly_minutes": track.weekly_minutes,
@@ -199,6 +238,8 @@ def _item_fields(arguments: dict[str, Any]) -> dict[str, Any]:
     for key in ("description", "url", "material", "role", "objective", "target_unit", "comparator", "reason"):
         if (value := _text(arguments, key)) is not None:
             fields[key] = value
+    if (unit := _text(arguments, "unit")) is not None:
+        fields["unit_id"] = None if unit.lower() == "none" else _int(arguments, "unit")
     if (minutes := _int(arguments, "minutes")) is not None:
         fields["minutes"] = minutes
     if (cadence := _text(arguments, "cadence")) is not None:
@@ -216,8 +257,13 @@ async def handle_study(
     logger.debug("handle_study: command=%s args_keys=%s", command, list(arguments.keys()))
     try:
         return await _dispatch(command, arguments, services, "mcp" if source == "mcp" else "telegram")
-    except (InvalidItemActionError, InvalidPlanTransitionError, PlanDoesNotFitError, PlanHasLogsError) as exc:
+    except (
+        InvalidItemActionError, InvalidPlanTransitionError, PlanDoesNotFitError, PlanHasLogsError,
+        InvalidUnitActionError, TrackNameTakenError,
+    ) as exc:
         raise _conflict(getattr(exc, "note", None) or str(exc)) from exc
+    except UnitNotInPlanError as exc:
+        raise _bad_request(str(exc)) from exc
 
 
 async def _dispatch(command: str, arguments: dict[str, Any], services: StudyServices, log_source: str) -> Any:
@@ -368,4 +414,110 @@ async def _dispatch(command: str, arguments: dict[str, Any], services: StudyServ
             "message": "\n".join(f"- {n.reviewed_at:%Y-%m-%d}: {n.note}" for n in notes) or "No reviews yet.",
         }
 
+    if command in _PATH_COMMANDS:
+        return await _dispatch_paths(command, arguments, services)
+
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown study command: {command}")
+
+
+def _unit_id(arguments: dict[str, Any]) -> int:
+    unit_id = _int(arguments, "unit")
+    if unit_id is None:
+        raise _bad_request("unit is required (its id)")
+    return unit_id
+
+
+def _plan_id(arguments: dict[str, Any]) -> int:
+    plan_id = _int(arguments, "plan")
+    if plan_id is None:
+        raise _bad_request("plan is required (its id)")
+    return plan_id
+
+
+def _unit_not_found(unit_id: int) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Study unit {unit_id} not found")
+
+
+def _plan_not_found(plan_id: int) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Study plan {plan_id} not found")
+
+
+async def _dispatch_paths(command: str, arguments: dict[str, Any], services: StudyServices) -> Any:
+    """Track and path writes used by the advisor skills."""
+    if command == "track_add":
+        data = build_model(
+            StudyTrackCreate, name=_text(arguments, "name") or "", description=_text(arguments, "description"),
+            weekly_minutes=_int(arguments, "minutes"), review_every_days=_int(arguments, "review_days") or 7,
+            level_scale=_text(arguments, "scale"),
+        )
+        track = await services.tracks.create_track(data)
+        return {"id": track.id, "message": f"Track #{track.id} {track.name} created"}
+
+    if command == "path_add":
+        payload = _json_object(arguments, "path", '{"track": "Guitar", "title": ..., "goal": ..., "units": [...]}')
+        track = await _track({"track": payload.pop("track", None)}, services)
+        plan = await services.plans.create_path(build_model(StudyPathCreate, track_id=track.id, **payload))
+        note = f" Waiting in the backlog: {plan.fit_note}" if plan.status == "backlog" and plan.fit_note else ""
+        return {
+            "id": plan.id, "status": plan.status, "units": [u.id for u in plan.units],
+            "message": f"Path #{plan.id} {plan.title} ({len(plan.units)} units) is {plan.status}.{note}",
+        }
+
+    if command == "units":
+        plan_id = _plan_id(arguments)
+        units = await services.units.get_units(plan_id)
+        if units is None:
+            raise _plan_not_found(plan_id)
+        return {"units": [u.model_dump(mode="json") for u in units], "message": _format_units(units)}
+
+    if command == "unit_add":
+        plan_id = _plan_id(arguments)
+        payload = _json_object(arguments, "unit", '{"title": ..., "objective": ..., "items": [...]}')
+        units = await services.units.add_unit(plan_id, build_model(StudyUnitCreate, **payload))
+        if units is None:
+            raise _plan_not_found(plan_id)
+        return {"units": [u.model_dump(mode="json") for u in units], "message": _format_units(units)}
+
+    if command == "unit_update":
+        unit_id = _unit_id(arguments)
+        fields = {key: value for key in ("title", "concept", "material", "objective")
+                  if (value := _text(arguments, key)) is not None}
+        if not fields:
+            raise _bad_request("Nothing to change: give --title, --concept, --material or --objective")
+        unit = await services.units.update_unit(unit_id, build_model(StudyUnitUpdate, **fields))
+        if unit is None:
+            raise _unit_not_found(unit_id)
+        return {"id": unit.id, "message": f"Updated unit #{unit.id} {unit.title}"}
+
+    if command == "unit_reached":
+        unit_id = _unit_id(arguments)
+        plan = await services.units.reach_unit(unit_id)
+        if plan is None:
+            raise _unit_not_found(unit_id)
+        current = next((u for u in plan.units if u.status == "current"), None)
+        message = f"Unit #{unit_id} done. " + (
+            f"Now on unit #{current.id} {current.title}." if current
+            else "That was the last unit: the goal looks reached, complete the plan?"
+        )
+        return {"plan_id": plan.id, "current_unit": current.id if current else None,
+                "completion_suggested": plan.completion_suggested, "message": message}
+
+    if command == "unit_reorder":
+        plan_id = _plan_id(arguments)
+        raw = _text(arguments, "units") or ""
+        try:
+            unit_ids = [int(part) for part in raw.replace(" ", ",").split(",") if part]
+        except ValueError as exc:
+            raise _bad_request("units must be unit ids separated by commas, e.g. 12,14,13") from exc
+        if not unit_ids:
+            raise _bad_request("units is required: every locked unit id in the new order")
+        units = await services.units.reorder_units(plan_id, unit_ids)
+        if units is None:
+            raise _plan_not_found(plan_id)
+        return {"units": [u.model_dump(mode="json") for u in units], "message": _format_units(units)}
+
+    # unit_delete
+    unit_id = _unit_id(arguments)
+    if not await services.units.delete_unit(unit_id):
+        raise _unit_not_found(unit_id)
+    return {"id": unit_id, "message": f"Deleted unit #{unit_id}"}

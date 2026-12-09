@@ -4,14 +4,14 @@ Study is the layer above every learning module: it turns plans into practice ite
 
 ## Data model (`study` schema)
 
-All FKs inside the schema are `RESTRICT` except `plan_items.plan_id` (deleting a plan deletes its items, but a plan whose items have logs cannot be deleted: 409, abandon it instead). `done_at` is a `LocalDateTime`; "today" is `local_today()`.
+All FKs inside the schema are `RESTRICT` except `plan_items.plan_id` (deleting a plan deletes its items and units, but a plan whose items have logs cannot be deleted: 409, abandon it instead). `done_at` is a `LocalDateTime`; "today" is `local_today()`.
 
 | Table | Holds |
 |---|---|
 | `tracks` | A domain (Software Engineering seeded). `weekly_minutes` (its share; null = even split), `review_every_days` (7), `level_scale` (`cefr`/`grade`/`rating`), `paused_until` (inclusive local date) |
 | `track_skills` | Level per skill area of a track (text, on the track's scale), `assessed_at`, one-line `note`. Set by the advisor |
 | `plans` | One per gap or goal: `status` backlog / active / completed / abandoned, `priority`, tags |
-| `plan_units` | Ordered steps of a path (concept, objective, `locked`/`current`/`done`). Created now, used by the paths phase |
+| `plan_units` | Ordered steps of a path (concept, material, objective, `locked`/`current`/`done`, one `current` per plan). See "Paths" |
 | `plan_items` | The practice items (below) |
 | `practice_logs` | One row per session: `done_at`, `minutes`, `value`, `rating` 1-4, `source` (`telegram`/`portal`/`session`/`mcp`/`sync`/`grader`), `note` |
 | `review_notes` | Append-only: what a review decided and why. The latest row per track gives "review due" |
@@ -31,6 +31,15 @@ All FKs inside the schema are `RESTRICT` except `plan_items.plan_id` (deleting a
 - Done is derived (`StudyPlanItemRead.done`): a one-shot with a log, or a retired item. There is no `is_done` column.
 - Skip hides an item until tomorrow (`snoozed_until`), no log and no penalty. Retiring is permanent.
 
+## Paths
+
+A plan with units is a **path**: an ordered sequence of units, each a concept, its exercises and one application, with an objective to pass. Items take a `unit_id` (a unit of the same plan, else 422) or none: a **path-wide** item (a warm-up, the piece the path builds towards) is active in every unit, and the advisor raises its target as units pass.
+
+- **Unlocking:** activating a path (or creating one that fits) makes its first unit `current`. `unit_reached` on the current unit marks it `done`, makes the next `locked` unit by position `current`, and moves the done unit's unreached drills to maintenance (their `objective_reached_at` stays empty). One-shots stay as they are. After the last unit, the plan's `completion_suggested` is true.
+- **Locked units are invisible to scheduling:** their items are never due, never in a session and cost 0 in the budget, so a long path fits its share. A path is priced at activation with the first unit as if current.
+- **Writes:** units are inserted at a `position` (never before the current one; a unit added to an active path with nothing current starts at once), reordered (locked units only, always after the current and done ones), edited, and deleted (locked and never logged, else 409; its items go with it).
+- **Completion suggestion** (`StudyPlanRead.completion_suggested`, active plans): a path with every unit done; a plain plan with nothing left open (no unlogged one-shot or drill still chasing its objective) and at least one item finished by practice.
+
 ## Weekly budget and the daily session
 
 Settings (`/settings#study`, `study.*`): `weekly_minutes` 300, `daily_max_minutes` 45, `busy_day_hours` 9, `rest_days` none, `language_minutes_per_quota_unit` 1 (placeholder: language's share is not counted until the language tutor phase).
@@ -38,18 +47,18 @@ Settings (`/settings#study`, `study.*`): `weekly_minutes` 300, `daily_max_minute
 - **Cost of an item this week:** drill = minutes x cadence sessions; maintenance = minutes x sessions expected from its due date and interval (cheaper as items settle; it keeps counting until retired); one-shot = minutes once while open.
 - **Shares:** each active track has its own `weekly_minutes`, else an even split of what explicit shares leave. Explicit shares above the budget are scaled down.
 - **A plan goes live only if its weekly cost fits its track's share**; otherwise it waits in the backlog with `fit_note` ("Guitar needs 40 more min/week: lower another share or wait"), and activating it is a 409 with the same note.
-- **Session** (`GET /study/today`, `StudyTodayService`): tracks by deficit (share minus minutes logged this Monday-based week), largest first, so a neglected track comes first and an over-practised one goes last. Within a track: current-unit items, due drills, open one-shots, then the most overdue maintenance. Items that do not fit are skipped; the total never passes `daily_max_minutes`. Paused tracks are skipped.
+- **Session** (`GET /study/today`, `StudyTodayService`): tracks by deficit (share minus minutes logged this Monday-based week), largest first, so a neglected track comes first and an over-practised one goes last. Within a track without a path: due drills, open one-shots, then the most overdue maintenance. A track with a current unit goes warm-up, current-unit exercises (role `exercise` or none), application (unit or path-wide), other due drills, open one-shots, then **at most one** maintenance item. Items that do not fit are skipped; the total never passes `daily_max_minutes`. Paused tracks are skipped.
 - **Mode:** `none` on a rest day or during a global pause; `short` (one item, at most 10 minutes) when task overload is active or the day's busy time (merged timed events not marked free) is above `busy_day_hours`; otherwise `normal`. A short session still picks by deficit.
 - **Idle tracks:** a track with open items and no minutes logged in 7 days is listed (`idle_tracks`) instead of nagging. "Review due" lists tracks whose last review note is older than `review_every_days`.
 
 ## Entry points
 
-- **API** (`/study/*`): `plans` (create, overview, transitions, `POST /{id}/items`), `items/{id}` (get, patch, `log`, `skip`, `objective-reached`, `retire`, `logs`), `today`, `budget`, `logs` (recent, paginated), `tracks` (patch, skills, reviews), `settings`. The log `source` comes from `X-Alfred-Client` (`web` portal, `n8n` telegram, anything else mcp).
-- **Commands** (MCP `alfred_study`): `plans`, `today`, `budget`, `log`, `skip`, `item_add`, `item_update`, `item_reached`, `item_retire`, `plan_add`, `plan_action` (arg `verb`: activate, complete, abandon), `tracks`, `track_update`, `skill_set`, `review_add`, `reviews`. An item is an id or a fragment of its description (an ambiguous fragment is a 409 listing the matches). Intents: `study.log`, `study.today`, `study.budget`, `study.skip`. Not in the Telegram menu. Restart the MCP container after a deploy that changes commands.
+- **API** (`/study/*`): `plans` (create, overview, transitions, `POST /{id}/items`, `GET|POST /{id}/units`, `POST /{id}/units/reorder`), `paths` (create a plan with units and path-wide items), `units/{id}` (patch, delete, `reached`), `items/{id}` (get, patch, `log`, `skip`, `objective-reached`, `retire`, `logs`), `today`, `budget`, `logs` (recent, paginated), `tracks` (create, patch, skills, reviews), `settings`. The log `source` comes from `X-Alfred-Client` (`web` portal, `n8n` telegram, anything else mcp).
+- **Commands** (MCP `alfred_study`): `plans`, `today`, `budget`, `log`, `skip`, `item_add`, `item_update`, `item_reached`, `item_retire`, `plan_add`, `plan_action` (arg `verb`: activate, complete, abandon), `tracks`, `track_add`, `track_update`, `skill_set`, `review_add`, `reviews`, and for paths `path_add` (one JSON argument: track, title, goal, units with their items, path-wide items), `units`, `unit_add` (plan id + unit JSON), `unit_update`, `unit_reached`, `unit_reorder` (plan id + every locked unit id in order), `unit_delete`; `item_add`/`item_update` take `--path-unit` (`none` = path-wide). An item is an id or a fragment of its description (an ambiguous fragment is a 409 listing the matches). Intents: `study.log`, `study.today`, `study.budget`, `study.skip`. Not in the Telegram menu. Restart the MCP container after a deploy that changes commands.
 - **Reminder:** the hourly digest (`/core/reminders/due`) adds, once a day, "Practice today (~N min)" plus `study_items`. n8n sends one Telegram message per item with Done / Hard / Easy / Skip buttons (`study;<item id>;done|hard|easy|skip`, handled in `AlfredChat` through `POST /study/items/{id}/log` or `/skip`; Done = Good, Hard = Hard, Easy = Easy). Review-due and idle-track lines follow, each once a day. The route stays silent during a global pause.
 - **Day plan:** a plan that starts today carries `study.session` (mode, reason, items with their minutes, review due); blocks point at items with kind `study_item` and the item id.
 - **Portal** `/study`: today's session with one-tap Done / Hard / Easy / Skip, the weekly budget per track (the logged minutes link to `/study/log`; Edit sets a share or a pause), plans with their first 5 items (all on `/study/plans/{id}`), a log dialog, and add plan / add item forms. Past plans are listed below.
 
 ## Not built yet
 
-Paths and units (unlocking, the daily session from the current unit), the advisor skills, and the language quota in the budget are later phases (see the study plan). The CS generator (`POST /study/plans/generate`) stays until the CS coach skill replaces it.
+The session page, scores and the theory generator (phase 3, in progress), the advisor skills, and the language quota in the budget are later phases (see the study plan). The CS generator (`POST /study/plans/generate`) stays until the CS coach skill replaces it.

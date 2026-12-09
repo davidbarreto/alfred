@@ -375,3 +375,14 @@ class TestPaths:
         await handle_study("item_update", {"item": "5", "unit": "none"}, services)
         data = services.items.update_item.await_args.args[1]
         assert data.unit_id is None and "unit_id" in data.model_fields_set
+
+
+class TestTheory:
+    async def test_preview_returns_a_tab(self, services):
+        result = await handle_study("theory", {"spec": "kind: arpeggio; key: A; chord: min; strings: 3-1; position: 5"}, services)
+        assert result["notes"] == 3 and "e|-" in result["message"] and result["alphatex"].startswith("\\title")
+
+    async def test_bad_spec_is_400(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("theory", {"spec": "kind: song"}, services)
+        assert exc.value.status_code == 400 and "Bad theory spec" in exc.value.detail

@@ -5,6 +5,9 @@ from typing import Annotated, Any, Literal, TypeAlias
 from fastapi import Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.features.music.theory.blocks import fenced_blocks
+from app.features.music.theory.generator import render as render_theory
+from app.features.music.theory.notes import TheorySpecError
 from app.features.study.scheduling.cadence import InvalidCadenceError, validate_cadence
 
 PlanStatus: TypeAlias = Literal["backlog", "active", "completed", "abandoned"]
@@ -27,6 +30,16 @@ ITEM_CREATE_FIELDS = (
 def item_is_done(kind: str, last_review_at: datetime | None, retired_at: datetime | None) -> bool:
     """A one-shot is done at its first log; a retired item is done; drills and maintenance never finish by logging."""
     return retired_at is not None or (kind == "one_shot" and last_review_at is not None)
+
+
+def check_theory_blocks(material: str | None) -> str | None:
+    """Every ```theory block in an item's material must render, so a bad spec is refused when written."""
+    for index, block in enumerate(fenced_blocks(material, "theory"), start=1):
+        try:
+            render_theory(block)
+        except TheorySpecError as exc:
+            raise ValueError(f"theory block {index}: {exc}") from exc
+    return material
 
 
 def completion_suggested(status: str, units: list, items: list) -> bool:
@@ -65,6 +78,11 @@ class StudyPlanItemCreate(BaseModel):
     source_id: int | None = None
     reason: str | None = None
 
+    @field_validator("material")
+    @classmethod
+    def check_material(cls, value: str | None) -> str | None:
+        return check_theory_blocks(value)
+
     @model_validator(mode="after")
     def check_kind_fields(self) -> "StudyPlanItemCreate":
         if self.kind == "drill":
@@ -97,6 +115,11 @@ class StudyPlanItemUpdate(BaseModel):
     target_unit: str | None = Field(default=None, max_length=20)
     comparator: Comparator | None = None
     reason: str | None = None
+
+    @field_validator("material")
+    @classmethod
+    def check_material(cls, value: str | None) -> str | None:
+        return check_theory_blocks(value)
 
     @field_validator("cadence_rule")
     @classmethod

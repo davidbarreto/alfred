@@ -132,6 +132,7 @@ from app.api.routes.travel.transactions import router as travel_transactions_rou
 from app.api.routes.travel.trips import router as travel_trips_router
 from app.api.routes.travel.visits import router as travel_visits_router
 from app.api.routes.travel.links import router as travel_links_router
+from app.api.routes.music.theory import router as music_theory_router
 from app.api.routes.study.items import router as study_items_router
 from app.api.routes.study.plans import router as study_plans_router
 from app.api.routes.study.settings import router as study_settings_router
@@ -297,6 +298,7 @@ app.include_router(study_items_router)
 app.include_router(study_today_router)
 app.include_router(study_settings_router)
 app.include_router(study_units_router)
+app.include_router(music_theory_router)
 
 @app.exception_handler(RequestValidationError)
 async def _validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

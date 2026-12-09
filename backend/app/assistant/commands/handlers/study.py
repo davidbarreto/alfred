@@ -8,6 +8,8 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from app.assistant.commands.handlers._utils import build_model, parse_tags
+from app.features.music.theory.generator import render as render_theory
+from app.features.music.theory.notes import TheorySpecError
 from app.features.study.items.service import InvalidItemActionError, StudyItemService, UnitNotInPlanError
 from app.features.study.logs.schemas import StudyLogCreate
 from app.features.study.plans.repository import PlanHasLogsError
@@ -42,7 +44,7 @@ _PENDING_ITEMS_SHOWN = 5
 _RATINGS = {"again": 1, "hard": 2, "good": 3, "easy": 4, "1": 1, "2": 2, "3": 3, "4": 4}
 _PLAN_ACTIONS = ("activate", "complete", "abandon")
 _PATH_COMMANDS = (
-    "track_add", "path_add", "units", "unit_add", "unit_update", "unit_reached", "unit_reorder", "unit_delete",
+    "theory", "track_add", "path_add", "units", "unit_add", "unit_update", "unit_reached", "unit_reorder", "unit_delete",
 )
 
 
@@ -443,7 +445,20 @@ def _plan_not_found(plan_id: int) -> HTTPException:
 
 
 async def _dispatch_paths(command: str, arguments: dict[str, Any], services: StudyServices) -> Any:
-    """Track and path writes used by the advisor skills."""
+    """Track and path writes used by the advisor skills, and the theory preview."""
+    if command == "theory":
+        spec = _text(arguments, "spec")
+        if spec is None:
+            raise _bad_request("spec is required: key: value lines, e.g. kind: scale / key: A / scale: dorian ...")
+        try:
+            rendered = render_theory(spec.replace("\\n", "\n"))
+        except TheorySpecError as exc:
+            raise _bad_request(f"Bad theory spec: {exc}") from exc
+        return {
+            "bars": rendered.bars, "notes": len(rendered.notes), "alphatex": rendered.alphatex,
+            "message": f"{rendered.bars} bars, {len(rendered.notes)} notes\n{rendered.text_tab}",
+        }
+
     if command == "track_add":
         data = build_model(
             StudyTrackCreate, name=_text(arguments, "name") or "", description=_text(arguments, "description"),

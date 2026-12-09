@@ -293,6 +293,19 @@ _STUDY_PATH_DETAILS = (
     "the first unit becomes current. Only the current unit's items and path-wide items are practised; locked units cost nothing."
 )
 
+_THEORY_SPEC_DETAILS = (
+    "spec is `key: value` lines (newline-separated), the same text an item's ```theory material block holds; items with "
+    "a bad block are refused. kind: scale (key, scale: major|ionian|dorian|phrygian|lydian|mixolydian|aeolian|"
+    "natural-minor|locrian|harmonic-minor|melodic-minor|pentatonic-major|pentatonic-minor|blues; system: 3nps with "
+    "position = start fret on the lowest string, position = a 4-fret box from that fret, or caged with shape C|A|G|E|D), "
+    "arpeggio (key, chord: maj|min|dim|aug|maj7|m7|7|m7b5|dim7; strings like 3-1 = one note per string sweep from "
+    "position, or system position|caged), arpeggio-progression (chords: Am7 D7 Gmaj7 Cmaj7, beats_per_chord, position: "
+    "changes arpeggio exactly on the chord change, starting each chord on its nearest tone), chromatic (pattern: 1234, "
+    "1324..., position, strings). Common: sequence straight|3rds|4ths|groups-3|groups-4, direction up|down|up-down, "
+    "subdivision quarters|8ths|triplets|16ths|sextuplets, tempo (BPM), title, strings (default 6-1). Standard tuning. "
+    "Check the returned tab before writing the spec to an item; never write notes yourself."
+)
+
 _DAY_PLAN_SAVE_DETAILS = (
     "days is a JSON string: a list of {\"date\": \"YYYY-MM-DD\", \"items\": [...], \"notes\": \"why / intent for that day only\"}. "
     "Each item is {\"start\": ISO datetime WITH UTC offset, \"end\": ISO datetime with offset, \"kind\": one of "
@@ -941,6 +954,14 @@ COMMAND_DEFINITIONS = {
             "flags": {},
             "requires_args": True,
             "arg_keys": ["unit"],
+        },
+        "theory": {
+            "description": "Preview a theory spec (scale, arpeggio, arpeggio-progression, chromatic): a plain tab, bar count and alphaTex",
+            "details": _THEORY_SPEC_DETAILS,
+            "aliases": ["/theory"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["spec"],
         },
         "reviews": {
             "description": "Show the latest review notes of a track",

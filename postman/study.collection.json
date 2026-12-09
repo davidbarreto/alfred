@@ -1507,7 +1507,129 @@
           }
         },
         {
-          "name": "44 - Restore Settings",
+          "name": "44 - Render Theory Spec",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('alphaTex and a tab', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.bars).to.eql(2);",
+                  "    pm.expect(body.alphatex).to.include('3.6 5.6 7.6');",
+                  "    pm.expect(body.text_tab).to.include('E|-');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/music/theory/render",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "music",
+                "theory",
+                "render"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": \"kind: scale\\nkey: G\\nscale: major\\nsystem: 3nps\\nposition: 3\\nsubdivision: 16ths\\ntempo: 100\"\n}"
+            }
+          }
+        },
+        {
+          "name": "45 - Render Theory Spec (bad scale, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Says why', () => pm.expect(pm.response.json().detail).to.include('Unknown scale'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/music/theory/render",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "music",
+                "theory",
+                "render"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": \"kind: scale\\nkey: A\\nscale: bebop\\nposition: 5\"\n}"
+            }
+          }
+        },
+        {
+          "name": "46 - Add Item (bad theory block, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Dorian\",\n  \"material\": \"```theory\\nkind: scale\\nkey: H\\nscale: dorian\\nposition: 5\\n```\"\n}"
+            }
+          }
+        },
+        {
+          "name": "47 - Restore Settings",
           "event": [
             {
               "listen": "test",

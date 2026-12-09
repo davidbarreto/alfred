@@ -1,14 +1,16 @@
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 import app.client as api
+from app.shared.forward import forward, safe_get
 from app.templates_config import templates
 
 router = APIRouter(prefix="/study")
 
 _HISTORY_PAGE_SIZE = 10
 _PLAN_ACTIONS = ("activate", "complete", "abandon")
+_ITEM_ACTIONS = ("skip", "retire", "objective-reached")
 
 _PRIORITY_COLOR = {
     "high": "text-red-600 bg-red-50",
@@ -34,16 +36,63 @@ def _error_detail(exc: httpx.HTTPStatusError, fallback: str) -> str:
     return detail if isinstance(detail, str) else fallback
 
 
+_CADENCES = {
+    "Every day": "FREQ=DAILY",
+    "Mon, Wed, Fri": "FREQ=WEEKLY;BYDAY=MO,WE,FR",
+    "Tue and Thu": "FREQ=WEEKLY;BYDAY=TU,TH",
+    "Once a week": "FREQ=WEEKLY",
+}
+_CADENCE_LABELS = {rule: label for label, rule in _CADENCES.items()}
+_KIND_LABEL = {"one_shot": "one-off", "drill": "drill", "maintenance": "maintenance"}
+_LOG_PAGE_SIZE = 25
+
+
 @router.get("", response_class=HTMLResponse)
 async def study_page(request: Request):
     try:
         overview = await api.get("/study/plans/overview")
     except httpx.HTTPError:
         overview = None
+    today = await safe_get("/study/today")
+    tracks = await safe_get("/study/tracks", default=[])
     return templates.TemplateResponse(request, "study.html", {
         "overview": overview,
+        "today": today,
+        "tracks": tracks or [],
         "priority_color": _PRIORITY_COLOR,
+        "cadences": _CADENCES,
+        "cadence_labels": _CADENCE_LABELS,
+        "kind_label": _KIND_LABEL,
     })
+
+
+@router.get("/log", response_class=HTMLResponse)
+async def log_page(request: Request):
+    offset = max(0, int(request.query_params.get("offset", "0")))
+    raw = await safe_get("/study/logs", params={"limit": _LOG_PAGE_SIZE + 1, "offset": offset}, default=[])
+    logs, has_next, has_prev = _log_pagination(raw or [], offset)
+    return templates.TemplateResponse(request, "study_log.html", {
+        "logs": logs, "offset": offset, "page_size": _LOG_PAGE_SIZE, "has_next": has_next, "has_prev": has_prev,
+    })
+
+
+@router.get("/plans/{plan_id}", response_class=HTMLResponse)
+async def plan_page(request: Request, plan_id: int):
+    try:
+        plan = await api.get(f"/study/plans/{plan_id}")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Study plan not found") from exc
+        raise
+    tracks = await safe_get("/study/tracks", default=[])
+    return templates.TemplateResponse(request, "study_plan.html", {
+        "plan": plan, "tracks": tracks or [], "cadences": _CADENCES, "cadence_labels": _CADENCE_LABELS,
+        "kind_label": _KIND_LABEL,
+    })
+
+
+def _log_pagination(items: list, offset: int) -> tuple[list, bool, bool]:
+    return items[:_LOG_PAGE_SIZE], len(items) > _LOG_PAGE_SIZE, offset > 0
 
 
 @router.get("/history-section", response_class=HTMLResponse)
@@ -74,6 +123,13 @@ async def generate_plan():
     return JSONResponse(plan)
 
 
+@router.post("/plans/{plan_id}/items")
+async def add_item(plan_id: int, request: Request):
+    return await forward(
+        api.post(f"/study/plans/{plan_id}/items", json=await request.json()), "Could not add the item."
+    )
+
+
 @router.post("/plans/{plan_id}/{action}")
 async def plan_action(plan_id: int, action: str):
     if action not in _PLAN_ACTIONS:
@@ -98,10 +154,25 @@ async def delete_plan(plan_id: int):
     return JSONResponse({"ok": True})
 
 
-@router.post("/items/{item_id}/complete")
-async def complete_item(item_id: int):
-    try:
-        await api.post(f"/study/items/{item_id}/log", json={})
-    except httpx.HTTPError:
-        return JSONResponse({"error": "Could not update item."}, status_code=502)
-    return JSONResponse({"ok": True})
+@router.post("/plans")
+async def add_plan(request: Request):
+    return await forward(api.post("/study/plans", json=await request.json()), "Could not add the plan.")
+
+
+@router.post("/items/{item_id}/log")
+async def log_item(item_id: int, request: Request):
+    return await forward(api.post(f"/study/items/{item_id}/log", json=await request.json()), "Could not log it.")
+
+
+@router.post("/items/{item_id}/{action}")
+async def item_action(item_id: int, action: str):
+    if action not in _ITEM_ACTIONS:
+        return JSONResponse({"error": "Unknown action."}, status_code=404)
+    return await forward(api.post(f"/study/items/{item_id}/{action}"), "Could not update the item.")
+
+
+@router.patch("/tracks/{track_id}")
+async def update_track(track_id: int, request: Request):
+    return await forward(
+        api.patch(f"/study/tracks/{track_id}", json=await request.json()), "Could not update the track."
+    )

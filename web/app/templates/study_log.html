@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% set active_page = "study" %}
+{% block title %}Practice log{% endblock %}
+
+{% block content %}
+<div class="page space-y-4">
+  <div class="page-head">
+    <h1 class="text-base font-semibold text-gray-900">Practice log</h1>
+    <div class="page-actions"><a href="/study" class="btn btn-sm btn-ghost">Back to study</a></div>
+  </div>
+  <div class="card bg-white">
+    <div class="card-body p-5 space-y-3">
+      {% if not logs %}
+      <p class="text-sm text-gray-400">Nothing logged yet.</p>
+      {% else %}
+      <div class="divide-y divide-gray-100">
+        {% for log in logs %}
+        <div class="action-row py-2">
+          <div class="min-w-0 text-sm">
+            <p>{{ log.item_description }}</p>
+            <p class="text-xs text-gray-500">{{ log.track_name }} · <a href="/study/plans/{{ log.plan_id }}" class="underline">{{ log.plan_title }}</a>{% if log.note %} · {{ log.note }}{% endif %}</p>
+          </div>
+          <div class="text-xs text-gray-500 text-right shrink-0">
+            <p>{{ log.done_at[:16] | replace('T', ' ') }}</p>
+            <p>{{ log.minutes }} min{% if log.value is not none %} · {{ log.value }}{% endif %}{% if log.rating %} · {{ ['', 'again', 'hard', 'good', 'easy'][log.rating] }}{% endif %}</p>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="flex items-center justify-between pt-3 border-t border-gray-100">
+        {% if has_prev %}<a href="/study/log?offset={{ [offset - page_size, 0] | max }}" class="btn btn-sm btn-ghost text-xs"><i class="ti ti-chevron-left text-sm"></i>Newer</a>{% else %}<span></span>{% endif %}
+        {% if has_next %}<a href="/study/log?offset={{ offset + page_size }}" class="btn btn-sm btn-ghost text-xs">Older<i class="ti ti-chevron-right text-sm"></i></a>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -163,3 +163,20 @@ class TestSettingsAndTracks:
         response = client.get("/study/tracks", headers=AUTH)
         assert response.status_code == 200
         assert response.json()[0]["name"] == "Software Engineering"
+
+
+class TestCreatePlan:
+    def test_creates_a_plan_in_a_known_track(self, client, plan_service):
+        plan_service.create_plan.return_value = _plan()
+        body = {"track_id": 1, "title": "Dynamic programming", "goal": "Solve medium DP problems"}
+        response = client.post("/study/plans", json=body, headers=AUTH)
+        assert response.status_code == 201
+        assert plan_service.create_plan.call_args.args[0].track_id == 1
+
+    def test_unknown_track_is_404(self, client, track_service):
+        track_service.get_track.return_value = None
+        body = {"track_id": 9, "title": "x", "goal": "y"}
+        assert client.post("/study/plans", json=body, headers=AUTH).status_code == 404
+
+    def test_a_goal_is_required(self, client):
+        assert client.post("/study/plans", json={"track_id": 1, "title": "x"}, headers=AUTH).status_code == 422

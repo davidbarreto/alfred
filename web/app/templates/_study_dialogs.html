@@ -1,0 +1,103 @@
+{# Dialogs of the Study page (scripts in _study_scripts.html). #}
+<dialog id="plan-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-md space-y-3" onsubmit="return submitPlan(event)">
+    <h3 class="text-sm font-semibold">New plan</h3>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Track</span>
+      <select name="track_id" required class="select select-sm select-bordered w-full">
+        {% for t in tracks %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+      </select></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Title</span>
+      <input name="title" required maxlength="255" class="input input-sm input-bordered w-full"></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Goal</span>
+      <textarea name="goal" required rows="2" class="textarea textarea-sm textarea-bordered w-full"></textarea></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Priority</span>
+      <select name="priority" class="select select-sm select-bordered w-full">
+        <option value="medium">medium</option><option value="high">high</option><option value="low">low</option>
+      </select></label>
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-outline">Create</button>
+      <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="item-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-md space-y-3" onsubmit="return submitItem(event)">
+    <h3 class="text-sm font-semibold">Add a practice item</h3>
+    <input type="hidden" name="plan_id">
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">What to practise</span>
+      <input name="description" required class="input input-sm input-bordered w-full"></label>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Kind</span>
+        <select name="kind" class="select select-sm select-bordered w-full" onchange="document.getElementById('item-cadence').classList.toggle('hidden', this.value !== 'drill')">
+          <option value="one_shot">One-off (done once)</option>
+          <option value="drill">Drill (repeats until a goal)</option>
+          <option value="maintenance">Maintenance (spaced forever)</option>
+        </select></label>
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Minutes per session</span>
+        <input type="number" name="minutes" value="10" min="1" max="240" class="input input-sm input-bordered w-full"></label>
+    </div>
+    <label class="space-y-1 block hidden" id="item-cadence"><span class="block text-xs text-gray-500">How often</span>
+      <select name="cadence_rule" class="select select-sm select-bordered w-full">
+        {% for label, rule in cadences.items() %}<option value="{{ rule }}">{{ label }}</option>{% endfor %}
+      </select></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Goal (optional)</span>
+      <input name="objective" class="input input-sm input-bordered w-full" placeholder="e.g. clean at 120 BPM"></label>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Target</span>
+        <input type="number" step="any" name="target" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Reach</span>
+        <select name="comparator" class="select select-sm select-bordered w-full"><option value=">=">at least</option><option value="<=">at most</option></select></label>
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Unit</span>
+        <input name="target_unit" maxlength="20" class="input input-sm input-bordered w-full" placeholder="bpm"></label>
+    </div>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Link (optional)</span>
+      <input name="url" type="url" class="input input-sm input-bordered w-full"></label>
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-outline">Add</button>
+      <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="log-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-md space-y-3" onsubmit="return submitLog(event)">
+    <h3 class="text-sm font-semibold" data-title>Log practice</h3>
+    <input type="hidden" name="item_id">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Minutes</span>
+        <input type="number" name="minutes" min="1" max="480" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1 block"><span class="block text-xs text-gray-500">Value (BPM, score... optional)</span>
+        <input type="number" step="any" name="value" class="input input-sm input-bordered w-full"></label>
+    </div>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">How did it go</span>
+      <select name="rating" class="select select-sm select-bordered w-full">
+        <option value="3">Good</option><option value="2">Hard</option><option value="4">Easy</option><option value="1">Again (did not stick)</option>
+      </select></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Note (optional)</span>
+      <input name="note" class="input input-sm input-bordered w-full"></label>
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-outline">Log</button>
+      <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="track-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-md space-y-3" onsubmit="return submitTrack(event)">
+    <h3 class="text-sm font-semibold" data-title>Track</h3>
+    <input type="hidden" name="track_id">
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Weekly share in minutes (empty: an even split)</span>
+      <input type="number" name="weekly_minutes" min="0" max="3000" class="input input-sm input-bordered w-full"></label>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Paused until (empty: not paused)</span>
+      <input type="date" name="paused_until" class="input input-sm input-bordered w-full"></label>
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-outline">Save</button>
+      <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+</dialog>

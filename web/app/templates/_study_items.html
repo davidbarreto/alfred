@@ -1,0 +1,33 @@
+{# Item rows of a plan. Used by the Study page (first 5) and the plan page (all). #}
+{% macro item_rows(items, kind_label, cadence_labels) %}
+{% for item in items %}
+<div class="action-row py-2 {% if item.done %}opacity-50{% endif %}" id="plan-item-{{ item.id }}">
+  <div class="min-w-0 text-sm">
+    <p class="{% if item.done %}line-through{% endif %}">
+      {{ item.description }}
+      {% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener" class="text-[#378ADD] ml-1"><i class="ti ti-external-link text-xs"></i></a>{% endif %}
+      {% if item.reason %}<i class="ti ti-info-circle text-xs text-gray-400 ml-1" title="Why: {{ item.reason }}"></i>{% endif %}
+    </p>
+    <p class="text-xs text-gray-500">
+      <span class="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">{{ kind_label.get(item.kind, item.kind) }}</span>
+      {{ item.minutes }} min{% if item.cadence_rule %} · {{ cadence_labels.get(item.cadence_rule, item.cadence_rule) }}{% endif %}
+      {% if item.due_at and not item.done and item.kind != 'one_shot' %} · next {{ item.due_at[:10] }}{% endif %}
+      {% if item.objective %}<br>Goal: {{ item.objective }}{% if item.target is not none %} ({{ item.comparator }} {{ item.target }}{% if item.target_unit %} {{ item.target_unit }}{% endif %}){% endif %}{% endif %}
+    </p>
+  </div>
+  {% if not item.done %}
+  <div class="flex items-center gap-1 shrink-0">
+    {% if item.kind == 'one_shot' %}
+    <button onclick="logItem({{ item.id }}, null)" class="btn btn-xs btn-outline">Done</button>
+    {% else %}
+    <button onclick="openLog({{ item.id }}, {{ item.description | tojson | forceescape }}, {{ item.minutes }})" class="btn btn-xs btn-outline">Log</button>
+    {% endif %}
+    {% if item.kind == 'drill' and item.objective %}
+    <button onclick="itemAction({{ item.id }}, 'objective-reached', 'Objective reached? The drill moves to maintenance.')" class="btn btn-xs btn-ghost text-gray-500" title="Objective reached"><i class="ti ti-circle-check"></i></button>
+    {% endif %}
+    <button onclick="itemAction({{ item.id }}, 'retire', 'Retire this item for good?')" class="btn btn-xs btn-ghost text-gray-400" title="Retire"><i class="ti ti-archive"></i></button>
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endmacro %}

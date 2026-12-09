@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_study_items.html" import item_rows %}
+{% set active_page = "study" %}
+{% block title %}{{ plan.title }}{% endblock %}
+
+{% block content %}
+<div class="page space-y-4">
+  <div class="page-head">
+    <div>
+      <h1 class="text-base font-semibold text-gray-900">{{ plan.title }}</h1>
+      <p class="text-sm text-gray-600">{{ plan.goal }}</p>
+    </div>
+    <div class="page-actions">
+      {% if plan.status == 'active' %}<button onclick="openItem({{ plan.id }})" class="btn btn-sm btn-outline">Add item</button>{% endif %}
+      <a href="/study" class="btn btn-sm btn-ghost">Back to study</a>
+    </div>
+  </div>
+  <div class="card bg-white">
+    <div class="card-body p-5 space-y-2">
+      <p class="text-xs text-gray-500">{{ plan.status }} · {{ plan.priority }} priority · {{ plan['items'] | length }} item(s)</p>
+      <div class="divide-y divide-gray-100">
+        {{ item_rows(plan['items'], kind_label, cadence_labels) }}
+      </div>
+    </div>
+  </div>
+</div>
+{% include "_study_dialogs.html" %}
+{% include "_study_scripts.html" %}
+{% endblock %}

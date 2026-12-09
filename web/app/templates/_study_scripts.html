@@ -1,0 +1,197 @@
+{# Study page scripts, shared by the Study page and the plan page. #}
+<script>
+async function studyCall(url, method = 'POST', body = null) {
+  const res = await fetch(url, {
+    method,
+    headers: body === null ? {} : { 'Content-Type': 'application/json' },
+    body: body === null ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+function dialogError(form, message) {
+  form.querySelector('.form-error').textContent = message || '';
+}
+
+function formValues(form) {
+  const values = {};
+  for (const [key, value] of new FormData(form).entries()) {
+    if (value !== '') values[key] = value;
+  }
+  return values;
+}
+
+async function generatePlan() {
+  const btn = document.getElementById('generate-plan');
+  btn.disabled = true;
+  try {
+    const plan = await studyCall('/study/plans/generate');
+    if (plan.status === 'backlog') {
+      alert(`"${plan.title}" went to the backlog: ${plan.fit_note || "it does not fit this week's share"}.`);
+    }
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function planAction(planId, action, confirmText = null) {
+  if (confirmText && !confirm(confirmText)) return;
+  try {
+    await studyCall(`/study/plans/${planId}/${action}`);
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function deletePlan(planId) {
+  if (!confirm('Delete this plan permanently?')) return;
+  try {
+    await studyCall(`/study/plans/${planId}`, 'DELETE');
+    document.getElementById(`plan-${planId}`)?.remove();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function logToday(itemId, rating) {
+  try {
+    await studyCall(`/study/items/${itemId}/log`, 'POST', { rating });
+    document.getElementById(`today-item-${itemId}`)?.classList.add('opacity-40', 'pointer-events-none');
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function skipToday(itemId) {
+  try {
+    await studyCall(`/study/items/${itemId}/skip`);
+    document.getElementById(`today-item-${itemId}`)?.classList.add('opacity-40', 'pointer-events-none');
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function logItem(itemId, rating) {
+  try {
+    await studyCall(`/study/items/${itemId}/log`, 'POST', rating ? { rating } : {});
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function itemAction(itemId, action, confirmText) {
+  if (!confirm(confirmText)) return;
+  try {
+    await studyCall(`/study/items/${itemId}/${action}`);
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function openLog(itemId, description, minutes) {
+  const dialog = document.getElementById('log-dialog');
+  const form = dialog.querySelector('form');
+  form.reset();
+  dialogError(form, '');
+  form.elements.item_id.value = itemId;
+  form.elements.minutes.placeholder = minutes;
+  dialog.querySelector('[data-title]').textContent = `Log: ${description}`;
+  dialog.showModal();
+}
+
+async function submitLog(event) {
+  event.preventDefault();
+  const form = event.target;
+  const values = formValues(form);
+  const itemId = values.item_id;
+  delete values.item_id;
+  for (const key of ['minutes', 'rating']) if (key in values) values[key] = Number(values[key]);
+  if ('value' in values) values.value = Number(values.value);
+  try {
+    await studyCall(`/study/items/${itemId}/log`, 'POST', values);
+    location.reload();
+  } catch (e) {
+    dialogError(form, e.message);
+  }
+  return false;
+}
+
+function openItem(planId) {
+  const dialog = document.getElementById('item-dialog');
+  const form = dialog.querySelector('form');
+  form.reset();
+  dialogError(form, '');
+  document.getElementById('item-cadence').classList.add('hidden');
+  form.elements.plan_id.value = planId;
+  dialog.showModal();
+}
+
+async function submitItem(event) {
+  event.preventDefault();
+  const form = event.target;
+  const values = formValues(form);
+  const planId = values.plan_id;
+  delete values.plan_id;
+  if (values.kind !== 'drill') delete values.cadence_rule;
+  if (!('target' in values)) { delete values.comparator; }
+  for (const key of ['minutes', 'target']) if (key in values) values[key] = Number(values[key]);
+  try {
+    await studyCall(`/study/plans/${planId}/items`, 'POST', values);
+    location.reload();
+  } catch (e) {
+    dialogError(form, e.message);
+  }
+  return false;
+}
+
+async function submitPlan(event) {
+  event.preventDefault();
+  const form = event.target;
+  const values = formValues(form);
+  values.track_id = Number(values.track_id);
+  try {
+    const plan = await studyCall('/study/plans', 'POST', values);
+    if (plan.status === 'backlog' && plan.fit_note) alert(`Waiting in the backlog: ${plan.fit_note}`);
+    location.reload();
+  } catch (e) {
+    dialogError(form, e.message);
+  }
+  return false;
+}
+
+function openTrack(trackId, name) {
+  const dialog = document.getElementById('track-dialog');
+  const form = dialog.querySelector('form');
+  form.reset();
+  dialogError(form, '');
+  form.elements.track_id.value = trackId;
+  dialog.querySelector('[data-title]').textContent = name;
+  dialog.showModal();
+}
+
+async function submitTrack(event) {
+  event.preventDefault();
+  const form = event.target;
+  const trackId = form.elements.track_id.value;
+  const minutes = form.elements.weekly_minutes.value;
+  const until = form.elements.paused_until.value;
+  const body = {};
+  if (minutes !== '') body.weekly_minutes = Number(minutes);
+  body.paused_until = until === '' ? null : until;
+  try {
+    await studyCall(`/study/tracks/${trackId}`, 'PATCH', body);
+    location.reload();
+  } catch (e) {
+    dialogError(form, e.message);
+  }
+  return false;
+}
+</script>

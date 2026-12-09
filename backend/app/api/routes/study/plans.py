@@ -1,9 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.auth import require_auth
-from app.dependencies import StudyItemServiceDep, StudyPlanGeneratorServiceDep, StudyPlanServiceDep
+from app.dependencies import (
+    StudyItemServiceDep,
+    StudyPlanGeneratorServiceDep,
+    StudyPlanServiceDep,
+    StudyTrackServiceDep,
+)
 from app.features.study.generator.service import PlanGenerationError, StudyTrackNotFoundError
 from app.features.study.plans.schemas import (
+    StudyPlanCreate,
     StudyPlanFilters,
     StudyPlanItemCreate,
     StudyPlanItemRead,
@@ -30,6 +36,14 @@ def _not_found() -> HTTPException:
 @router.get("", response_model=list[StudyPlanRead])
 async def list_plans(service: StudyPlanServiceDep, filters: StudyPlanFilters = Depends()):
     return await service.get_plans(filters)
+
+
+@router.post("", response_model=StudyPlanRead, status_code=status.HTTP_201_CREATED)
+async def create_plan(data: StudyPlanCreate, service: StudyPlanServiceDep, tracks: StudyTrackServiceDep):
+    """Goes live when its weekly cost fits its track's share, else waits in the backlog (`fit_note` says why)."""
+    if await tracks.get_track(data.track_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study track not found")
+    return await service.create_plan(data)
 
 
 @router.get("/overview", response_model=StudyPlansOverview)

@@ -8,6 +8,7 @@ from app.dependencies import (
     StudyTrackServiceDep,
 )
 from app.features.study.generator.service import PlanGenerationError, StudyTrackNotFoundError
+from app.features.study.items.service import UnitNotInPlanError
 from app.features.study.plans.schemas import (
     StudyPlanCreate,
     StudyPlanFilters,
@@ -119,4 +120,7 @@ async def delete_plan(plan_id: int, service: StudyPlanServiceDep):
 async def add_item(plan_id: int, data: StudyPlanItemCreate, plans: StudyPlanServiceDep, items: StudyItemServiceDep):
     if await plans.get_plan(plan_id) is None:
         raise _not_found()
-    return await items.create_item(plan_id, data)
+    try:
+        return await items.create_item(plan_id, data)
+    except UnitNotInPlanError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

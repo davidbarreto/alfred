@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.features.study.plans.schemas import ITEM_CREATE_FIELDS, StudyPlanCreate, StudyPlanFilters
-from app.features.study.plans.tables import StudyPlan, StudyPlanItem
+from app.features.study.plans.tables import StudyPlan, StudyPlanItem, StudyPlanUnit
 from app.features.study.scheduling import practice
 from app.features.study.tags.repository import StudyTagRepository
 from app.shared.utils.timezone import local_today
@@ -31,8 +31,12 @@ class StudyPlanRepository:
         self._tags = StudyTagRepository(session)
 
     async def get_plan(self, plan_id: int) -> StudyPlan | None:
+        """The plan with fresh items and units (populate_existing: units or items added in this session show up)."""
         result = await self._session.execute(
-            select(StudyPlan).options(*_WITH_ITEMS_AND_TAGS).where(StudyPlan.id == plan_id)
+            select(StudyPlan)
+            .options(*_WITH_ITEMS_AND_TAGS)
+            .where(StudyPlan.id == plan_id)
+            .execution_options(populate_existing=True)
         )
         return result.scalars().first()
 
@@ -107,7 +111,10 @@ class StudyPlanRepository:
         return await self.get_plan(plan.id)
 
     async def delete_plan(self, plan_id: int) -> bool:
+        """Items, then units, then the plan (units are RESTRICT); fails as a whole when an item has practice logs."""
         try:
+            await self._session.execute(delete(StudyPlanItem).where(StudyPlanItem.plan_id == plan_id))
+            await self._session.execute(delete(StudyPlanUnit).where(StudyPlanUnit.plan_id == plan_id))
             result = await self._session.execute(delete(StudyPlan).where(StudyPlan.id == plan_id))
             await self._session.commit()
         except IntegrityError as exc:

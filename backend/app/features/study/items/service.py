@@ -13,6 +13,7 @@ from app.features.study.plans.schemas import (
     StudyPlanItemUpdate,
 )
 from app.features.study.scheduling import practice
+from app.features.study.units.repository import StudyUnitRepository
 from app.shared.utils.timezone import local_naive_now, local_today
 
 logger = logging.getLogger(__name__)
@@ -25,11 +26,19 @@ class InvalidItemActionError(Exception):
     """The action does not apply to the item as it is (retired, wrong kind, a log in the future...)."""
 
 
+class UnitNotInPlanError(ValueError):
+    """The item names a unit that does not belong to its plan."""
+
+    def __init__(self, unit_id: int, plan_id: int) -> None:
+        super().__init__(f"Unit {unit_id} is not a unit of plan {plan_id}")
+
+
 class StudyItemService:
 
     def __init__(self, session: AsyncSession) -> None:
         self._repo = StudyItemRepository(session)
         self._logs = StudyLogRepository(session)
+        self._units = StudyUnitRepository(session)
 
     async def get_item(self, item_id: int) -> StudyPlanItemRead | None:
         orm = await self._repo.get_item(item_id)
@@ -39,13 +48,23 @@ class StudyItemService:
         """Open items of active plans matching a description fragment (for naming an item in a command)."""
         return [StudyPlanItemRead.model_validate(o) for o in await self._repo.search_open_items(text)]
 
+    async def _check_unit(self, unit_id: int | None, plan_id: int) -> None:
+        if unit_id is None:
+            return
+        unit = await self._units.get_unit(unit_id)
+        if unit is None or unit.plan_id != plan_id:
+            raise UnitNotInPlanError(unit_id, plan_id)
+
     async def create_item(self, plan_id: int, data: StudyPlanItemCreate) -> StudyPlanItemRead:
+        await self._check_unit(data.unit_id, plan_id)
         fields = {name: getattr(data, name) for name in ITEM_CREATE_FIELDS}
         fields["due_at"] = practice.initial_due_at(data.kind, data.cadence_rule, local_today())
         if data.kind == "maintenance":
             fields["fsrs_state"] = "new"
         orm = await self._repo.add_item(plan_id, fields)
-        logger.info("Study item created: id=%d plan_id=%d kind=%s", orm.id, plan_id, orm.kind)
+        logger.info(
+            "Study item created: id=%d plan_id=%d unit_id=%s kind=%s", orm.id, plan_id, orm.unit_id, orm.kind
+        )
         return StudyPlanItemRead.model_validate(orm)
 
     async def update_item(self, item_id: int, data: StudyPlanItemUpdate) -> StudyPlanItemRead | None:
@@ -53,6 +72,8 @@ class StudyItemService:
         if orm is None:
             return None
         changes = data.model_dump(exclude_unset=True)
+        if "unit_id" in changes:
+            await self._check_unit(changes["unit_id"], orm.plan_id)
         if "cadence_rule" in changes and changes["cadence_rule"] is not None and orm.kind != "drill":
             raise InvalidItemActionError("Only drills have a cadence")
         if changes.get("cadence_rule"):

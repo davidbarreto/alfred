@@ -51,10 +51,15 @@ class StudyPlan(Base):
         "StudyPlanItem", back_populates="plan", order_by="StudyPlanItem.position", cascade="all, delete-orphan"
     )
     tags: Mapped[list[StudyTag]] = relationship(StudyTag, secondary=plans_tags, order_by=StudyTag.name)
+    # A plan with units is a path. Loaded with the plan: the read model and the completion suggestion need them.
+    units: Mapped[list["StudyPlanUnit"]] = relationship(
+        "StudyPlanUnit", order_by="StudyPlanUnit.position", lazy="selectin", viewonly=True
+    )
 
 
 class StudyPlanUnit(Base):
-    """One step of a path: a concept, its exercises and an objective. Used by the paths phase."""
+    """One step of a path: a concept, its exercises and an objective. Only the `current` unit's items are practised;
+    `locked` ones wait their turn (never due, no budget cost), `done` ones keep their maintenance items."""
 
     __tablename__ = "plan_units"
     __table_args__ = (
@@ -148,3 +153,5 @@ class StudyPlanItem(Base):
     )
 
     plan: Mapped["StudyPlan"] = relationship("StudyPlan", back_populates="items")
+    # Always loaded with the item: scheduling reads the unit's status (a locked unit's items are never due).
+    unit: Mapped["StudyPlanUnit | None"] = relationship("StudyPlanUnit", lazy="selectin", viewonly=True)

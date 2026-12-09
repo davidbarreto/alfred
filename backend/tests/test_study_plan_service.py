@@ -45,6 +45,7 @@ def _plan_orm(**kwargs):
     orm.completed_at = None
     orm.tags = kwargs.get("tags", [_tag("algorithms")])
     orm.items = kwargs.get("items", [])
+    orm.units = kwargs.get("units", [])
     orm.fit_note = None
     orm.created_at = _NOW
     orm.updated_at = _NOW
@@ -67,6 +68,8 @@ def service():
     svc._repo = AsyncMock()
     svc._budget = AsyncMock()
     svc._budget.fit_note.return_value = None
+    svc._units = AsyncMock()
+    svc._units.start_first_unit.side_effect = lambda orm: orm
     return svc
 
 
@@ -137,6 +140,32 @@ class TestActivatePlan:
     async def test_returns_none_when_missing(self, service):
         service._repo.get_plan.return_value = None
         assert await service.activate_plan(99) is None
+
+    async def test_activating_a_path_unlocks_its_first_unit(self, service):
+        active = _plan_orm(status="active")
+        service._repo.get_plan.return_value = _plan_orm(status="backlog")
+        service._repo.set_status.return_value = active
+
+        await service.activate_plan(1)
+
+        service._units.start_first_unit.assert_awaited_once_with(active)
+
+    async def test_a_path_is_priced_with_the_unit_activation_would_unlock(self, service):
+        units = [MagicMock(id=7, status="locked", position=1), MagicMock(id=6, status="locked", position=0)]
+        service._repo.get_plan.return_value = _plan_orm(status="backlog", units=units)
+        service._repo.set_status.return_value = _plan_orm(status="active")
+
+        await service.activate_plan(1)
+
+        assert service._budget.fit_note.await_args.kwargs["unlocked_unit_id"] == 6
+
+    async def test_a_plain_plan_is_priced_without_an_unlocked_unit(self, service):
+        service._repo.get_plan.return_value = _plan_orm(status="backlog")
+        service._repo.set_status.return_value = _plan_orm(status="active")
+
+        await service.activate_plan(1)
+
+        assert service._budget.fit_note.await_args.kwargs["unlocked_unit_id"] is None
 
 
 class TestCompleteAndAbandon:

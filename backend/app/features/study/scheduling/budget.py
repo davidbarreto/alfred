@@ -14,9 +14,10 @@ def weekly_cost(schedule: ItemSchedule, minutes: int, today: date) -> int:
     """Minutes the item asks for in the week containing `today`.
 
     Drill: minutes x cadence sessions. Maintenance: minutes x sessions expected from its due date and interval (cheaper
-    as items settle). One-shot: its minutes once while open. Retired items cost nothing.
+    as items settle). One-shot: its minutes once while open. Retired items and items of a locked path unit cost nothing
+    (otherwise a long path would never fit its track's share).
     """
-    if schedule.retired_at is not None:
+    if schedule.retired_at is not None or schedule.unit_locked:
         return 0
     if schedule.kind == "one_shot":
         return minutes if schedule.last_review_at is None else 0

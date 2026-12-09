@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.api.auth import require_auth
 from app.dependencies import StudyItemServiceDep
-from app.features.study.items.service import InvalidItemActionError
+from app.features.study.items.service import InvalidItemActionError, UnitNotInPlanError
 from app.features.study.logs.schemas import StudyLogCreate, StudyLogRead
 from app.features.study.plans.schemas import StudyPlanItemRead, StudyPlanItemUpdate
 
@@ -37,6 +37,8 @@ async def update_item(item_id: int, data: StudyPlanItemUpdate, service: StudyIte
         item = await service.update_item(item_id, data)
     except InvalidItemActionError as exc:
         raise _conflict(exc) from exc
+    except UnitNotInPlanError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     if item is None:
         raise _not_found()
     return item

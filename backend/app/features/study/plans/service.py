@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.study.budget.service import StudyBudgetService
 from app.features.study.plans.repository import PlanHasLogsError, StudyPlanRepository
 from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanFilters, StudyPlanRead, StudyPlansOverview
+from app.features.study.scheduling import units as unit_rules
+from app.features.study.units.service import StudyUnitService
 from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
@@ -40,6 +42,7 @@ class StudyPlanService:
     def __init__(self, session: AsyncSession) -> None:
         self._repo = StudyPlanRepository(session)
         self._budget = StudyBudgetService(session)
+        self._units = StudyUnitService(session)
 
     async def get_plan(self, plan_id: int) -> StudyPlanRead | None:
         orm = await self._repo.get_plan(plan_id)
@@ -67,9 +70,9 @@ class StudyPlanService:
     async def create_plan(self, data: StudyPlanCreate) -> StudyPlanRead:
         """A new plan goes live when its weekly cost fits its track's share, otherwise it waits in the backlog."""
         orm = await self._repo.create_plan(data, status="backlog")
-        note = await self._budget.fit_note(orm.track_id, orm.items, local_today())
+        note = await self._fit_note(orm)
         if note is None:
-            orm = await self._repo.set_status(orm, "active")
+            orm = await self._activate(orm)
         logger.info(
             "Study plan created: id=%d title=%r status=%s items=%d", orm.id, orm.title, orm.status, len(orm.items)
         )
@@ -79,10 +82,10 @@ class StudyPlanService:
         orm = await self._get_for_action(plan_id, "activate")
         if orm is None:
             return None
-        note = await self._budget.fit_note(orm.track_id, orm.items, local_today())
+        note = await self._fit_note(orm)
         if note is not None:
             raise PlanDoesNotFitError(note)
-        orm = await self._repo.set_status(orm, "active")
+        orm = await self._activate(orm)
         logger.info("Study plan activated: id=%d title=%r", orm.id, orm.title)
         return StudyPlanRead.model_validate(orm)
 
@@ -113,6 +116,18 @@ class StudyPlanService:
         else:
             logger.debug("Study plan delete: id=%d not found", plan_id)
         return deleted
+
+    async def _fit_note(self, orm) -> str | None:
+        """A path is priced with the unit activation would unlock (its other locked units cost nothing)."""
+        unlocked = None if unit_rules.current_unit(orm.units) else unit_rules.next_locked(orm.units)
+        return await self._budget.fit_note(
+            orm.track_id, orm.items, local_today(), unlocked_unit_id=unlocked.id if unlocked else None
+        )
+
+    async def _activate(self, orm):
+        """Make the plan active; a path also unlocks its first unit."""
+        orm = await self._repo.set_status(orm, "active")
+        return await self._units.start_first_unit(orm)
 
     async def _get_for_action(self, plan_id: int, action: str):
         orm = await self._repo.get_plan(plan_id)

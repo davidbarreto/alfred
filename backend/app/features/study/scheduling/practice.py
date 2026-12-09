@@ -29,6 +29,8 @@ class ItemSchedule:
     lapses: int
     retired_at: datetime | None = None
     snoozed_until: date | None = None
+    # The item belongs to a path unit that is not unlocked yet: never due, costs nothing.
+    unit_locked: bool = False
 
 
 def local_midnight_utc(day: date) -> datetime:
@@ -102,7 +104,7 @@ def to_maintenance(schedule: ItemSchedule, now: datetime) -> dict:
 
 
 def is_due(schedule: ItemSchedule, today: date) -> bool:
-    if schedule.retired_at is not None:
+    if schedule.retired_at is not None or schedule.unit_locked:
         return False
     if schedule.snoozed_until is not None and today < schedule.snoozed_until:
         return False
@@ -113,8 +115,16 @@ def is_due(schedule: ItemSchedule, today: date) -> bool:
     return to_local_date(schedule.due_at) <= today
 
 
-def schedule_of(item) -> ItemSchedule:
-    """The scheduling view of a stored plan item (anchored on the local day it was created)."""
+def unit_locked(item) -> bool:
+    """Whether a stored item waits in a locked path unit (its `unit` relationship is always loaded)."""
+    return item.unit_id is not None and item.unit is not None and item.unit.status == "locked"
+
+
+def schedule_of(item, locked: bool | None = None) -> ItemSchedule:
+    """The scheduling view of a stored plan item (anchored on the local day it was created).
+
+    `locked` overrides the unit's stored status (e.g. to price a path as if its first unit were already unlocked).
+    """
     return ItemSchedule(
         kind=item.kind,
         cadence_rule=item.cadence_rule,
@@ -128,4 +138,5 @@ def schedule_of(item) -> ItemSchedule:
         lapses=item.lapses,
         retired_at=item.retired_at,
         snoozed_until=item.snoozed_until,
+        unit_locked=unit_locked(item) if locked is None else locked,
     )

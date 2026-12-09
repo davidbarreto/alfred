@@ -65,6 +65,28 @@ class TestIsDue:
     def test_retired_item_is_never_due(self):
         assert not practice.is_due(_schedule(retired_at=datetime(2026, 12, 1, tzinfo=timezone.utc)), TODAY)
 
+    def test_item_of_a_locked_unit_is_never_due(self):
+        assert not practice.is_due(_schedule(unit_locked=True), TODAY)
+        assert not practice.is_due(_schedule(kind="one_shot", cadence_rule=None, unit_locked=True), TODAY)
+
+
+class TestScheduleOf:
+    def _item(self, unit_status):
+        unit = None if unit_status is None else type("Unit", (), {"status": unit_status})()
+        return type("Item", (), {
+            "kind": "drill", "cadence_rule": "FREQ=DAILY", "created_at": datetime(2026, 12, 1, tzinfo=timezone.utc),
+            "fsrs_state": None, "stability": None, "difficulty": None, "due_at": None, "last_review_at": None,
+            "repetitions": 0, "lapses": 0, "retired_at": None, "snoozed_until": None,
+            "unit_id": None if unit is None else 7, "unit": unit,
+        })()
+
+    @pytest.mark.parametrize(("status", "locked"), [(None, False), ("locked", True), ("current", False), ("done", False)])
+    def test_reads_the_unit_status(self, status, locked):
+        assert practice.schedule_of(self._item(status)).unit_locked is locked
+
+    def test_override_prices_a_locked_unit_as_unlocked(self):
+        assert practice.schedule_of(self._item("locked"), locked=False).unit_locked is False
+
 
 class TestAfterLog:
     def test_drill_log_moves_due_to_the_next_cadence_day(self):
@@ -141,6 +163,10 @@ class TestWeeklyCost:
 
     def test_retired_costs_nothing(self):
         assert budget.weekly_cost(_schedule(retired_at=datetime(2026, 12, 1, tzinfo=timezone.utc)), 15, TODAY) == 0
+
+    def test_locked_unit_items_cost_nothing(self):
+        assert budget.weekly_cost(_schedule(unit_locked=True), 15, TODAY) == 0
+        assert budget.weekly_cost(_schedule(kind="one_shot", cadence_rule=None, unit_locked=True), 15, TODAY) == 0
 
     def test_maintenance_gets_cheaper_as_the_interval_grows(self):
         def maintenance(stability):
@@ -225,12 +251,38 @@ class TestBuildSession:
         picks = session.build_session("normal", items, [_track(1)], 45)
         assert [p.item_id for p in picks] == [1, 3]
 
-    def test_order_inside_a_track_is_unit_then_drill_then_one_shot_then_maintenance(self):
+    def test_order_inside_a_track_without_a_path_is_drill_then_one_shot_then_maintenance(self):
         items = [
             SessionItem(1, 1, "maintenance", 5), SessionItem(2, 1, "one_shot", 5), SessionItem(3, 1, "drill", 5),
-            SessionItem(4, 1, "maintenance", 5, in_current_unit=True),
+            SessionItem(4, 1, "maintenance", 5),
         ]
-        assert [p.item_id for p in session.build_session("normal", items, [_track(1)], 45)] == [4, 3, 2, 1]
+        assert [p.item_id for p in session.build_session("normal", items, [_track(1)], 45)] == [3, 2, 1, 4]
+
+    def test_path_track_order_is_warmup_unit_application_drills_one_shots_one_maintenance(self):
+        items = [
+            SessionItem(1, 1, "maintenance", 5, overdue_days=2),
+            SessionItem(2, 1, "maintenance", 5, overdue_days=8),
+            SessionItem(3, 1, "one_shot", 5),
+            SessionItem(4, 1, "drill", 5),
+            SessionItem(5, 1, "drill", 5, in_current_unit=True, role="application"),
+            SessionItem(6, 1, "drill", 5, in_current_unit=True, role="exercise"),
+            SessionItem(7, 1, "one_shot", 5, in_current_unit=True),
+            SessionItem(8, 1, "drill", 5, in_current_unit=True, role="warmup"),
+        ]
+        picks = session.build_session("normal", items, [_track(1)], 45, path_track_ids=frozenset({1}))
+        assert [p.item_id for p in picks] == [8, 6, 7, 5, 4, 3, 2]
+
+    def test_path_cap_on_maintenance_is_per_track(self):
+        items = [
+            SessionItem(1, 1, "maintenance", 5), SessionItem(2, 1, "maintenance", 5),
+            SessionItem(3, 2, "maintenance", 5), SessionItem(4, 2, "maintenance", 5),
+        ]
+        picks = session.build_session("normal", items, [_track(1), _track(2)], 45, path_track_ids=frozenset({1}))
+        assert [p.item_id for p in picks] == [1, 3, 4]
+
+    def test_in_current_unit_has_no_effect_outside_a_path_track(self):
+        items = [SessionItem(1, 1, "maintenance", 5, in_current_unit=True, role="warmup"), SessionItem(2, 1, "drill", 5)]
+        assert [p.item_id for p in session.build_session("normal", items, [_track(1)], 45)] == [2, 1]
 
     def test_most_overdue_maintenance_first(self):
         items = [SessionItem(1, 1, "maintenance", 5, overdue_days=1), SessionItem(2, 1, "maintenance", 5, overdue_days=9)]

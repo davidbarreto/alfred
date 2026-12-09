@@ -19,7 +19,7 @@ Comparator: TypeAlias = Literal[">=", "<="]
 
 # Item fields a plan's items are created with (also what the item service copies).
 ITEM_CREATE_FIELDS = (
-    "description", "url", "material", "position", "kind", "role", "minutes", "cadence_rule", "objective", "target",
+    "unit_id", "description", "url", "material", "position", "kind", "role", "minutes", "cadence_rule", "objective", "target",
     "target_unit", "comparator", "source_type", "source_id", "reason",
 )
 
@@ -29,7 +29,26 @@ def item_is_done(kind: str, last_review_at: datetime | None, retired_at: datetim
     return retired_at is not None or (kind == "one_shot" and last_review_at is not None)
 
 
+def completion_suggested(status: str, units: list, items: list) -> bool:
+    """Whether the page should ask "goal looks reached, complete this plan?".
+
+    A path: every unit is done. A plain plan: nothing is left open (no unlogged one-shot, no drill still chasing its
+    objective) and at least one item was finished by practice (a logged one-shot or a reached objective).
+    """
+    if status != "active":
+        return False
+    if units:
+        return all(unit.status == "done" for unit in units)
+    live = [item for item in items if item.retired_at is None]
+    if any(item.kind == "drill" or (item.kind == "one_shot" and item.last_review_at is None) for item in live):
+        return False
+    return any(
+        item.objective_reached_at is not None or item_is_done(item.kind, item.last_review_at, None) for item in live
+    )
+
+
 class StudyPlanItemCreate(BaseModel):
+    unit_id: int | None = Field(default=None, description="The path unit it belongs to; null = the whole plan")
     description: str = Field(min_length=1)
     url: str | None = None
     material: str | None = None
@@ -65,6 +84,7 @@ class StudyPlanItemCreate(BaseModel):
 class StudyPlanItemUpdate(BaseModel):
     """Fields an advisor or the portal may change; kind changes go through the dedicated actions."""
 
+    unit_id: int | None = Field(default=None, description="Move to another unit of the same plan; null = path-wide")
     description: str | None = Field(default=None, min_length=1)
     url: str | None = None
     material: str | None = None
@@ -129,6 +149,24 @@ class StudyPlanItemRead(BaseModel):
         return values
 
 
+UnitStatus: TypeAlias = Literal["locked", "current", "done"]
+
+
+class StudyPlanUnitRead(BaseModel):
+    id: int
+    plan_id: int
+    position: int
+    title: str
+    concept: str | None
+    material: str | None
+    objective: str
+    status: UnitStatus
+    started_at: datetime | None
+    done_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
 class StudyPlanCreate(BaseModel):
     track_id: int
     title: str = Field(min_length=1, max_length=255)
@@ -136,6 +174,12 @@ class StudyPlanCreate(BaseModel):
     priority: PlanPriority = "medium"
     tags: list[str] = []
     items: list[StudyPlanItemCreate] = []
+
+    @model_validator(mode="after")
+    def check_no_units(self) -> "StudyPlanCreate":
+        if any(item.unit_id is not None for item in self.items):
+            raise ValueError("A new plan has no units yet: create a path with POST /study/paths")
+        return self
 
 
 class StudyPlanRead(BaseModel):
@@ -149,6 +193,8 @@ class StudyPlanRead(BaseModel):
     completed_at: datetime | None
     tags: list[str]
     items: list[StudyPlanItemRead]
+    units: list[StudyPlanUnitRead] = []
+    completion_suggested: bool = False
     fit_note: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -159,6 +205,11 @@ class StudyPlanRead(BaseModel):
     @classmethod
     def coerce_tags(cls, v: Any) -> list[str]:
         return [item.name if hasattr(item, "name") else item for item in v]
+
+    @model_validator(mode="after")
+    def derive_completion(self) -> "StudyPlanRead":
+        self.completion_suggested = completion_suggested(self.status, self.units, self.items)
+        return self
 
 
 class StudyPlansOverview(BaseModel):

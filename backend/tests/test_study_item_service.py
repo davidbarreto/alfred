@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 
-from app.features.study.items.service import InvalidItemActionError, StudyItemService
+from app.features.study.items.service import InvalidItemActionError, StudyItemService, UnitNotInPlanError
 from app.features.study.logs.schemas import StudyLogCreate
 from app.features.study.plans.schemas import StudyPlanItemCreate, StudyPlanItemUpdate
 
@@ -184,3 +184,40 @@ class TestRecentLogs:
         rows = await service.get_recent_logs(20, 0)
 
         assert (rows[0].item_description, rows[0].track_name, rows[0].minutes) == ("Spider", "Guitar", 15)
+
+
+class TestItemUnit:
+    async def test_create_rejects_a_unit_of_another_plan(self, service):
+        service._units = AsyncMock()
+        service._units.get_unit.return_value = MagicMock(plan_id=2)
+        with pytest.raises(UnitNotInPlanError):
+            await service.create_item(1, StudyPlanItemCreate(description="Spider", unit_id=5))
+        service._repo.add_item.assert_not_called()
+
+    async def test_create_rejects_an_unknown_unit(self, service):
+        service._units = AsyncMock()
+        service._units.get_unit.return_value = None
+        with pytest.raises(UnitNotInPlanError):
+            await service.create_item(1, StudyPlanItemCreate(description="Spider", unit_id=5))
+
+    async def test_create_in_a_unit_of_the_same_plan(self, service):
+        service._units = AsyncMock()
+        service._units.get_unit.return_value = MagicMock(plan_id=1)
+        service._repo.add_item.return_value = _orm(unit_id=5, kind="one_shot", cadence_rule=None)
+        result = await service.create_item(1, StudyPlanItemCreate(description="Spider", unit_id=5))
+        assert result.unit_id == 5
+        assert service._repo.add_item.call_args.args[1]["unit_id"] == 5
+
+    async def test_update_can_make_an_item_path_wide(self, service):
+        service._units = AsyncMock()
+        service._repo.get_item.return_value = _orm(unit_id=5)
+        await service.update_item(1, StudyPlanItemUpdate(unit_id=None))
+        service._units.get_unit.assert_not_called()
+        assert service._repo.update_item.call_args.args[1] == {"unit_id": None}
+
+    async def test_update_rejects_a_unit_of_another_plan(self, service):
+        service._units = AsyncMock()
+        service._units.get_unit.return_value = MagicMock(plan_id=9)
+        service._repo.get_item.return_value = _orm()
+        with pytest.raises(UnitNotInPlanError):
+            await service.update_item(1, StudyPlanItemUpdate(unit_id=5))

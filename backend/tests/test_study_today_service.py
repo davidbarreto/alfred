@@ -13,10 +13,11 @@ TODAY = date(2026, 12, 9)  # Wednesday
 _CREATED = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
 
-def _item(item_id, track_id, kind="drill", minutes=15, due=TODAY, **kwargs):
+def _item(item_id, track_id, kind="drill", minutes=15, due=TODAY, units=(), **kwargs):
     due_at = datetime.combine(due, datetime.min.time(), tzinfo=local_timezone()) if due else None
+    plan = SimpleNamespace(track_id=track_id, title=f"Plan {track_id}", units=list(units))
     values = dict(
-        id=item_id, plan_id=10 + track_id, plan=SimpleNamespace(track_id=track_id, title=f"Plan {track_id}"),
+        id=item_id, plan_id=10 + track_id, plan=plan, unit_id=None, unit=None,
         description=f"Item {item_id}", url=None, kind=kind, role=None, minutes=minutes, objective=None,
         cadence_rule="FREQ=DAILY" if kind == "drill" else None, anchor=TODAY, due_at=due_at, created_at=_CREATED,
         fsrs_state=None, stability=None, difficulty=None, last_review_at=None, repetitions=0, lapses=0,
@@ -109,6 +110,36 @@ class TestToday:
         service._logs.minutes_by_track.return_value = {2: 40}
         today = await service.get_today(TODAY)
         assert today.idle_tracks == ["Software Engineering"]
+
+
+def _unit(unit_id, status, position=0):
+    return SimpleNamespace(id=unit_id, status=status, position=position)
+
+
+class TestPaths:
+    async def test_locked_unit_items_are_never_in_the_session(self, service):
+        current, locked = _unit(1, "current"), _unit(2, "locked", 1)
+        units = [current, locked]
+        service._items.get_open_items.return_value = [
+            _item(1, 1, units=units, unit_id=1, unit=current),
+            _item(2, 1, units=units, unit_id=2, unit=locked),
+        ]
+        assert [i.item_id for i in (await service.get_today(TODAY)).items] == [1]
+
+    async def test_path_track_follows_role_order_and_one_maintenance(self, service):
+        current = _unit(1, "current")
+        units = [current]
+        maintenance = dict(kind="maintenance", minutes=5, cadence_rule=None)
+        service._items.get_open_items.return_value = [
+            _item(1, 1, **maintenance),
+            _item(2, 1, **maintenance),
+            _item(3, 1, minutes=5, units=units, unit_id=None, role="application"),
+            _item(4, 1, minutes=5, units=units, unit_id=1, unit=current, role="exercise"),
+            _item(5, 1, minutes=5, units=units, unit_id=None, role="warmup"),
+        ]
+        today = await service.get_today(TODAY)
+        assert [i.item_id for i in today.items] == [5, 4, 3, 1]
+        assert today.items[0].role == "warmup"
 
 
 class TestBudget:

@@ -14,8 +14,10 @@ from app.features.study.tracks.repository import StudyTrackRepository
 logger = logging.getLogger(__name__)
 
 
-def item_cost(item: StudyPlanItem, today: datetime.date) -> int:
-    return budget.weekly_cost(practice.schedule_of(item), item.minutes, today)
+def item_cost(item: StudyPlanItem, today: datetime.date, unlocked_unit_id: int | None = None) -> int:
+    """The item's weekly cost; `unlocked_unit_id` prices that unit's items as if it were already current."""
+    locked = False if unlocked_unit_id is not None and item.unit_id == unlocked_unit_id else None
+    return budget.weekly_cost(practice.schedule_of(item, locked=locked), item.minutes, today)
 
 
 class StudyBudgetService:
@@ -51,9 +53,18 @@ class StudyBudgetService:
             for t in tracks
         ]
 
-    async def fit_note(self, track_id: int, plan_items: list[StudyPlanItem], today: datetime.date) -> str | None:
-        """Why a plan with these items does not fit its track's share this week, or None when it fits."""
-        cost = sum(item_cost(item, today) for item in plan_items)
+    async def fit_note(
+        self,
+        track_id: int,
+        plan_items: list[StudyPlanItem],
+        today: datetime.date,
+        unlocked_unit_id: int | None = None,
+    ) -> str | None:
+        """Why a plan with these items does not fit its track's share this week, or None when it fits.
+
+        For a path not yet started, `unlocked_unit_id` is the unit activation would unlock, priced as current.
+        """
+        cost = sum(item_cost(item, today, unlocked_unit_id) for item in plan_items)
         for row in await self.track_budgets(today):
             if row.track_id == track_id:
                 return budget.fit_message(row.name, cost, row.committed, row.share)

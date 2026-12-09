@@ -13,6 +13,7 @@ from app.features.study.items.repository import StudyItemRepository
 from app.features.study.logs.repository import StudyLogRepository
 from app.features.study.scheduling import budget as budget_math
 from app.features.study.scheduling import practice, session
+from app.features.study.scheduling import units as unit_rules
 from app.features.study.scheduling.budget import TrackBudget
 from app.features.study.scheduling.session import SessionItem
 from app.features.study.settings.service import StudySettingsService
@@ -86,20 +87,23 @@ class StudyTodayService:
             busy_day_hours=settings.busy_day_hours,
             overloaded=(await self._overload.snapshot()).level == "overloaded",
         )
-        candidates = [
-            item for item in await self._items.get_open_items() if practice.is_due(practice.schedule_of(item), today)
-        ]
+        open_items = await self._items.get_open_items()
+        candidates = [item for item in open_items if practice.is_due(practice.schedule_of(item), today)]
         picks = session.build_session(
             mode,
             [
                 SessionItem(
                     item_id=i.id, track_id=i.plan.track_id, kind=i.kind, minutes=i.minutes,
-                    overdue_days=_overdue_days(i, today), position=i.position,
+                    overdue_days=_overdue_days(i, today), in_current_unit=_in_current_unit(i), position=i.position,
+                    role=i.role,
                 )
                 for i in candidates
             ],
             rows,
             settings.daily_max_minutes,
+            path_track_ids=frozenset(
+                i.plan.track_id for i in open_items if unit_rules.current_unit(i.plan.units) is not None
+            ),
         )
         by_id = {i.id: i for i in candidates}
         names = {r.track_id: r.name for r in rows}
@@ -137,6 +141,13 @@ class StudyTodayService:
             timeline.event_start_end(e) for e in timeline.events_for_day(events, today) if e.availability != "free"
         ]
         return timeline.merged_minutes(spans) / 60
+
+
+def _in_current_unit(item) -> bool:
+    """In the path's current unit, or path-wide (no unit) in a path that has a current unit."""
+    if item.unit_id is not None:
+        return item.unit is not None and item.unit.status == "current"
+    return unit_rules.current_unit(item.plan.units) is not None
 
 
 def _overdue_days(item, today: datetime.date) -> int:

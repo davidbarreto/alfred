@@ -19,8 +19,8 @@ from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
 
-# Open-Meteo forecasts reach 16 days; ask for one less.
-_FORECAST_REACH_DAYS = 15
+# Open-Meteo forecasts reach 16 days but answer null for the last ones; stay well inside.
+_FORECAST_REACH_DAYS = 14
 # The forecast endpoint documents past days up to 92 days back (no lag) but answers 200 with null values from about
 # 67 days back, so stay well inside; older days come from the archive.
 _PAST_REACH_DAYS = 60
@@ -112,13 +112,17 @@ class TripForecastService:
                 logger.warning("Trip weather backfill failed: trip_id=%d error=%s", trip_id, exc)
 
         rain_mm = (await self._settings.get()).rain_mm
-        cities: list[CityForecast] = []
         rows: list[TripWeather] = []
+        per_city: list[tuple[str, list[ForecastDay]]] = []
         for key, (place, days) in wanted.items():
             city_rows = [saved[key, d] for d in sorted(days) if d <= shown_until and (key, d) in saved]
-            if city_rows:
-                rows.extend(city_rows)
-                cities.append(CityForecast(city=place.city.name, days=[_to_day(r, rain_mm) for r in city_rows]))
+            rows.extend(city_rows)
+            city_days = [_to_day(r, rain_mm) for r in city_rows]
+            if not finished:  # days past the forecast's reach are listed, so a missing city is never a mystery
+                city_days += [_out_of_range(d) for d in sorted(days) if d > shown_until]
+            per_city.append((place.city.name, city_days))
+        # When the service failed with nothing saved, the card gives the message instead of tiles.
+        cities = [CityForecast(city=name, days=city_days) for name, city_days in per_city if city_days] if rows or not failed else []
 
         if finished:
             if not cities:
@@ -130,7 +134,7 @@ class TripForecastService:
             return TripForecast(trip_id=trip_id, mode=mode, available=False, message=message)
         logger.debug("Trip forecast: id=%d mode=%s cities=%d finished=%s", trip_id, mode, len(cities), finished)
         return TripForecast(trip_id=trip_id, mode=mode, available=True, finished=finished, cities=cities,
-                            as_of=max(r.fetched_on for r in rows))
+                            as_of=max((r.fetched_on for r in rows), default=None))
 
     async def _refresh(self, trip_id: int, wanted: dict, saved: dict, mode: ForecastMode, today: date, last_day: date) -> bool:
         """Fetch the days from today on that were not fetched today and save them. True when rows changed."""
@@ -149,6 +153,8 @@ class TripForecastService:
                 loaded = await self._load(*coords, first, last, dates, archive=False)
             else:
                 loaded = await self._load(*coords, a_year_earlier(first), a_year_earlier(last), dates, archive=True)
+            # A day Open-Meteo has no values for yet is saved with null values: it marks the day as asked today (no more
+            # calls until tomorrow) and the card shows it as "no data".
             await self._weather.upsert_weather(trip_id, [
                 {"city_id": key, "day": d.date, "min_c": d.min_c, "max_c": d.max_c,
                  "precip_mm": d.precip_mm, "source": mode, "fetched_on": today}
@@ -167,7 +173,7 @@ class TripForecastService:
         recent_from = today - timedelta(days=_PAST_REACH_DAYS)
         changed = False
         for key, (place, days) in wanted.items():
-            missing = sorted(d for d in days if d <= last_day and (key, d) not in saved)
+            missing = sorted(d for d in days if d <= last_day and ((key, d) not in saved or saved[key, d].max_c is None))
             coords = await self._coordinates(place) if missing else None
             if coords is None:
                 continue
@@ -198,4 +204,8 @@ class TripForecastService:
 
 def _to_day(row: TripWeather, rain_mm: float) -> ForecastDay:
     return ForecastDay(date=row.day, min_c=row.min_c, max_c=row.max_c, precip_mm=row.precip_mm,
-                       rain=(row.precip_mm or 0) >= rain_mm)
+                       rain=(row.precip_mm or 0) >= rain_mm, status="ok" if row.max_c is not None else "no_data")
+
+
+def _out_of_range(day: date) -> ForecastDay:
+    return ForecastDay(date=day, min_c=None, max_c=None, precip_mm=None, rain=False, status="out_of_range")

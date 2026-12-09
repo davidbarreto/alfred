@@ -1285,6 +1285,20 @@ class TestForecast:
         html = client.get("/travel/1").text
         assert 'data-weather-day="2026-12-18"' in html and "4.2 mm" in html and "6°" in html
 
+    def test_days_without_data_or_out_of_range_are_labelled_with_a_legend(self, client, mock_api):
+        days = [{"date": "2026-12-17", "min_c": 1.2, "max_c": 5.6, "precip_mm": 0.0, "rain": False, "status": "ok"},
+                {"date": "2026-12-18", "min_c": None, "max_c": None, "precip_mm": None, "rain": False, "status": "no_data"},
+                {"date": "2026-12-26", "min_c": None, "max_c": None, "precip_mm": None, "rain": False, "status": "out_of_range"}]
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
+                          "/travel/trips/1/forecast": self._forecast(cities=[{"city": "Beta", "days": days}])})
+        html = client.get("/travel/1").text
+        assert "no data" in html and "too far" in html and 'id="forecast-gaps"' in html
+
+    def test_no_legend_when_every_day_has_values(self, client, mock_api):
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
+                          "/travel/trips/1/forecast": self._forecast()})
+        assert 'id="forecast-gaps"' not in client.get("/travel/1").text
+
     def test_unavailable_weather_says_so_and_the_page_still_renders(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast(available=False, cities=[], message="The weather service is not available")})

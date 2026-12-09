@@ -9,11 +9,16 @@ from app.features.travel.settings_schemas import DEFAULT_RAIN_MM
 
 logger = logging.getLogger(__name__)
 
-# Open-Meteo forecasts reach 16 days; stay safely inside.
+# Open-Meteo forecasts reach 16 days, with nulls on the last ones; stay safely inside.
 FORECAST_HORIZON_DAYS = 14
 
 # "actual": archive values of a finished trip; "mixed": a finished trip holding more than one kind of day.
 ForecastMode = Literal["forecast", "climate", "actual", "mixed", "none"]
+
+
+# "ok": has values; "no_data": the weather service was asked and had none yet (asked again on the next local day);
+# "out_of_range": too far ahead for the forecast, not asked until the day is within reach.
+DayStatus = Literal["ok", "no_data", "out_of_range"]
 
 
 class ForecastDay(BaseModel):
@@ -22,6 +27,7 @@ class ForecastDay(BaseModel):
     max_c: float | None
     precip_mm: float | None
     rain: bool
+    status: DayStatus = "ok"
 
 
 class CityForecast(BaseModel):

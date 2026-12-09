@@ -260,8 +260,16 @@
           {% set tone = 'bg-gray-50 border-gray-200' if t is none else 'bg-indigo-100 border-indigo-300' if t < 5 else 'bg-sky-100 border-sky-300' if t < 12 else 'bg-teal-100 border-teal-300' if t < 18 else 'bg-lime-100 border-lime-300' if t < 24 else 'bg-amber-100 border-amber-300' if t < 30 else 'bg-orange-200 border-orange-400' if t < 35 else 'bg-red-200 border-red-400' %}
           <div class="rounded-md border px-2 py-1 text-center text-xs {{ tone }}" data-weather-day="{{ d.date }}">
             <p class="text-gray-400">{{ d.date | short_date }}</p>
+            {% if d.status == 'no_data' %}
+            <p class="text-gray-500" title="The weather service was asked and had no values for this day yet. It is asked again tomorrow.">no data</p>
+            <p>&nbsp;</p>
+            {% elif d.status == 'out_of_range' %}
+            <p class="text-gray-500" title="Too far ahead for the forecast. It is asked once the day is within 14 days.">too far</p>
+            <p>&nbsp;</p>
+            {% else %}
             <p class="text-gray-900">{{ d.min_c|round|int if d.min_c is not none else '–' }}° / {{ d.max_c|round|int if d.max_c is not none else '–' }}°</p>
             <p class="text-sky-700">{% if d.rain %}<i class="ti ti-umbrella"></i> {{ d.precip_mm|round(1) }} mm{% else %}&nbsp;{% endif %}</p>
+            {% endif %}
             {% if d.rain and not forecast.finished and trip.visits|selectattr('visit_date', 'equalto', d.date|string)|selectattr('status', 'equalto', 'planned')|list %}
             <button type="button" class="btn btn-xs btn-ghost move-day" data-from="{{ d.date }}" title="Move this day's planned visits to another day">Move visits</button>
             {% endif %}
@@ -270,6 +278,14 @@
         </div>
       </div>
       {% endfor %}
+      {% set gaps = namespace(no_data=false, too_far=false) %}
+      {% for city in forecast.cities %}{% for d in city.days %}{% if d.status == 'no_data' %}{% set gaps.no_data = true %}{% elif d.status == 'out_of_range' %}{% set gaps.too_far = true %}{% endif %}{% endfor %}{% endfor %}
+      {% if gaps.no_data or gaps.too_far %}
+      <p class="text-xs text-gray-400" id="forecast-gaps">
+        {% if gaps.too_far %}<strong>too far</strong>: beyond the forecast's reach (14 days), asked once the day is within it.{% endif %}
+        {% if gaps.no_data %}<strong>no data</strong>: the weather service was asked and had no values yet; asked again tomorrow.{% endif %}
+      </p>
+      {% endif %}
       {% else %}
       <p class="text-sm text-gray-400">{{ forecast.message or 'No weather available.' }}</p>
       {% endif %}

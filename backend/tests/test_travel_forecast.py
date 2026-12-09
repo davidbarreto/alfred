@@ -301,6 +301,76 @@ class TestService:
             result = await service.get_forecast(1)
         assert result.available and result.as_of == TODAY
 
+    async def test_a_day_without_values_is_saved_and_shown_as_no_data(self, service):
+        # Open-Meteo accepts the last forecast day but answers null for it.
+        service._client.fetch_range.return_value = {
+            "temperature_2m_min": [1, 1, None], "temperature_2m_max": [4, 4, None], "precipitation_sum": [0, 5, None]}
+        result = await service.get_forecast(1)
+        assert [(d.date.day, d.status) for d in result.cities[0].days] == [(17, "ok"), (18, "ok"), (19, "no_data")]
+        assert service._weather.rows[city_ref("Beta").id, date(2026, 12, 19)].max_c is None
+
+    async def test_a_no_data_day_is_not_asked_again_the_same_day_but_is_the_next_day(self, service):
+        service._client.fetch_range.return_value = {
+            "temperature_2m_min": [None] * 3, "temperature_2m_max": [None] * 3, "precipitation_sum": [None] * 3}
+        await service.get_forecast(1)
+        await service.get_forecast(1)
+        assert service._client.fetch_range.await_count == 1
+        service._client.fetch_range.return_value = {
+            "temperature_2m_min": [0] * 3, "temperature_2m_max": [9] * 3, "precipitation_sum": [0] * 3}
+        with freeze_time("2026-12-11 12:00:00"):
+            result = await service.get_forecast(1)
+        assert [d.status for d in result.cities[0].days] == ["ok", "ok", "ok"]
+
+    async def test_a_null_row_saved_earlier_is_shown_as_no_data(self, service):
+        service._weather.rows[city_ref("Beta").id, date(2026, 12, 18)] = SimpleNamespace(
+            city_id=city_ref("Beta").id, day=date(2026, 12, 18), min_c=None, max_c=None, precip_mm=None,
+            source="forecast", fetched_on=TODAY)
+        result = await service.get_forecast(1)
+        assert {d.date.day: d.status for d in result.cities[0].days}[18] == "no_data"
+
+    async def test_days_beyond_the_forecast_reach_are_listed_as_out_of_range(self, service):
+        service._trips.get_trip.return_value = SimpleNamespace(start_date=date(2026, 12, 17), end_date=date(2026, 12, 29))
+        service._stays.get_stays.return_value = [
+            _stay("Beta", 1.0, 2.0, datetime(2026, 12, 17, 14), datetime(2026, 12, 25, 10)),
+            _stay("Gamma", 3.0, 4.0, datetime(2026, 12, 26, 15), datetime(2026, 12, 28, 10))]
+        service._client.fetch_range.return_value = {
+            "temperature_2m_min": [1] * 8, "temperature_2m_max": [4] * 8, "precipitation_sum": [0] * 8}
+        result = await service.get_forecast(1)
+        statuses = {c.city: [(d.date.day, d.status) for d in c.days] for c in result.cities}
+        assert statuses["Beta"][-2:] == [(24, "ok"), (25, "out_of_range")]
+        assert statuses["Gamma"] == [(26, "out_of_range"), (27, "out_of_range"), (28, "out_of_range")]
+        assert {k[0] for k in service._weather.rows} == {city_ref("Beta").id}  # nothing is saved or asked for Gamma
+
+    async def test_a_trip_entirely_beyond_the_reach_shows_only_out_of_range_days(self, service):
+        service._trips.get_trip.return_value = SimpleNamespace(start_date=date(2026, 12, 17), end_date=date(2026, 12, 29))
+        service._stays.get_stays.return_value = [_stay("Beta", 1.0, 2.0, datetime(2026, 12, 26, 15), datetime(2026, 12, 27, 10))]
+        result = await service.get_forecast(1)
+        assert result.available and [d.status for d in result.cities[0].days] == ["out_of_range"] * 2
+        service._client.fetch_range.assert_not_awaited()
+
+    async def test_a_failure_with_nothing_saved_gives_the_message_not_out_of_range_tiles(self, service):
+        service._client.fetch_range.side_effect = RuntimeError("503")
+        service._trips.get_trip.return_value = SimpleNamespace(start_date=date(2026, 12, 17), end_date=date(2026, 12, 29))
+        service._stays.get_stays.return_value = [_stay("Beta", 1.0, 2.0, datetime(2026, 12, 18, 15), datetime(2026, 12, 28, 10))]
+        result = await service.get_forecast(1)
+        assert result.available is False and result.message == "The weather service is not available"
+
+    async def test_a_finished_trip_fills_the_saved_null_days_from_the_archive(self, service):
+        service._weather.rows[city_ref("Beta").id, date(2026, 12, 18)] = SimpleNamespace(
+            city_id=city_ref("Beta").id, day=date(2026, 12, 18), min_c=None, max_c=None, precip_mm=None,
+            source="forecast", fetched_on=TODAY)
+        service._client.fetch_range.return_value = {"temperature_2m_min": [2], "temperature_2m_max": [6], "precipitation_sum": [0]}
+        with freeze_time("2026-12-30 12:00:00"):
+            result = await service.get_forecast(1)
+        day = {d.date.day: d for d in result.cities[0].days}[18]
+        assert day.status == "ok" and day.max_c == 6
+
+    async def test_the_forecast_is_not_asked_beyond_fourteen_days(self, service):
+        service._trips.get_trip.return_value = SimpleNamespace(start_date=date(2026, 12, 17), end_date=date(2026, 12, 29))
+        service._stays.get_stays.return_value = [_stay(lat=1.0, lng=2.0, check_in=datetime(2026, 12, 17, 14), check_out=datetime(2026, 12, 29, 10))]
+        await service.get_forecast(1)
+        assert service._client.fetch_range.await_args.args[3] == date(2026, 12, 24)
+
     async def test_far_trips_save_climate_rows(self, service):
         service._trips.get_trip.return_value = SimpleNamespace(start_date=date(2027, 3, 1), end_date=date(2027, 3, 3))
         service._stays.get_stays.return_value = [_stay(lat=1.0, lng=2.0, check_in=datetime(2027, 3, 1, 14), check_out=datetime(2027, 3, 3, 10))]

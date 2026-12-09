@@ -250,18 +250,20 @@
 </div>
 {% if place %}
 {% include "_city_dialog.html" %}
-<script src="/static/js/airport-input.js"></script>
-<script src="/static/js/travel-city-picker.js"></script>
-<script src="/static/js/travel-visits.js"></script>
-<script src="/static/js/travel-transactions.js"></script>
-<script src="/static/js/travel-detail.js"></script>
-<script src="/static/js/travel-web-links.js"></script>
+<script src="/static/js/airport-input.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-city-picker.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-visits.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-transactions.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-detail.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-ui.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-web-links.js?v={{ static_version }}"></script>
 {% include "_place_script.html" %}
 {% include "_place_travel_time_script.html" %}
 <script>
 initTravelVisits({ tripId: null, placeId: {{ place.id }} });
 initTravelTransactions();
 initTravelDetail();
+initTravelUi();
 initWebLinks();
 
 const actionError = document.getElementById('action-error');

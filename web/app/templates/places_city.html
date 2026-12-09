@@ -132,7 +132,7 @@
   </dialog>
 </div>
 
-<script src="/static/js/travel-web-links.js"></script>
+<script src="/static/js/travel-web-links.js?v={{ static_version }}"></script>
 <script>initWebLinks();</script>
 {% with cover_base='/places/cities/' ~ city.id, delete_confirm='Delete this city and its links?', after_delete='/places/cities' %}{% include "_place_geo_script.html" %}{% endwith %}
 {% include "_places_map_assets.html" %}

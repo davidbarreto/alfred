@@ -15,8 +15,11 @@ templates = Jinja2Templates(directory=str(_DIR))
 # (biggest-first breakdowns came out alphabetical): keep the order the route built.
 templates.env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 templates.env.globals["is_dev"] = get_settings().env.lower() not in ("production", "prod")
-# Cache-buster for /static/css/portal.css: browsers keep a stylesheet across deploys unless its URL changes.
-templates.env.globals["static_version"] = int((_DIR.parent / "static" / "css" / "portal.css").stat().st_mtime)
+# Cache-buster for the portal's stylesheets and scripts: browsers keep them across deploys unless the URL changes.
+# It is the newest mtime of any of them.
+templates.env.globals["static_version"] = int(
+    max(f.stat().st_mtime for pattern in ("css/*.css", "js/*.js") for f in (_DIR.parent / "static").glob(pattern))
+)
 
 
 def _timeago(dt_str: str | None) -> str:

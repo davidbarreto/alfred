@@ -919,6 +919,17 @@ class TestTripPageLayout:
         assert 'btn btn-sm btn-primary" href="/travel/1/today"' in html and "Day 3 of 5" in html
 
 
+    def test_scripts_carry_a_cache_buster_and_the_menu_script_loads(self, client, mock_api):
+        html = self._html(client, mock_api)
+        assert '/static/js/travel-detail.js?v=' in html and '/static/js/travel-ui.js?v=' in html
+
+    def test_detail_click_ignores_the_menu_summary(self):
+        from pathlib import Path
+
+        script = (Path(__file__).parent.parent / "app/static/js/travel-detail.js").read_text()
+        assert "summary" in script.split("closest(")[1].split(")")[0]
+
+
 class TestTripWhen:
     def test_labels(self, monkeypatch):
         from app.routes.travel import _trip_when

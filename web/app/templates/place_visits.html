@@ -24,12 +24,14 @@
   {% include "_travel_tx_dialog.html" %}
   {% include "_travel_detail_dialog.html" %}
 </div>
-<script src="/static/js/travel-visits.js"></script>
-<script src="/static/js/travel-transactions.js"></script>
-<script src="/static/js/travel-detail.js"></script>
+<script src="/static/js/travel-visits.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-transactions.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-detail.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-ui.js?v={{ static_version }}"></script>
 <script>
 initTravelVisits({ tripId: null, placeId: {{ place.id }} });
 initTravelTransactions();
 initTravelDetail();
+initTravelUi();
 </script>
 {% endblock %}

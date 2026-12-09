@@ -106,7 +106,7 @@
   </dialog>
 </div>
 
-<script src="/static/js/travel-web-links.js"></script>
+<script src="/static/js/travel-web-links.js?v={{ static_version }}"></script>
 <script>initWebLinks();</script>
 {% with cover_base='/places/countries/' ~ country.id, delete_confirm='Delete this country and its links?', after_delete='/places/countries' %}{% include "_place_geo_script.html" %}{% endwith %}
 {% include "_places_map_assets.html" %}

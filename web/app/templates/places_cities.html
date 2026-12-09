@@ -43,8 +43,8 @@
   {% include "_city_dialog.html" %}
 </div>
 
-<script src="/static/js/airport-input.js"></script>
-<script src="/static/js/travel-city-picker.js"></script>
+<script src="/static/js/airport-input.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-city-picker.js?v={{ static_version }}"></script>
 <script>
 async function send(method, url, body) {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });

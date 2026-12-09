@@ -54,6 +54,12 @@ def parts():
     tasks.get_tasks.return_value = []
     study = AsyncMock()
     study.get_overview.return_value = SimpleNamespace(active=[], backlog=[])
+    study_today = AsyncMock()
+    study_today.get_today.return_value = SimpleNamespace(
+        mode="normal", reason=None, minutes=25, review_due=["Guitar"],
+        items=[SimpleNamespace(item_id=5, description="Spider", minutes=15, track_name="Guitar", kind="drill"),
+               SimpleNamespace(item_id=6, description="Scales", minutes=10, track_name="Guitar", kind="drill")],
+    )
     language = AsyncMock()
     language.get_daily_progress.return_value = []
     shopping = AsyncMock()
@@ -73,7 +79,7 @@ def parts():
     travel_times = AsyncMock()
     travel_times.network.return_value = TravelNetwork(names={}, home_id=None, routes=[])
     return SimpleNamespace(
-        events=events, routines=routines, tasks=tasks, study=study, language=language, shopping=shopping,
+        events=events, routines=routines, tasks=tasks, study=study, study_today=study_today, language=language, shopping=shopping,
         settings=settings, saved=saved, activities=activities, trips=trips, holidays=holidays,
         travel_times=travel_times,
     )
@@ -87,7 +93,7 @@ def _shopping_item(category_id):
 def service(parts):
     return DayPlanService(
         event_service=parts.events, routine_service=parts.routines, task_service=parts.tasks,
-        study_service=parts.study, language_service=parts.language, shopping_service=parts.shopping,
+        study_service=parts.study, study_today_service=parts.study_today, language_service=parts.language, shopping_service=parts.shopping,
         settings_service=parts.settings, saved_plan_service=parts.saved, activity_service=parts.activities,
         trip_service=parts.trips, holiday_provider=parts.holidays, travel_time_service=parts.travel_times,
     )
@@ -708,7 +714,7 @@ class TestHolidays:
     async def test_no_provider_means_no_holidays(self, parts):
         service = DayPlanService(
             event_service=parts.events, routine_service=parts.routines, task_service=parts.tasks,
-            study_service=parts.study, language_service=parts.language, shopping_service=parts.shopping,
+            study_service=parts.study, study_today_service=parts.study_today, language_service=parts.language, shopping_service=parts.shopping,
             settings_service=parts.settings, saved_plan_service=parts.saved, activity_service=parts.activities,
             trip_service=parts.trips, holiday_provider=None, travel_time_service=parts.travel_times,
         )
@@ -829,3 +835,21 @@ class TestTravel:
         assert plan["warnings"] == [
             "No travel time saved between Casa and School: ask the user and offer to save it"
         ]
+
+
+class TestStudySession:
+    async def test_todays_plan_carries_the_session_with_durations(self, service, parts):
+        from app.shared.utils.timezone import local_today
+
+        plan = _dump(await service.get_plan(local_today()))
+
+        session = plan["study"]["session"]
+        assert session["minutes"] == 25 and session["review_due"] == ["Guitar"]
+        assert [(i["item_id"], i["minutes"], i["track"]) for i in session["items"]] == [
+            (5, 15, "Guitar"), (6, 10, "Guitar")]
+
+    async def test_a_plan_for_another_day_has_no_session(self, service, parts):
+        plan = _dump(await service.get_plan(date(2031, 1, 6)))
+
+        assert "session" not in plan["study"]
+        parts.study_today.get_today.assert_not_awaited()

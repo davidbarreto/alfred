@@ -73,7 +73,7 @@ alfred/
 │   │   │       ├── monitoring/    # monitors, alerts, executions
 │   │   │       ├── organizer/     # tasks, notes, calendar_events, contacts, shopping, routines, activities
 │   │   │       ├── planning.py    # day plan, planning settings, saved plans
-│   │   │       └── study/         # tracks, plans (overview/generate/transitions), settings
+│   │   │       └── study/         # tracks, plans, items (log/skip/retire), today/budget/logs, settings
 │   │   ├── assistant/
 │   │   │   ├── commands/          # registry, resolver, executor, per-domain handlers
 │   │   │   └── intents/           # intent service, extraction service, examples
@@ -103,7 +103,7 @@ alfred/
 │   │   │   ├── location/          # Shared geography: countries/, cities/ (CRUD, CityResolver), hooks.py (what other domains do on create/delete)
 │   │   │   ├── metrics/           # Personal measurement log: series, entries (start/stop, value, count), tags
 │   │   │   ├── monitoring/        # Monitors, alerts, executions (flat, not sub-modules)
-│   │   │   ├── study/             # Study planner: tracks, targeted plans (backlog + global cap), tags, generator
+│   │   │   ├── study/             # Study: tracks, plans, practice items/logs, scheduling (pure), weekly budget, daily session, tags, generator
 │   │   │   ├── planning/          # Day-plan aggregation (service, timeline, settings) + saved_plans/
 │   │   │   └── organizer/
 │   │   │       ├── activities/    # Optional gap fillers + logs + stats (not tasks)

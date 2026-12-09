@@ -306,7 +306,26 @@ class LanguageProgress(BaseModel):
     quota_met: bool
 
 
+class StudySessionItem(BaseModel):
+    item_id: int
+    description: str
+    minutes: int
+    track: str
+    kind: str
+
+
+class StudySession(BaseModel):
+    """Today's practice session (only on a plan that starts today): items with the minutes to block for each."""
+
+    mode: str
+    reason: str | None = None
+    minutes: int
+    items: list[StudySessionItem]
+    review_due: list[str] = []
+
+
 class StudySection(BaseModel):
+    session: StudySession | None = None
     plans: list[StudyPlanSummary] = []
     language: list[LanguageProgress] = []
 

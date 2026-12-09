@@ -1,0 +1,55 @@
+# Study (practice items, budget, daily session)
+
+Study is the layer above every learning module: it turns plans into practice items, schedules them, keeps total learning time inside a weekly budget and reminds you. It is **backend rules only, no LLM**; an advisor skill (outside the backend) proposes plans and judges objectives through the commands below. Keep personal names (songs, teachers) out of code, fixtures and these docs.
+
+## Data model (`study` schema)
+
+All FKs inside the schema are `RESTRICT` except `plan_items.plan_id` (deleting a plan deletes its items, but a plan whose items have logs cannot be deleted: 409, abandon it instead). `done_at` is a `LocalDateTime`; "today" is `local_today()`.
+
+| Table | Holds |
+|---|---|
+| `tracks` | A domain (Software Engineering seeded). `weekly_minutes` (its share; null = even split), `review_every_days` (7), `level_scale` (`cefr`/`grade`/`rating`), `paused_until` (inclusive local date) |
+| `track_skills` | Level per skill area of a track (text, on the track's scale), `assessed_at`, one-line `note`. Set by the advisor |
+| `plans` | One per gap or goal: `status` backlog / active / completed / abandoned, `priority`, tags |
+| `plan_units` | Ordered steps of a path (concept, objective, `locked`/`current`/`done`). Created now, used by the paths phase |
+| `plan_items` | The practice items (below) |
+| `practice_logs` | One row per session: `done_at`, `minutes`, `value`, `rating` 1-4, `source` (`telegram`/`portal`/`session`/`mcp`/`sync`/`grader`), `note` |
+| `review_notes` | Append-only: what a review decided and why. The latest row per track gives "review due" |
+
+## Items and scheduling
+
+`features/study/scheduling/` holds pure functions (no I/O), tested without a database.
+
+| Kind | Due | A log does | Done when |
+|---|---|---|---|
+| `one_shot` | until logged | records it | its first log |
+| `drill` | on its cadence (`FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=MO,WE,FR`, `FREQ=WEEKLY`; no `COUNT`/`UNTIL`) | moves `due_at` to the next cadence day after the log | the advisor marks the objective reached: it becomes `maintenance` |
+| `maintenance` | FSRS (`shared/srs.py`, shared with language) | a rating (Again/Hard/Good/Easy, Good if omitted) pushes `due_at` out or brings it back | never; retire it |
+
+- **Missed practice never escalates or counts as a miss.** A missed drill stays due; nothing piles up.
+- The objective is text with an optional `target` + `comparator` + `target_unit`. **The backend never evaluates it**; the advisor does and calls `item_reached`.
+- Done is derived (`StudyPlanItemRead.done`): a one-shot with a log, or a retired item. There is no `is_done` column.
+- Skip hides an item until tomorrow (`snoozed_until`), no log and no penalty. Retiring is permanent.
+
+## Weekly budget and the daily session
+
+Settings (`/settings#study`, `study.*`): `weekly_minutes` 300, `daily_max_minutes` 45, `busy_day_hours` 9, `rest_days` none, `language_minutes_per_quota_unit` 1 (placeholder: language's share is not counted until the language tutor phase).
+
+- **Cost of an item this week:** drill = minutes x cadence sessions; maintenance = minutes x sessions expected from its due date and interval (cheaper as items settle; it keeps counting until retired); one-shot = minutes once while open.
+- **Shares:** each active track has its own `weekly_minutes`, else an even split of what explicit shares leave. Explicit shares above the budget are scaled down.
+- **A plan goes live only if its weekly cost fits its track's share**; otherwise it waits in the backlog with `fit_note` ("Guitar needs 40 more min/week: lower another share or wait"), and activating it is a 409 with the same note.
+- **Session** (`GET /study/today`, `StudyTodayService`): tracks by deficit (share minus minutes logged this Monday-based week), largest first, so a neglected track comes first and an over-practised one goes last. Within a track: current-unit items, due drills, open one-shots, then the most overdue maintenance. Items that do not fit are skipped; the total never passes `daily_max_minutes`. Paused tracks are skipped.
+- **Mode:** `none` on a rest day or during a global pause; `short` (one item, at most 10 minutes) when task overload is active or the day's busy time (merged timed events not marked free) is above `busy_day_hours`; otherwise `normal`. A short session still picks by deficit.
+- **Idle tracks:** a track with open items and no minutes logged in 7 days is listed (`idle_tracks`) instead of nagging. "Review due" lists tracks whose last review note is older than `review_every_days`.
+
+## Entry points
+
+- **API** (`/study/*`): `plans` (create, overview, transitions, `POST /{id}/items`), `items/{id}` (get, patch, `log`, `skip`, `objective-reached`, `retire`, `logs`), `today`, `budget`, `logs` (recent, paginated), `tracks` (patch, skills, reviews), `settings`. The log `source` comes from `X-Alfred-Client` (`web` portal, `n8n` telegram, anything else mcp).
+- **Commands** (MCP `alfred_study`): `plans`, `today`, `budget`, `log`, `skip`, `item_add`, `item_update`, `item_reached`, `item_retire`, `plan_add`, `plan_action` (arg `verb`: activate, complete, abandon), `tracks`, `track_update`, `skill_set`, `review_add`, `reviews`. An item is an id or a fragment of its description (an ambiguous fragment is a 409 listing the matches). Intents: `study.log`, `study.today`, `study.budget`, `study.skip`. Not in the Telegram menu. Restart the MCP container after a deploy that changes commands.
+- **Reminder:** the hourly digest (`/core/reminders/due`) adds, once a day, "Practice today (~N min)" plus `study_items`. n8n sends one Telegram message per item with Done / Hard / Easy / Skip buttons (`study;<item id>;done|hard|easy|skip`, handled in `AlfredChat` through `POST /study/items/{id}/log` or `/skip`; Done = Good, Hard = Hard, Easy = Easy). Review-due and idle-track lines follow, each once a day. The route stays silent during a global pause.
+- **Day plan:** a plan that starts today carries `study.session` (mode, reason, items with their minutes, review due); blocks point at items with kind `study_item` and the item id.
+- **Portal** `/study`: today's session with one-tap Done / Hard / Easy / Skip, the weekly budget per track (the logged minutes link to `/study/log`; Edit sets a share or a pause), plans with their first 5 items (all on `/study/plans/{id}`), a log dialog, and add plan / add item forms. Past plans are listed below.
+
+## Not built yet
+
+Paths and units (unlocking, the daily session from the current unit), the advisor skills, and the language quota in the budget are later phases (see the study plan). The CS generator (`POST /study/plans/generate`) stays until the CS coach skill replaces it.

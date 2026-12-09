@@ -30,6 +30,7 @@ This file holds the rules that apply to every change. Reference material lives i
 | `docs/modules/interviews.md` | Interview stories, prep questions, candidate questions, interview tags |
 | `docs/modules/metrics.md` | Metrics series/entries, `/mstart` and friends |
 | `docs/modules/reminders-overload.md` | Reminders, urgency escalation, overload, catch-up |
+| `docs/modules/study.md` | Study plans, practice items and logs, drill cadence, maintenance spacing, weekly budget, daily session, practice reminder buttons |
 | `docs/modules/planning.md` | Day plans, saved plans, routines, activities, recurring-event skip/move, Alfred-only task/event fields |
 | `docs/modules/shopping.md` | Shopping list, products, wishlist, recurrence |
 | `docs/modules/places.md` | Places (everyday and trip): home, office, shops, opening hours, what they sell, travel times, the everyday role |

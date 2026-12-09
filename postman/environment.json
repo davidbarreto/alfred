@@ -201,19 +201,37 @@
       "enabled": true
     },
     {
-      "key": "study_plan_item_id",
+      "key": "study_original_weekly_minutes",
       "value": "",
       "type": "default",
       "enabled": true
     },
     {
-      "key": "study_plan_status",
+      "key": "study_track_id",
       "value": "",
       "type": "default",
       "enabled": true
     },
     {
-      "key": "study_original_max_active_plans",
+      "key": "study_generated_plan_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "study_item_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "study_drill_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "study_maintenance_id",
       "value": "",
       "type": "default",
       "enabled": true

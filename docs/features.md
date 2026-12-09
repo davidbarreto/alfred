@@ -125,7 +125,7 @@ Per-language tracks with CEFR level, a daily quota and a review mode.
 ## CS practice and study planner
 
 - **CS coach:** syncs Codeforces and LeetCode submissions, tracks weak tags and streaks, recommends problems. Portal `/cs`; command `cs context` loads weak spots into working memory; API `/cs/*`.
-- **Study planner:** tracks, LLM-generated plans with a backlog and a cap on active plans, items you complete. Portal `/study`; command `study plans`; API `/study/*`.
+- **Study:** tracks with a weekly minutes budget, plans made by hand, by CS stats or by an advisor, practice items (one-off, drill on a cadence, maintenance with spaced repetition), a daily practice session built from deficits and capped by rest days, busy days and overload, a Telegram reminder with Done / Hard / Easy / Skip buttons, and a practice log. Portal `/study`; commands `study today`, `log`, `skip`, `item_add`...; API `/study/*`. Details: [modules/study.md](modules/study.md).
 
 ## Interview prep and tracking
 

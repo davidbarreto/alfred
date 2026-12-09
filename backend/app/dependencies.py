@@ -748,11 +748,15 @@ def get_saved_plan_service(session: AsyncSession = Depends(get_session)) -> Save
 
 def get_day_plan_service(session: AsyncSession = Depends(get_session)) -> DayPlanService:
     # Read-only aggregation: the calendar service gets no Google provider because it never writes.
+    events = CalendarEventService(provider=None, session=session)
     return DayPlanService(
-        event_service=CalendarEventService(provider=None, session=session),
+        event_service=events,
         routine_service=RoutineService(session),
         task_service=get_task_service(session),
         study_service=StudyPlanService(session),
+        study_today_service=StudyTodayService(
+            session, events, get_overload_service(session), get_global_pause_service(session)
+        ),
         language_service=get_language_session_service(session),
         shopping_service=ShoppingService(session),
         settings_service=PlanningSettingsService(session),

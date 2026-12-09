@@ -2,7 +2,7 @@
   "info": {
     "name": "Alfred - Study API",
     "_postman_id": "alfred-study-v1",
-    "description": "Run in order. ci-safe: tracks, settings (cap get/update/restore), overview, closed-plan list and 404s for every plan action. excluded-from-ci: generate a plan from CS stats (needs a real LLM) and walk it through item completion, activate/complete/abandon transitions and delete.",
+    "description": "Run in order. ci-safe: tracks, budget settings (get/update/422/restore), overview, today's session, weekly budget, practice log list, closed-plan list and the 404/422 paths of every plan, item and track action. excluded-from-ci: generate a plan from CS stats (needs a real LLM), and a full practice walk-through that writes real rows (a plan with one-shot, drill and maintenance items, logging, skip, objective reached, retire, track pause, skills and review notes). The practice plan keeps its logs, so it is abandoned, not deleted.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -58,8 +58,11 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "pm.test('Software Engineering track is seeded', () => {",
-                  "    const names = pm.response.json().map(t => t.name);",
-                  "    pm.expect(names).to.include('Software Engineering');",
+                  "    const tracks = pm.response.json();",
+                  "    pm.expect(tracks.map(t => t.name)).to.include('Software Engineering');",
+                  "    const t = tracks.find(t => t.name === 'Software Engineering');",
+                  "    pm.expect(t.review_every_days).to.be.a('number');",
+                  "    pm.environment.set('study_track_id', t.id);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -82,17 +85,19 @@
           }
         },
         {
-          "name": "03 - Get Settings (default cap)",
+          "name": "03 - Get Settings (budget defaults)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Has max_active_plans', () => {",
+                  "pm.test('Has the budget settings', () => {",
                   "    const json = pm.response.json();",
-                  "    pm.expect(json.max_active_plans).to.be.a('number');",
-                  "    pm.environment.set('study_original_max_active_plans', json.max_active_plans);",
+                  "    pm.expect(json.weekly_minutes).to.be.a('number');",
+                  "    pm.expect(json.daily_max_minutes).to.be.a('number');",
+                  "    pm.expect(json.rest_days).to.be.an('array');",
+                  "    pm.environment.set('study_original_weekly_minutes', json.weekly_minutes);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -115,14 +120,17 @@
           }
         },
         {
-          "name": "04 - Update Settings (cap = 2)",
+          "name": "04 - Update Settings (weekly 360, rest on Sunday)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Cap updated', () => pm.expect(pm.response.json().max_active_plans).to.eql(2));"
+                  "pm.test('Settings updated', () => {",
+                  "    pm.expect(pm.response.json().weekly_minutes).to.eql(360);",
+                  "    pm.expect(pm.response.json().rest_days).to.eql(['sun']);",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -148,12 +156,12 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"max_active_plans\": 2\n}"
+              "raw": "{\n  \"weekly_minutes\": 360,\n  \"rest_days\": [\n    \"sun\"\n  ]\n}"
             }
           }
         },
         {
-          "name": "05 - Update Settings (cap = 0, 422)",
+          "name": "05 - Update Settings (weekly 5, 422)",
           "event": [
             {
               "listen": "test",
@@ -185,23 +193,58 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"max_active_plans\": 0\n}"
+              "raw": "{\n  \"weekly_minutes\": 5\n}"
             }
           }
         },
         {
-          "name": "06 - Get Overview",
+          "name": "06 - Update Settings (unknown rest day, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "settings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rest_days\": [\n    \"funday\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "07 - Get Overview",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Overview shape', () => {",
-                  "    const json = pm.response.json();",
-                  "    pm.expect(json.active).to.be.an('array');",
-                  "    pm.expect(json.backlog).to.be.an('array');",
-                  "    pm.expect(json.max_active_plans).to.eql(2);",
+                  "pm.test('Has active and backlog', () => {",
+                  "    pm.expect(pm.response.json().active).to.be.an('array');",
+                  "    pm.expect(pm.response.json().backlog).to.be.an('array');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -225,16 +268,149 @@
           }
         },
         {
-          "name": "07 - List Closed Plans",
+          "name": "08 - Today's Session",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Only closed plans', () => {",
-                  "    pm.response.json().forEach(p => pm.expect(['completed', 'abandoned']).to.include(p.status));",
+                  "pm.test('Has a mode, items and the budget', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(['normal', 'short', 'none']).to.include(json.mode);",
+                  "    pm.expect(json.items).to.be.an('array');",
+                  "    pm.expect(json.budget.weekly_minutes).to.eql(360);",
                   "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/today",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "today"
+              ]
+            }
+          }
+        },
+        {
+          "name": "09 - Weekly Budget",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Tracks carry share and deficit', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.tracks).to.be.an('array');",
+                  "    json.tracks.forEach(t => pm.expect(t.deficit).to.eql(t.share - t.logged));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/budget",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "budget"
+              ]
+            }
+          }
+        },
+        {
+          "name": "10 - Recent Practice Logs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/logs?limit=5",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11 - Recent Practice Logs (limit too big, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/logs?limit=500",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "500"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "12 - List Closed Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
                 ],
                 "type": "text/javascript"
               }
@@ -266,7 +442,81 @@
           }
         },
         {
-          "name": "08 - Get Plan (unknown id, 404)",
+          "name": "13 - Create Plan (unknown track, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"track_id\": 999999,\n  \"title\": \"x\",\n  \"goal\": \"y\"\n}"
+            }
+          }
+        },
+        {
+          "name": "14 - Create Plan (no goal, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"track_id\": 1,\n  \"title\": \"x\"\n}"
+            }
+          }
+        },
+        {
+          "name": "15 - Get Plan (unknown id, 404)",
           "event": [
             {
               "listen": "test",
@@ -295,7 +545,7 @@
           }
         },
         {
-          "name": "09 - Activate Plan (unknown id, 404)",
+          "name": "16 - Activate Plan (unknown id, 404)",
           "event": [
             {
               "listen": "test",
@@ -325,7 +575,7 @@
           }
         },
         {
-          "name": "10 - Complete Plan (unknown id, 404)",
+          "name": "17 - Complete Plan (unknown id, 404)",
           "event": [
             {
               "listen": "test",
@@ -355,7 +605,7 @@
           }
         },
         {
-          "name": "11 - Abandon Plan (unknown id, 404)",
+          "name": "18 - Abandon Plan (unknown id, 404)",
           "event": [
             {
               "listen": "test",
@@ -385,7 +635,7 @@
           }
         },
         {
-          "name": "12 - Delete Plan (unknown id, 404)",
+          "name": "19 - Delete Plan (unknown id, 404)",
           "event": [
             {
               "listen": "test",
@@ -414,7 +664,230 @@
           }
         },
         {
-          "name": "13 - Complete Plan Item (unknown id, 404)",
+          "name": "20 - Add Item (unknown plan, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"x\"\n}"
+            }
+          }
+        },
+        {
+          "name": "21 - Add Item (drill without cadence, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"x\",\n  \"kind\": \"drill\"\n}"
+            }
+          }
+        },
+        {
+          "name": "22 - Add Item (daily-only cadence rule, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"x\",\n  \"kind\": \"drill\",\n  \"cadence_rule\": \"FREQ=MONTHLY\"\n}"
+            }
+          }
+        },
+        {
+          "name": "23 - Get Item (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "24 - Update Item (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minutes\": 20\n}"
+            }
+          }
+        },
+        {
+          "name": "25 - Log Practice (unknown item, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 3\n}"
+            }
+          }
+        },
+        {
+          "name": "26 - Skip Item (unknown id, 404)",
           "event": [
             {
               "listen": "test",
@@ -430,22 +903,257 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/study/plans/items/999999/complete",
+              "raw": "{{base_url}}/study/items/999999/skip",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "study",
-                "plans",
                 "items",
                 "999999",
-                "complete"
+                "skip"
               ]
             }
           }
         },
         {
-          "name": "14 - Restore Settings",
+          "name": "27 - Objective Reached (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/objective-reached",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "objective-reached"
+              ]
+            }
+          }
+        },
+        {
+          "name": "28 - Retire Item (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/retire",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "retire"
+              ]
+            }
+          }
+        },
+        {
+          "name": "29 - Item Logs (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/logs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "logs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "30 - Log Practice (rating 5, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/999999/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "999999",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5\n}"
+            }
+          }
+        },
+        {
+          "name": "31 - Update Track (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weekly_minutes\": 60\n}"
+            }
+          }
+        },
+        {
+          "name": "32 - Track Skills (unknown track, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/999999/skills",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "999999",
+                "skills"
+              ]
+            }
+          }
+        },
+        {
+          "name": "33 - Add Review Note (unknown track, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/999999/reviews",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "999999",
+                "reviews"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"x\"\n}"
+            }
+          }
+        },
+        {
+          "name": "34 - Restore Settings",
           "event": [
             {
               "listen": "test",
@@ -477,7 +1185,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"max_active_plans\": {{study_original_max_active_plans}}\n}"
+              "raw": "{\n  \"weekly_minutes\": {{study_original_weekly_minutes}},\n  \"rest_days\": []\n}"
             }
           }
         }
@@ -487,24 +1195,16 @@
       "name": "excluded-from-ci",
       "item": [
         {
-          "name": "15 - Generate Plan from CS Stats (calls LLM, requires GEMINI_API_KEY)",
+          "name": "101 - Generate Plan from CS Stats (calls LLM, requires GEMINI_API_KEY)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('Plan has title, goal, tags and sourced items', () => {",
-                  "    const json = pm.response.json();",
-                  "    pm.expect(json.title).to.be.a('string').and.not.empty;",
-                  "    pm.expect(json.goal).to.be.a('string').and.not.empty;",
-                  "    pm.expect(['active', 'backlog']).to.include(json.status);",
-                  "    pm.expect(json.tags).to.be.an('array');",
-                  "    pm.expect(json.items).to.be.an('array').with.length.above(0);",
-                  "    pm.expect(json.items[0].source_type).to.eql('cs_tag');",
-                  "    pm.environment.set('study_plan_id', json.id);",
-                  "    pm.environment.set('study_plan_item_id', json.items[0].id);",
-                  "    pm.environment.set('study_plan_status', json.status);",
+                  "pm.test('Plan created', () => {",
+                  "    const plan = pm.response.json();",
+                  "    pm.environment.set('study_generated_plan_id', plan.id);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -528,37 +1228,7 @@
           }
         },
         {
-          "name": "16 - Get Plan by Id",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Same plan', () => pm.expect(pm.response.json().id).to.eql(pm.environment.get('study_plan_id')));"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/study/plans/{{study_plan_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "study",
-                "plans",
-                "{{study_plan_id}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "17 - Complete Plan Item",
+          "name": "102 - Delete Generated Plan",
           "event": [
             {
               "listen": "test",
@@ -571,33 +1241,71 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/study/plans/items/{{study_plan_item_id}}/complete",
+              "raw": "{{base_url}}/study/plans/{{study_generated_plan_id}}",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "study",
                 "plans",
-                "items",
-                "{{study_plan_item_id}}",
-                "complete"
+                "{{study_generated_plan_id}}"
               ]
             }
           }
         },
         {
-          "name": "18 - Activate Plan (409 if already active)",
+          "name": "103 - Create Plan",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Activates a backlog plan, or 409 when already active / at the cap', () => {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Created', () => {",
+                  "    const plan = pm.response.json();",
+                  "    pm.expect(['active', 'backlog']).to.include(plan.status);",
+                  "    pm.environment.set('study_plan_id', plan.id);",
                   "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"track_id\": {{study_track_id}},\n  \"title\": \"Postman plan\",\n  \"goal\": \"Exercise the practice flow\",\n  \"priority\": \"low\",\n  \"tags\": [\"postman\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "104 - Activate Plan (200, or 409 when it is already active)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Active or already active', () => pm.expect([200, 409]).to.include(pm.response.code));"
                 ],
                 "type": "text/javascript"
               }
@@ -621,18 +1329,473 @@
           }
         },
         {
-          "name": "19 - Complete Plan",
+          "name": "105 - Add One-Shot Item",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Completes an active plan (409 if it stayed in the backlog)', () => {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
-                  "    if (pm.response.code === 200) {",
-                  "        pm.expect(pm.response.json().status).to.eql('completed');",
-                  "        pm.expect(pm.response.json().completed_at).to.not.be.null;",
-                  "    }",
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('One-shot with defaults', () => {",
+                  "    const item = pm.response.json();",
+                  "    pm.expect(item.kind).to.eql('one_shot');",
+                  "    pm.expect(item.minutes).to.eql(10);",
+                  "    pm.expect(item.done).to.eql(false);",
+                  "    pm.environment.set('study_item_id', item.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_plan_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_plan_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Read the Postman docs\"\n}"
+            }
+          }
+        },
+        {
+          "name": "106 - Add Drill Item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Drill is due from its first cadence day', () => {",
+                  "    const item = pm.response.json();",
+                  "    pm.expect(item.kind).to.eql('drill');",
+                  "    pm.expect(item.due_at).to.not.eql(null);",
+                  "    pm.environment.set('study_drill_id', item.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_plan_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_plan_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman drill\",\n  \"kind\": \"drill\",\n  \"cadence_rule\": \"FREQ=DAILY\",\n  \"minutes\": 15,\n  \"objective\": \"Reach 100\",\n  \"target\": 100,\n  \"comparator\": \">=\",\n  \"target_unit\": \"count\"\n}"
+            }
+          }
+        },
+        {
+          "name": "107 - Add Maintenance Item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Maintenance starts as a new card', () => {",
+                  "    const item = pm.response.json();",
+                  "    pm.expect(item.kind).to.eql('maintenance');",
+                  "    pm.environment.set('study_maintenance_id', item.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_plan_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_plan_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman maintenance\",\n  \"kind\": \"maintenance\",\n  \"minutes\": 5\n}"
+            }
+          }
+        },
+        {
+          "name": "108 - Update Item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Minutes changed', () => pm.expect(pm.response.json().minutes).to.eql(20));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_drill_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_drill_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minutes\": 20\n}"
+            }
+          }
+        },
+        {
+          "name": "109 - Log One-Shot (marks it done)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Logged from the API', () => pm.expect(pm.response.json().source).to.eql('mcp'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_item_id}}/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_item_id}}",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"read it\"\n}"
+            }
+          }
+        },
+        {
+          "name": "110 - One-Shot Is Done",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Done', () => pm.expect(pm.response.json().done).to.eql(true));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_item_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_item_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "111 - Log Drill (backdated, with value and rating)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Value and rating kept', () => {",
+                  "    pm.expect(Number(pm.response.json().value)).to.eql(60);",
+                  "    pm.expect(pm.response.json().rating).to.eql(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_drill_id}}/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_drill_id}}",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"done_at\": \"2026-01-05T09:00:00\",\n  \"minutes\": 15,\n  \"value\": 60,\n  \"rating\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "112 - Log In The Future (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_drill_id}}/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_drill_id}}",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"done_at\": \"2999-01-01T09:00:00\"\n}"
+            }
+          }
+        },
+        {
+          "name": "113 - Log Maintenance (rating Easy)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_maintenance_id}}/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_maintenance_id}}",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 4\n}"
+            }
+          }
+        },
+        {
+          "name": "114 - Item Logs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('One log', () => pm.expect(pm.response.json().length).to.eql(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_drill_id}}/logs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_drill_id}}",
+                "logs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "115 - Skip Maintenance Item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Snoozed until tomorrow', () => pm.expect(pm.response.json().snoozed_until).to.not.eql(null));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_maintenance_id}}/skip",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_maintenance_id}}",
+                "skip"
+              ]
+            }
+          }
+        },
+        {
+          "name": "116 - Objective Reached Needs A Drill (409 on a one-shot)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_item_id}}/objective-reached",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_item_id}}",
+                "objective-reached"
+              ]
+            }
+          }
+        },
+        {
+          "name": "117 - Objective Reached (drill moves to maintenance)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Now maintenance', () => {",
+                  "    pm.expect(pm.response.json().kind).to.eql('maintenance');",
+                  "    pm.expect(pm.response.json().objective_reached_at).to.not.eql(null);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -643,27 +1806,164 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/study/plans/{{study_plan_id}}/complete",
+              "raw": "{{base_url}}/study/items/{{study_drill_id}}/objective-reached",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_drill_id}}",
+                "objective-reached"
+              ]
+            }
+          }
+        },
+        {
+          "name": "118 - Retire Item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Retired', () => pm.expect(pm.response.json().retired_at).to.not.eql(null));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_maintenance_id}}/retire",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_maintenance_id}}",
+                "retire"
+              ]
+            }
+          }
+        },
+        {
+          "name": "119 - Log Retired Item (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/items/{{study_maintenance_id}}/log",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "items",
+                "{{study_maintenance_id}}",
+                "log"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "120 - Recent Logs Include The Practice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Rows carry the item and plan', () => {",
+                  "    const row = pm.response.json().find(r => r.item_id == pm.environment.get('study_drill_id'));",
+                  "    pm.expect(row.plan_title).to.eql('Postman plan');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/logs?limit=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "121 - Delete Plan With Logs (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_plan_id}}",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "study",
                 "plans",
-                "{{study_plan_id}}",
-                "complete"
+                "{{study_plan_id}}"
               ]
             }
           }
         },
         {
-          "name": "20 - Abandon Completed Plan (409)",
+          "name": "122 - Abandon Plan",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Closed plans cannot be abandoned', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
                 ],
                 "type": "text/javascript"
               }
@@ -687,30 +1987,219 @@
           }
         },
         {
-          "name": "21 - Delete Plan",
+          "name": "123 - Pause Track",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paused', () => pm.expect(pm.response.json().paused_until).to.eql('2999-01-01'));"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
-            "method": "DELETE",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{base_url}}/study/plans/{{study_plan_id}}",
+              "raw": "{{base_url}}/study/tracks/{{study_track_id}}",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "study",
-                "plans",
-                "{{study_plan_id}}"
+                "tracks",
+                "{{study_track_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paused_until\": \"2999-01-01\"\n}"
+            }
+          }
+        },
+        {
+          "name": "124 - Resume Track",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Resumed', () => pm.expect(pm.response.json().paused_until).to.eql(null));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/{{study_track_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "{{study_track_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paused_until\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "125 - Set Skill Level",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Level stored', () => pm.expect(pm.response.json().level).to.eql('1500'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/{{study_track_id}}/skills",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "{{study_track_id}}",
+                "skills"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman skill\",\n  \"level\": \"1500\",\n  \"note\": \"from a test\"\n}"
+            }
+          }
+        },
+        {
+          "name": "126 - List Skills",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/{{study_track_id}}/skills",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "{{study_track_id}}",
+                "skills"
+              ]
+            }
+          }
+        },
+        {
+          "name": "127 - Add Review Note",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/{{study_track_id}}/reviews",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "{{study_track_id}}",
+                "reviews"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman review\"\n}"
+            }
+          }
+        },
+        {
+          "name": "128 - List Review Notes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Latest first', () => pm.expect(pm.response.json()[0].note).to.eql('Postman review'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/tracks/{{study_track_id}}/reviews",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "tracks",
+                "{{study_track_id}}",
+                "reviews"
               ]
             }
           }

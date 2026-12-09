@@ -55,7 +55,7 @@ Rule of thumb: if skipping it counts as a miss it is a recurring task, otherwise
 
 ## Day plan (`GET /planning/day`)
 
-`DayPlanService`, MCP `alfred_day_plan get`, 1-7 days. Aggregates events, event-routine steps, travel blocks of unlocated events, scheduled-routine windows, work and office totals, overdue/due/recurring/backlog tasks, study, language quota, shopping, public holidays, trip days, activity suggestions and the saved plan.
+`DayPlanService`, MCP `alfred_day_plan get`, 1-7 days. Aggregates events, event-routine steps, travel blocks of unlocated events, scheduled-routine windows, work and office totals, overdue/due/recurring/backlog tasks, study (today's practice session with each item's minutes, when the plan starts today, plus open items per active plan), language quota, shopping, public holidays, trip days, activity suggestions and the saved plan.
 
 - Free slots are intentionally not returned.
 - `holidays` (per day, or top level for one day; omitted when none): public holidays from the **first** `HOLIDAY_CALENDARS` calendar only, the planning calendar (`get_planning_holiday_provider`, also used for location holiday hours and the portal calendar's holiday days via `GET /organizer/holidays`), one line per name with its code, `"Natal (PT)"`. The other calendars still show on the dashboard and in the briefing. These calls are not logged in `provider_calls` (the request never commits). A provider failure adds one warning and never fails the plan; with integrations disabled the list is empty. Alfred does not decide which holidays are days off (no change to the work target): that is a `conventions` rule.

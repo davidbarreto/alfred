@@ -30,6 +30,8 @@ from app.features.planning.schemas import (
     RoutineBlock,
     ShoppingSection,
     StudyItemRef,
+    StudySession,
+    StudySessionItem,
     StudyPlanSummary,
     StudySection,
     SuggestedRun,
@@ -40,6 +42,7 @@ from app.features.planning.schemas import (
 from app.features.planning.saved_plans.schemas import SavedDayPlanRead
 from app.features.planning.settings_service import PlanningSettingsService
 from app.features.study.plans.service import StudyPlanService
+from app.features.study.today.service import StudyTodayService
 from app.shared.utils.time_text import weekday_key
 from app.shared.protocols.holiday import HolidayProvider
 from app.shared.utils.timezone import local_now, local_timezone, local_timezone_name, local_today
@@ -63,6 +66,7 @@ class DayPlanService:
         routine_service: RoutineService,
         task_service: TaskService,
         study_service: StudyPlanService,
+        study_today_service: StudyTodayService,
         language_service: LanguageSessionService,
         shopping_service: ShoppingService,
         settings_service: PlanningSettingsService,
@@ -76,6 +80,7 @@ class DayPlanService:
         self._routines = routine_service
         self._tasks = task_service
         self._study = study_service
+        self._study_today = study_today_service
         self._language = language_service
         self._shopping = shopping_service
         self._settings = settings_service
@@ -126,7 +131,7 @@ class DayPlanService:
             due_tasks=tasks["due"],
             recurring_tasks=tasks["recurring"],
             backlog_tasks=tasks["backlog"],
-            study=await self._study_section(settings.study_items_per_plan),
+            study=await self._study_section(settings.study_items_per_plan, first),
             shopping=await self._shopping_section(settings.shopping_run_minutes),
             activity_suggestions=await self._activities.get_suggestions() or None,
             saved_plan=self._saved_plans(saved),
@@ -335,7 +340,20 @@ class DayPlanService:
 
     # --- study, language, shopping ---------------------------------------------------------
 
-    async def _study_section(self, items_per_plan: int) -> StudySection:
+    async def _study_section(self, items_per_plan: int, first: date) -> StudySection:
+        session = None
+        if first == local_today():
+            today = await self._study_today.get_today(first)
+            session = StudySession(
+                mode=today.mode, reason=today.reason, minutes=today.minutes, review_due=today.review_due,
+                items=[
+                    StudySessionItem(
+                        item_id=i.item_id, description=i.description, minutes=i.minutes, track=i.track_name,
+                        kind=i.kind,
+                    )
+                    for i in today.items
+                ],
+            )
         overview = await self._study.get_overview()
         plans = []
         for plan in overview.active:
@@ -355,7 +373,7 @@ class DayPlanService:
             )
             for p in progress
         ]
-        return StudySection(plans=plans, language=language)
+        return StudySection(session=session, plans=plans, language=language)
 
     async def _work_task_blocks(
         self, saved: list[SavedDayPlanRead], work_tag: str

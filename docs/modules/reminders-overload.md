@@ -45,4 +45,4 @@ Live in `core.settings` as `reminders.<field>` (`ReminderSettingsService`, `GET/
 - `travel_leave_home`: from 1 h before the leave-home time (first leg, if a flight: departure minus `travel.airport_buffer_min` minus `travel.home_to_airport_min`) until departure.
 - `travel_check_out`: on the check-out day in the hotel's zone, until check-out.
 
-Lines are prefixed with a plane emoji and appended after the study-plan line.
+Lines are prefixed with a plane emoji and appended after the study lines (the daily practice session, review due, idle tracks; see [study.md](study.md)).

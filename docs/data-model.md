@@ -12,7 +12,7 @@ PostgreSQL + pgvector, SQLAlchemy 2.0 `Mapped[]` models, Alembic migrations. Per
 | `finance` | accounts, budgets, categories, transactions, recurring transactions |
 | `language` | tracks, grammar scope, chunks (FSRS state), sessions |
 | `cs` | programming-practice evidence (Codeforces, LeetCode sync) |
-| `study` | study planner: tracks, targeted plans, tags |
+| `study` | study: tracks and levels, plans, practice items (drill / maintenance with FSRS), practice logs, weekly budget, review notes ([modules/study.md](modules/study.md)) |
 | `metrics` | personal measurement log: series, entries, tags |
 | `planning` | saved day plans (`day_plans`) |
 | `travel` | trips, legs, stays, places, visits, tags, links |

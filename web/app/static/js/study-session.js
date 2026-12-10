@@ -153,6 +153,10 @@ async function mount(card) {
     const { api } = card.view;
     api.scoreLoaded.on((score) => { card.tempo = score.tempo; showValue(card); });
     api.playerReady.on(() => { play.disabled = false; applyControls(card); });
+    api.playbackRangeChanged.on((e) => {  // a dragged passage loops by default; clearing it unticks Loop
+      card.el.querySelector('[data-loop]').checked = Boolean(e.playbackRange);
+      applyControls(card);
+    });
     api.playerStateChanged.on((e) => {
       play.querySelector('span').textContent = e.state === 1 ? 'Pause' : 'Play';
       play.querySelector('i').className = e.state === 1 ? 'ti ti-player-pause' : 'ti ti-player-play';

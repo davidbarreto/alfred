@@ -439,6 +439,12 @@ class TestVendoredAlphaTab:
         assert "v1.9.0" in client.get("/static/vendor/alphatab/1.9.0/alphaTab.min.mjs").text[:200]
         assert "MPL-2.0" in client.get("/static/vendor/alphatab/1.9.0/LICENSE").text
 
+    def test_playback_overlays_are_styled(self, client):
+        """alphaTab only adds the cursor, selection and highlight elements: unstyled, they are invisible."""
+        css = client.get("/static/css/portal.css").text
+        for selector in (".at-cursor-bar", ".at-cursor-beat", ".at-selection div", ".at-highlight *"):
+            assert f".study-score {selector} {{" in css, selector
+
 
 class TestSessionPage:
     def _today(self, track_id=None, mode="normal", reason=None):

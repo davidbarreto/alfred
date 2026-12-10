@@ -806,3 +806,14 @@ html[data-theme="dark"] .trip-nav a.trip-nav-warn, html[data-theme="dark"] .trip
 .study-unit-current { border-left-color: #378ADD; }
 .study-score { min-height: 4rem; }
 .study-score .at-surface { max-width: 100%; }
+/* alphaTab only adds the elements and classes for the playback overlays; without these rules the cursor, the notes
+   being played and a dragged loop range are all invisible. No text selection, so dragging picks beats. */
+.study-score { user-select: none; -webkit-user-select: none; }
+.study-score .at-cursor-bar { background: rgba(55, 138, 221, 0.12); }
+.study-score .at-cursor-beat { background: #378ADD; width: 3px; }
+.study-score .at-selection div { background: rgba(55, 138, 221, 0.22); }
+.study-score .at-highlight * { fill: #378ADD; stroke: #378ADD; }
+html[data-theme="dark"] .study-score .at-cursor-bar { background: rgba(96, 165, 250, 0.16); }
+html[data-theme="dark"] .study-score .at-cursor-beat { background: #60A5FA; }
+html[data-theme="dark"] .study-score .at-selection div { background: rgba(96, 165, 250, 0.28); }
+html[data-theme="dark"] .study-score .at-highlight * { fill: #60A5FA; stroke: #60A5FA; }

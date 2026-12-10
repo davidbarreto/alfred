@@ -1,6 +1,6 @@
 # Advisors: domain skills on top of Alfred
 
-An advisor is a Claude skill that coaches one domain (guitar practice, finance, home upkeep...) using Alfred as its memory. Read this before writing or changing one. Built so far: `alfred-guitar-tutor` (study), plus the planning and trip skills that follow the same split.
+An advisor is a Claude skill that coaches one domain (guitar practice, finance, home upkeep...) using Alfred as its memory. Read this before writing or changing one. Built so far: `alfred-guitar-tutor` (study) and the coaching review of `alfred-day-planning` (`coaching.md`: plans, priorities, habits, missing tasks; review notes tagged `planning-review`), plus the trip skill that follows the same split.
 
 ## The rule
 

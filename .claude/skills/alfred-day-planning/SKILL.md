@@ -1,6 +1,6 @@
 ---
 name: alfred-day-planning
-description: Plan or replan a day or a week with Alfred's day_plan tool. Use when the user asks to plan their week or day, or to replan after a change (new event, exception, missed items).
+description: Plan or replan a day or a week with Alfred's day_plan tool, and coach the user on how they organize their life. Use when the user asks to plan their week or day, to replan after a change (new event, exception, missed items), or for feedback on their plans, priorities and habits, or ideas for tasks they are missing.
 ---
 
 # Day and week planning with Alfred
@@ -11,13 +11,15 @@ Fixed commitments (pickups, classes, appointments), recurring tasks and activity
 
 Always look at the whole week, even when asked about one day, to check constraints and spread tasks.
 
+This skill has two modes: **planning** (the flow below) and the **coaching review** (feedback on past plans, priorities and habits, plus tasks worth adding): read `coaching.md` when the user asks for feedback, a review of how things are going, or task ideas, or accepts a review offered in step 2.
+
 ## Flow (one round when possible)
 
 0. **Weekly planning only: ask about work meetings first.** Ask whether all of the week's work meetings are in Alfred's calendar (they are easy to forget, and a plan without them is wrong) and wait for the answer, unless the user already said so or asked you to plan without asking; then say in the summary that meetings may be missing.
 0a. **Tag work meetings:** when you add a work meeting (or find one in `get` without it), add the work tag (`day_plan settings`, default `work`), keeping the tags it already has (an `update` replaces the whole list; on a recurring meeting it changes every occurrence); ask if you're not sure it's a work meeting, the title alone doesn't always tell. Only work-tagged events sit inside an office day without an overlap warning, and the same tag counts the meeting toward `work.committed_minutes`.
 1. **One call for the data:** `alfred_day_plan get` with `date` = first day and `days` = days left through Sunday (max 7). The result already includes `saved_plan`; don't call `get_saved` for the same range. Read `preferences` and `warnings`.
-2. **Weekly planning only:** load last week once (`get_saved`, or `review` for per-item planned/done/missed counts). Look for patterns (time of day, kind of item), not single misses. Skip when replanning mid-week.
-3. **Holidays and trips:** `holidays` lists a day's public holidays as "Name (PT)", from the planning calendar only (the first `HOLIDAY_CALENDARS` entry); whether they are days off comes from `conventions` (ask once and offer to store it if missing). `trips` marks days the user is away or travelling: plan only around the trip's `agenda`, nothing at home, and finish before `leave_home_at` on the departure day. List recurring events on trip days and offer to `skip` them.
+2. **Weekly planning only:** load last week once (`get_saved`, or `review` for per-item planned/done/missed counts). Look for patterns (time of day, kind of item), not single misses. Skip when replanning mid-week. If the last coaching review note (`alfred_note search "Planning review"`) is older than the review cadence in `conventions` (4 weeks when none is set), offer one in the summary; don't run it unasked.
+3. **Holidays and trips:** `holidays` lists a day's public holidays as "Name (PT)", from the planning calendar only (the first `HOLIDAY_CALENDARS` entry); whether they are days off comes from `conventions` (ask once and offer to store it if missing). `trips` marks days the user is away or travelling: no office, pickups, gym, errands or home routines; plan only around the trip's `agenda`, and finish before `leave_home_at` on the departure day. List recurring events on trip days and offer to `skip` them; don't skip without asking.
 4. **Where the user is and how they travel.** Alfred derives no travel for located events: you build each day's route.
    - **Places:** an event's `location` (with `place_id`) is one of the user's frequent places. Each place has a fixed `kind` (home, work, school, gym, supermarket, ...: see `alfred_place`); find a place by kind (`alfred_place list --kind school`), never by guessing its name.
    - **Order:** decide the places in order from the events and `conventions`. Home between two places when there is time and a reason (e.g. a shower after the gym); none between two events at the same place; none for remote, free or all-day events, unless the user goes anyway.
@@ -40,6 +42,7 @@ Always look at the whole week, even when asked about one day, to check constrain
    - **Linking an existing event** (an office day with no `place_id`, which comes back with "Travel to X" blocks from its own `travel_minutes`): `alfred_event` `update` with `id` + `place_id` (its `travel_minutes` are then ignored); on a series it covers every occurrence.
    - Locations are for frequent places only: a one-off appointment gets `travel_minutes` (ask) or nothing. When unlocated events with the same calendar location (or title) keep coming back with travel minutes, propose making that place a location with its travel times and linking the events.
 9. **Save only the days that changed.** `save` takes `days` as a JSON string `[{"date","items","notes"}]`. Every item needs a UTC offset and must start on its date (local). Notes are short and explain the shape of the day. For a small change to a saved day, `edit` (replace blocks in `[replace_from, replace_to)`) keeps the other blocks and their flags.
+9a. **Stepping away:** if the user says to just plan and save ("I'll review later"), don't ask: make sensible assumptions and list them in the summary.
 10. **Reply briefly:** what changed and why, deadline/data problems (wrong deadline, task open after its deadline), meeting moves worth asking for (step 6), the errands you placed and where, and one next step if there is a real one. Don't restate the plan.
 
 ## Planning principles
@@ -50,7 +53,7 @@ Always look at the whole week, even when asked about one day, to check constrain
 - Batch errands next to wherever the user is already going, and after a fixed appointment, not before (step 7).
 - Don't overload weekends. Keep late evenings free: items planned after the user's usual shutdown are the ones that get missed.
 - Tasks with no estimate default to 30 min and are listed in `warnings`. For known long ones assume more, say so in the item note, and write the answer back with the task `update` action.
-- Overlapping items are fine when one is passive (a podcast during a commute).
+- Overlapping items are fine when one is passive (a podcast during a commute); the user's own pairings are in `conventions`.
 - Work target is per workday (`workdays` preference); weekends have none unless `work_minutes` is passed.
 
 ## Block kinds
@@ -64,4 +67,4 @@ Always look at the whole week, even when asked about one day, to check constrain
 
 ## If a call is rejected as unknown
 
-The mcp container fetches the command catalog once at startup. An unknown kind, action or parameter (`transport`, `work`, `meal`, `edit`, `review`, `miss`, `place_id`) means the tool schema is stale: restart the mcp container.
+The mcp container fetches the command catalog once at startup. An unknown kind, action or parameter (`transport`, `work`, `meal`, `edit`, `review`, `miss`, `place_id`) means the tool schema is stale: ask the user to restart the mcp container.

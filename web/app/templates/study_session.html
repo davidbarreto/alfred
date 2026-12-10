@@ -132,6 +132,11 @@
           </select></label>
         <label class="flex items-center gap-1 hidden" data-track-box>Track
           <select class="select select-bordered select-xs max-w-[12rem]" data-track></select></label>
+        <span class="flex items-center gap-1" title="If the highlighted notes run ahead of the sound, raise this; if they lag, lower it">Sync
+          <button type="button" class="btn btn-xs btn-ghost" data-sync-step="-20">−</button>
+          <span class="whitespace-nowrap" data-sync-label></span>
+          <button type="button" class="btn btn-xs btn-ghost" data-sync-step="20">+</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-sync-auto>Auto</button></span>
         <label class="flex items-center gap-1 hidden" data-solo-box><input type="checkbox" class="checkbox checkbox-xs" data-solo>Only this track</label>
       </div>
       <p class="text-xs text-gray-400" data-bar-hint>Tap a note to start from there. To loop a passage, tap its first note and A, its last note and B (on a computer you can also drag across it).</p>

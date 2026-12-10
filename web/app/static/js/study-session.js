@@ -9,6 +9,8 @@ const MIN_SPEED = 25;
 const MAX_SPEED = 200;
 const VIEWS = { both: 1, score: 2, tab: 3 };  // alphaTab StaveProfile: ScoreTab, Score, Tab
 const VIEW_KEY = 'study.scoreView';
+const SYNC_KEY = 'study.syncDelayMs';  // per device: the speaker or headphones decide the latency
+const SYNC_MAX = 500;
 
 // ---- audio on phones ----------------------------------------------------------------------------------------
 // iOS mutes Web Audio (the score player and the metronome) while the ring/silent switch is on silent, until the page
@@ -291,11 +293,55 @@ function setupBar() {
   });
   q('[data-solo]').addEventListener('change', () => applySolo(active));
   q('[data-bar-close]').addEventListener('click', () => active && unmount(active));
+  bar.querySelectorAll('[data-sync-step]').forEach((btn) => btn.addEventListener('click', () => stepSync(Number(btn.dataset.syncStep))));
+  q('[data-sync-auto]').addEventListener('click', () => { localStorage.removeItem(SYNC_KEY); renderSync(); });
   q('[data-bar-more]').addEventListener('click', (e) => {
     const open = q('[data-bar-options]').classList.toggle('hidden') === false;
     e.currentTarget.setAttribute('aria-expanded', String(open));
     e.currentTarget.querySelector('i').className = open ? 'ti ti-chevron-down' : 'ti ti-chevron-up';
   });
+}
+
+// ---- cursor sync ---------------------------------------------------------------------------------------------
+// alphaTab moves the cursor as samples are handed to the audio system, not as they are heard. Phones (and Bluetooth
+// headphones) add 50-300 ms of output latency, so the cursor runs ahead of the sound: its position updates are
+// delayed by that latency. Measured from the AudioContext; on touch devices at least 100 ms (Safari under-reports),
+// adjustable under More and kept per device.
+function autoSyncDelay(card) {
+  const context = card?.view?.api.player?.output?.context;
+  const measured = Math.round(((context?.outputLatency || 0) + (context?.baseLatency || 0)) * 1000);
+  // Safari reports no outputLatency and only a few ms of baseLatency, far below what an iPhone speaker adds.
+  return matchMedia('(pointer: coarse)').matches ? Math.max(measured, 100) : measured;
+}
+
+function syncDelay(card) {
+  const saved = localStorage.getItem(SYNC_KEY);
+  return saved === null ? autoSyncDelay(card) : Number(saved);
+}
+
+function renderSync() {
+  const saved = localStorage.getItem(SYNC_KEY) !== null;
+  q('[data-sync-label]').textContent = `${syncDelay(active)} ms${saved ? '' : ' (auto)'}`;
+}
+
+function stepSync(step) {
+  const value = Math.min(SYNC_MAX, Math.max(0, syncDelay(active) + step));
+  localStorage.setItem(SYNC_KEY, String(value));
+  renderSync();
+}
+
+function installSync(card) {
+  const event = card.view.api.player?.output?.samplesPlayed;
+  if (!event || card.dropPending) return;
+  const trigger = event.trigger.bind(event);
+  const pending = new Set();
+  event.trigger = (samples) => {
+    const delay = syncDelay(card);
+    if (delay <= 0) { trigger(samples); return; }
+    const id = setTimeout(() => { pending.delete(id); trigger(samples); }, delay);
+    pending.add(id);
+  };
+  card.dropPending = () => { pending.forEach(clearTimeout); pending.clear(); };
 }
 
 // ---- score cards ---------------------------------------------------------------------------------------------
@@ -306,6 +352,8 @@ function setOpenLabel(card, open) {
 function unmount(card) {
   setOpenLabel(card, false);
   card.view?.api.destroy();
+  card.dropPending?.();
+  card.dropPending = null;
   card.view = null;
   card.beat = null;
   card.loopA = null;
@@ -340,8 +388,12 @@ async function mount(card) {
       fillTracks(card, score);
       renderTempo();
     });
-    api.playerReady.on(() => { q('[data-play]').disabled = false; applyControls(card); });
-    api.playerStateChanged.on((e) => { if (active === card) setPlayState(e.state === 1); });
+    api.playerReady.on(() => { q('[data-play]').disabled = false; applyControls(card); installSync(card); renderSync(); });
+    api.playerStateChanged.on((e) => {
+      if (e.state !== 1) card.dropPending?.();  // paused or stopped: no late cursor moves
+      if (active === card) setPlayState(e.state === 1);
+    });
+    api.playerPositionChanged.on((e) => { if (e.isSeek) card.dropPending?.(); });
     api.playedBeatChanged.on((beat) => { card.beat = beat; });
     api.beatMouseDown.on((beat) => { card.beat = beat; });
     api.playbackRangeChanged.on((e) => {  // a dragged passage loops by default; clearing it unticks Loop

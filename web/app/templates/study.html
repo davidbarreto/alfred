@@ -18,9 +18,6 @@
   <div class="page-head">
     <h1 class="text-base font-semibold text-gray-900">Study</h1>
     <div class="page-actions">
-      <a href="/study/session" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-        <i class="ti ti-player-play text-sm"></i>Practice
-      </a>
       <button onclick="document.getElementById('plan-dialog').showModal()"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
         <i class="ti ti-plus text-sm"></i>New plan
@@ -43,9 +40,12 @@
   <!-- Today -->
   <div class="card bg-white" id="study-today">
     <div class="card-body p-5 space-y-3">
-      <p class="text-sm font-semibold text-gray-900">Practice today
-        {% if today and today.items %}<span class="font-normal text-gray-400">(~{{ today.minutes }} min)</span>{% endif %}
-      </p>
+      <div class="action-row">
+        <p class="text-sm font-semibold text-gray-900">Practice today
+          {% if today and today.items %}<span class="font-normal text-gray-400">(~{{ today.minutes }} min)</span>{% endif %}
+        </p>
+        <a href="/study/session" class="btn btn-sm btn-primary shrink-0" id="start-practice"><i class="ti ti-player-play"></i>Start practice</a>
+      </div>
       {% if not today %}
       <p class="text-sm text-gray-400">Today's session is unavailable right now.</p>
       {% elif today.mode == 'none' %}
@@ -63,12 +63,7 @@
             </p>
             <p class="text-xs text-gray-500">{{ item.minutes }} min · {{ item.track_name }} · <a href="/study/plans/{{ item.plan_id }}" class="underline">{{ item.plan_title }}</a>{% if item.objective %} · Goal: {{ item.objective }}{% endif %}</p>
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button onclick="logToday({{ item.item_id }}, 3)" class="btn btn-xs btn-outline">Done</button>
-            <button onclick="logToday({{ item.item_id }}, 2)" class="btn btn-xs btn-ghost">Hard</button>
-            <button onclick="logToday({{ item.item_id }}, 4)" class="btn btn-xs btn-ghost">Easy</button>
-            <button onclick="skipToday({{ item.item_id }})" class="btn btn-xs btn-ghost text-gray-400">Skip</button>
-          </div>
+          <a href="/study/session#session-item-{{ item.item_id }}" class="btn btn-xs btn-ghost shrink-0">Practise</a>
         </div>
         {% endfor %}
       </div>

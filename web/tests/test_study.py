@@ -81,15 +81,16 @@ class TestStudyPage:
         assert "CAP theorem" in resp.text
         assert 'hx-get="/study/history-section"' in resp.text
 
-    def test_today_lists_the_session_with_one_tap_buttons(self, client, mock_api):
+    def test_today_previews_the_session_and_links_each_item_to_its_practice_card(self, client, mock_api):
         _serve(mock_api, _overview(), _today(items=[_today_item()], review_due=["Guitar"]))
 
         resp = client.get("/study")
 
         assert "Practice today" in resp.text and "~15 min" in resp.text
         assert "Spider" in resp.text
-        assert "logToday(5, 3)" in resp.text and "logToday(5, 2)" in resp.text and "logToday(5, 4)" in resp.text
-        assert "skipToday(5)" in resp.text
+        assert 'id="start-practice"' in resp.text
+        assert 'href="/study/session#session-item-5"' in resp.text
+        assert "logToday" not in resp.text and "skipToday" not in resp.text  # logging happens on the practice page
         assert "Review due: Guitar" in resp.text
 
     def test_today_explains_why_there_is_no_session(self, client, mock_api):
@@ -466,6 +467,22 @@ class TestSessionPage:
         assert 'data-session-item="6"' in text and "data-player" in text  # a score: the player
         assert "Slowly." in text and "kind: scale" not in text  # notes without the notation block
         assert "Four notes" in text and "study-session.js" in text
+        assert "Open score" in text and 'id="session-how"' in text
+
+    @pytest.mark.parametrize("unit, label", [("bpm", "Played at"), ("BPM", "Played at"), ("%", "Speed")])
+    def test_bpm_and_percent_items_get_an_editable_value_field(self, client, mock_api, unit, label):
+        today = self._today()
+        today["items"][0]["target_unit"] = unit
+        self._serve(mock_api, today)
+        card = client.get("/study/session").text.split('data-session-item="5"')[1].split('data-session-item="6"')[0]
+        assert "data-value-input" in card and label in card
+
+    def test_items_without_a_unit_have_no_value_field(self, client, mock_api):
+        today = self._today()
+        today["items"][0]["target_unit"] = None
+        today["items"][1]["target_unit"] = None
+        self._serve(mock_api, today)
+        assert "data-value-input" not in client.get("/study/session").text
 
     def test_track_tab_lists_the_slot_and_extras(self, client, mock_api):
         self._serve(mock_api, self._today(track_id=1))

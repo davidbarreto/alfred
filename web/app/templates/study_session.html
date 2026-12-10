@@ -28,7 +28,7 @@
     {% if item.score %}
     <div class="space-y-2" data-player>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-sm btn-outline" data-open-score><i class="ti ti-music"></i>Score</button>
+        <button type="button" class="btn btn-sm btn-outline" data-open-score><i class="ti ti-music"></i><span>Open score</span></button>
         <button type="button" class="btn btn-sm btn-outline hidden" data-play disabled><i class="ti ti-player-play"></i><span>Play</span></button>
         <label class="flex items-center gap-2 text-xs text-gray-500">Speed
           <input type="range" min="25" max="150" step="5" value="{{ 100 if item.target_unit != '%' else 70 }}" class="range range-xs w-28" data-speed>
@@ -53,11 +53,19 @@
     {% endif %}
 
     <div class="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3" data-log-row>
+      {% set unit = (item.target_unit or '') | lower %}
+      {% if unit in ('bpm', '%') %}
+      <label class="flex items-center gap-1 text-xs text-gray-500">{{ 'Played at' if unit == 'bpm' else 'Speed' }}
+        <input type="number" min="1" max="{{ 400 if unit == 'bpm' else 200 }}" step="1" inputmode="numeric"
+               class="input input-bordered input-xs w-20" placeholder="{{ 'BPM' if unit == 'bpm' else '%' }}" data-value-input
+               aria-label="{{ 'Clean tempo in BPM' if unit == 'bpm' else 'Speed in %' }}">
+        <span>{{ 'BPM' if unit == 'bpm' else '%' }}</span></label>
+      {% endif %}
       <button type="button" class="btn btn-sm btn-outline" data-log="3">Done</button>
       <button type="button" class="btn btn-sm btn-ghost" data-log="2">Hard</button>
       <button type="button" class="btn btn-sm btn-ghost" data-log="4">Easy</button>
       <button type="button" class="btn btn-sm btn-ghost text-gray-400" data-skip>Skip</button>
-      <span class="text-xs text-gray-500" data-value-label></span>
+      <span class="text-xs text-gray-500" data-done-label></span>
       <span class="text-xs text-red-600" data-error></span>
     </div>
   </div>
@@ -86,6 +94,9 @@
     {% else %}{% if session_items %}~{{ today.minutes }} min today{% endif %}{% if today.reason %} · {{ today.reason }}{% endif %}
     {% endif %}
   </p>
+  {% if session_items or extra_items %}
+  <p class="text-xs text-gray-500" id="session-how">Per item: open the score or start the metronome, play, set the tempo you played cleanly, then tap Done (Hard or Easy if it felt that way).</p>
+  {% endif %}
   {% if not session_items and not extra_items %}
   <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Nothing due to practise{% if track_id %} in this track{% endif %} today.</p></div></div>
   {% endif %}

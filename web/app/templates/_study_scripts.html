@@ -70,24 +70,6 @@ async function unitReached(unitId) {
   }
 }
 
-async function logToday(itemId, rating) {
-  try {
-    await studyCall(`/study/items/${itemId}/log`, 'POST', { rating });
-    document.getElementById(`today-item-${itemId}`)?.classList.add('opacity-40', 'pointer-events-none');
-  } catch (e) {
-    alert(e.message);
-  }
-}
-
-async function skipToday(itemId) {
-  try {
-    await studyCall(`/study/items/${itemId}/skip`);
-    document.getElementById(`today-item-${itemId}`)?.classList.add('opacity-40', 'pointer-events-none');
-  } catch (e) {
-    alert(e.message);
-  }
-}
-
 async function logItem(itemId, rating) {
   try {
     await studyCall(`/study/items/${itemId}/log`, 'POST', rating ? { rating } : {});

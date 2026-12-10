@@ -1,6 +1,7 @@
 // The practice page (/study/session): a score player or a metronome per item, and one-tap logging.
-// Logged value: the metronome's BPM (bpm items without a score, once it was started), the score's tempo x speed
-// (bpm items with a score, once it was opened), or the speed % (% items with a score). Source: session.
+// Logged value (bpm and % items): the card's tempo field. It follows the metronome's BPM (once started), the score's
+// tempo x speed (bpm items, once the score is open) or the speed % (% items with a score), until the user types a
+// value of their own; clearing the field hands it back. Source: session.
 const { createScore, loadItemScore } = await import('./score-view.js' + new URL(import.meta.url).search);
 
 // ---- metronome (Web Audio, scheduled ahead so clicks stay steady) --------------------------------------------
@@ -44,7 +45,7 @@ let active = null;  // the card whose score player is mounted (one at a time: ea
 
 function state(el) {
   const id = Number(el.dataset.sessionItem);
-  if (!cards.has(id)) cards.set(id, { el, id, metronome: null, used: false, view: null, tempo: null });
+  if (!cards.has(id)) cards.set(id, { el, id, metronome: null, used: false, view: null, tempo: null, typed: false });
   return cards.get(id);
 }
 
@@ -52,8 +53,12 @@ function speed(card) {
   return Number(card.el.querySelector('[data-speed]')?.value || 100);
 }
 
-function valueFor(card) {
-  const unit = card.el.dataset.targetUnit;
+function unitOf(card) {
+  return (card.el.dataset.targetUnit || '').toLowerCase();
+}
+
+function suggested(card) {
+  const unit = unitOf(card);
   if (card.el.dataset.score) {
     if (unit === '%') return speed(card);
     if (unit === 'bpm' && card.tempo) return Math.round(card.tempo * speed(card) / 100);
@@ -63,10 +68,21 @@ function valueFor(card) {
   return null;
 }
 
+function valueFor(card) {
+  const input = card.el.querySelector('[data-value-input]');
+  const value = Number(input?.value);
+  return input && input.value !== '' && value > 0 ? value : null;
+}
+
 function showValue(card) {
-  const value = valueFor(card);
-  const unit = card.el.dataset.targetUnit;
-  card.el.querySelector('[data-value-label]').textContent = value === null ? '' : `logs ${value}${unit === '%' ? '%' : ' BPM'}`;
+  const input = card.el.querySelector('[data-value-input]');
+  if (!input || card.typed) return;
+  const value = suggested(card);
+  input.value = value === null ? '' : value;
+}
+
+function unitLabel(card) {
+  return unitOf(card) === '%' ? '%' : ' BPM';
 }
 
 // ---- metronome cards -----------------------------------------------------------------------------------------
@@ -75,7 +91,7 @@ function setupMetronome(card) {
   if (!box) return;
   card.metronome = new Metronome();
   const target = Number(card.el.dataset.target);
-  if (card.el.dataset.targetUnit === 'bpm' && target > 0) card.metronome.bpm = Math.max(30, Math.round(target * 0.8));
+  if (unitOf(card) === 'bpm' && target > 0) card.metronome.bpm = Math.max(30, Math.round(target * 0.8));
   const label = box.querySelector('[data-bpm-label]');
   const render = () => { label.textContent = `${card.metronome.bpm} BPM`; showValue(card); };
   box.querySelectorAll('[data-bpm-step]').forEach((btn) => btn.addEventListener('click', () => {
@@ -106,7 +122,12 @@ function setTick(card, running) {
 }
 
 // ---- score cards ---------------------------------------------------------------------------------------------
+function setOpenLabel(card, open) {
+  card.el.querySelector('[data-open-score] span').textContent = open ? 'Close score' : 'Open score';
+}
+
 function unmount(card) {
+  setOpenLabel(card, false);
   card.view?.api.destroy();
   card.view = null;
   const box = card.el.querySelector('[data-score-view]');
@@ -120,6 +141,7 @@ async function mount(card) {
   if (active && active !== card) unmount(active);
   for (const other of cards.values()) if (other.metronome?.running) { other.metronome.stop(); setTick(other, false); }
   active = card;
+  setOpenLabel(card, true);
   const box = card.el.querySelector('[data-score-view]');
   box.classList.remove('hidden');
   const play = card.el.querySelector('[data-play]');
@@ -180,18 +202,23 @@ function finish(card, text) {
   setTick(card, false);
   if (card.view) { card.view.api.stop(); }
   card.el.classList.add('opacity-50');
-  card.el.querySelectorAll('[data-log], [data-skip]').forEach((b) => { b.disabled = true; });
-  card.el.querySelector('[data-value-label]').textContent = text;
+  card.el.querySelectorAll('[data-log], [data-skip], [data-value-input]').forEach((b) => { b.disabled = true; });
+  card.el.querySelector('[data-done-label]').textContent = text;
 }
 
 function setupLogging(card) {
+  const input = card.el.querySelector('[data-value-input]');
+  input?.addEventListener('input', () => {
+    card.typed = input.value !== '';
+    if (!card.typed) showValue(card);
+  });
   card.el.querySelectorAll('[data-log]').forEach((button) => button.addEventListener('click', async () => {
     const body = { rating: Number(button.dataset.log), source: 'session' };
     const value = valueFor(card);
     if (value !== null) body.value = value;
     try {
       await post(`/study/items/${card.id}/log`, body);
-      finish(card, value === null ? 'Logged' : `Logged at ${value}${card.el.dataset.targetUnit === '%' ? '%' : ' BPM'}`);
+      finish(card, value === null ? 'Logged' : `Logged at ${value}${unitLabel(card)}`);
     } catch (e) {
       card.el.querySelector('[data-error]').textContent = e.message;
     }

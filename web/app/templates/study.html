@@ -168,10 +168,10 @@
         {% for plan in backlog %}
         <div class="action-row py-3" id="plan-{{ plan.id }}">
           <div class="space-y-1 min-w-0">
-            <p class="text-sm text-gray-900">{{ plan.title }}
+            <p class="text-sm text-gray-900"><a href="/study/plans/{{ plan.id }}">{{ plan.title }}</a>
               <span class="ml-1 px-2 py-0.5 rounded-full text-xs font-medium {{ priority_color.get(plan.priority, 'text-gray-500 bg-gray-50') }}">{{ plan.priority }}</span>
             </p>
-            <p class="text-xs text-gray-500">{{ plan.goal }} · {{ plan['items'] | length }} item(s)</p>
+            <p class="text-xs text-gray-500">{{ plan.goal }} · {% if plan.units %}{{ plan.units | length }} step(s), {% endif %}{{ plan['items'] | length }} item(s)</p>
             {% if plan.fit_note %}<p class="text-xs text-amber-700">{{ plan.fit_note }}</p>{% endif %}
             {% if plan.tags %}<div class="flex flex-wrap gap-1">{{ tag_chips(plan.tags) }}</div>{% endif %}
           </div>

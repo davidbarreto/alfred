@@ -113,6 +113,14 @@ class TestStudyPage:
         _serve(mock_api, _overview(), None)
         assert "Today's session is unavailable" in client.get("/study").text
 
+    def test_backlog_plans_link_to_their_page_and_count_a_path_steps(self, client, mock_api):
+        path = _plan(2, "Arpeggios", status="backlog") | {"units": [{"id": 5}, {"id": 6}, {"id": 7}]}
+        _serve(mock_api, _overview(backlog=[path]), _today())
+
+        text = client.get("/study").text
+
+        assert '<a href="/study/plans/2">Arpeggios</a>' in text and "3 step(s)" in text
+
     def test_suggests_next_backlog_plan_when_it_fits(self, client, mock_api):
         _serve(mock_api, _overview(backlog=[_plan(2, "CAP theorem", status="backlog")]), _today())
 
@@ -305,7 +313,7 @@ class TestHistorySection:
         mock_api["get"].assert_awaited_once_with(
             "/study/plans", params={"closed": "true", "limit": 11, "offset": 0}
         )
-        assert "Plan 9" in resp.text
+        assert '<a href="/study/plans/9">Plan 9</a>' in resp.text
         assert "Plan 10" not in resp.text
         assert "<html" not in resp.text  # partial, not full page
 

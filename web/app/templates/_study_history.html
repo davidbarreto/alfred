@@ -6,7 +6,7 @@
   {% set done = plan['items'] | selectattr('done') | list | length %}
   <div class="py-3">
     <div class="flex items-center justify-between gap-3">
-      <p class="text-sm text-gray-900">{{ plan.title }}
+      <p class="text-sm text-gray-900"><a href="/study/plans/{{ plan.id }}">{{ plan.title }}</a>
         {% for tag in plan.tags %}<span class="ml-1 px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">{{ tag }}</span>{% endfor %}
       </p>
       <span class="px-2 py-0.5 rounded-full text-xs font-medium {{ status_color.get(plan.status, 'text-gray-500 bg-gray-50') }}">{{ plan.status }}</span>

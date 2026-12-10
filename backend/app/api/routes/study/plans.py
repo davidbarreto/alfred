@@ -19,7 +19,7 @@ from app.features.study.plans.schemas import (
     StudyPlanUpdate,
 )
 from app.features.study.plans.repository import PlanHasLogsError
-from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError
+from app.features.study.plans.service import InvalidPlanTransitionError
 
 router = APIRouter(prefix="/study/plans", tags=["study"], dependencies=[Depends(require_auth)])
 
@@ -82,12 +82,11 @@ async def update_plan(plan_id: int, data: StudyPlanUpdate, service: StudyPlanSer
 
 @router.post("/{plan_id}/activate", response_model=StudyPlanRead)
 async def activate_plan(plan_id: int, service: StudyPlanServiceDep):
+    """Always starts a backlog plan; `fit_note` says by how much its track now goes over its weekly share."""
     try:
         plan = await service.activate_plan(plan_id)
     except InvalidPlanTransitionError as exc:
         raise _transition_conflict(exc) from exc
-    except PlanDoesNotFitError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.note) from exc
     if plan is None:
         raise _not_found()
     return plan

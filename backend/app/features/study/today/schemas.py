@@ -44,6 +44,21 @@ class StudyBudgetRead(BaseModel):
     tracks: list[StudyTrackBudgetRead]
 
 
+class StudyTrackWeeksRead(BaseModel):
+    track_id: int
+    name: str
+    share: int = Field(description="The track's weekly share today (past shares are not kept)")
+    minutes: list[int] = Field(description="Minutes logged per week, aligned with `weeks`")
+    weeks_over: int = Field(description="Weeks in the range whose minutes passed the share")
+
+
+class StudyBudgetHistoryRead(BaseModel):
+    """Minutes logged per active track per Monday-based week, oldest first, the current week last."""
+
+    weeks: list[date]
+    tracks: list[StudyTrackWeeksRead]
+
+
 class StudyTodayRead(BaseModel):
     """The day's session; with `track_id`, that track's session sized to its daily slot (the session page's tab)."""
 

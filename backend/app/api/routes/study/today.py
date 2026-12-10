@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.api.auth import require_auth
 from app.dependencies import StudyItemServiceDep, StudyTodayServiceDep
 from app.features.study.logs.schemas import StudyItemProgressRead, StudyLogEntryRead
-from app.features.study.today.schemas import StudyBudgetRead, StudyTodayRead
+from app.features.study.today.schemas import StudyBudgetHistoryRead, StudyBudgetRead, StudyTodayRead
 
 router = APIRouter(prefix="/study", tags=["study"], dependencies=[Depends(require_auth)])
 
@@ -23,6 +23,12 @@ async def get_today(service: StudyTodayServiceDep, track_id: int | None = Query(
 @router.get("/budget", response_model=StudyBudgetRead)
 async def get_budget(service: StudyTodayServiceDep):
     return await service.get_budget()
+
+
+@router.get("/budget/history", response_model=StudyBudgetHistoryRead)
+async def get_budget_history(service: StudyTodayServiceDep, weeks: int = Query(default=12, ge=1, le=52)):
+    """Minutes logged per track per week (this week last) against its share, and how many weeks ran over."""
+    return await service.get_budget_history(weeks)
 
 
 @router.get("/logs", response_model=list[StudyLogEntryRead])

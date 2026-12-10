@@ -1986,7 +1986,86 @@
           }
         },
         {
-          "name": "57 - Restore Settings",
+          "name": "57 - Budget History (12 weeks per track)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A week per column, this week last', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.weeks).to.have.lengthOf(12);",
+                  "    body.tracks.forEach(t => {",
+                  "        pm.expect(t.minutes).to.have.lengthOf(12);",
+                  "        pm.expect(t.share).to.be.a('number');",
+                  "        pm.expect(t.weeks_over).to.be.within(0, 12);",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/budget/history?weeks=12",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "budget",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "weeks",
+                  "value": "12"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "58 - Budget History (too many weeks, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/study/budget/history?weeks=60",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "budget",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "weeks",
+                  "value": "60"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "59 - Restore Settings",
           "event": [
             {
               "listen": "test",

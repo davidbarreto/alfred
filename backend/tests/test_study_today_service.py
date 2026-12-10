@@ -178,6 +178,15 @@ class TestTrackTab:
 
 
 class TestBudget:
+    async def test_history_counts_the_weeks_over_the_share(self, service):
+        service._budget.weekly_minutes.return_value = (
+            [date(2026, 11, 30), date(2026, 12, 7)],
+            [{"track_id": 2, "name": "Guitar", "share": 150, "minutes": [180, 150]}],
+        )
+        history = await service.get_budget_history(2, TODAY)
+        assert history.weeks == [date(2026, 11, 30), date(2026, 12, 7)]
+        assert history.tracks[0].minutes == [180, 150] and history.tracks[0].weeks_over == 1  # 150 is not over
+
     async def test_totals_across_tracks(self, service):
         budget = await service.get_budget(TODAY)
         assert (budget.weekly_minutes, budget.logged, budget.committed) == (300, 100, 150)

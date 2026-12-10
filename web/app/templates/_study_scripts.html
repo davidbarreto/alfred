@@ -29,7 +29,7 @@ async function generatePlan() {
   try {
     const plan = await studyCall('/study/plans/generate');
     if (plan.status === 'backlog') {
-      alert(`"${plan.title}" went to the backlog: ${plan.fit_note || "it does not fit this week's share"}.`);
+      alert(`"${plan.title}" went to the backlog (${plan.fit_note || "over its track's weekly share"}): start it whenever you like.`);
     }
     location.reload();
   } catch (e) {
@@ -42,7 +42,10 @@ async function generatePlan() {
 async function planAction(planId, action, confirmText = null) {
   if (confirmText && !confirm(confirmText)) return;
   try {
-    await studyCall(`/study/plans/${planId}/${action}`);
+    const plan = await studyCall(`/study/plans/${planId}/${action}`);
+    if (action === 'activate' && plan.fit_note) {
+      alert(`Started. ${plan.fit_note}. That's fine now and then: Study insights shows how often a track runs over.`);
+    }
     location.reload();
   } catch (e) {
     alert(e.message);

@@ -9,7 +9,6 @@ from app.features.study.plans.repository import PlanHasLogsError
 from app.features.study.units.schemas import StudyPathCreate, StudyUnitCreate
 from app.features.study.plans.service import (
     InvalidPlanTransitionError,
-    PlanDoesNotFitError,
     StudyPlanService,
 )
 
@@ -90,13 +89,13 @@ class TestCreatePlan:
 
     async def test_stays_in_the_backlog_with_a_note_when_it_does_not_fit(self, service):
         service._repo.create_plan.return_value = _plan_orm(status="backlog")
-        service._budget.fit_note.return_value = "Guitar needs 40 more min/week: lower another share or wait"
+        service._budget.fit_note.return_value = "Guitar: 40 min/week over its 150 min share"
 
         result = await service.create_plan(_create_data())
 
         service._repo.set_status.assert_not_awaited()
         assert result.status == "backlog"
-        assert result.fit_note.startswith("Guitar needs 40")
+        assert result.fit_note.startswith("Guitar: 40")
 
     async def test_read_model_exposes_tag_names_and_item_sources(self, service):
         service._repo.create_plan.return_value = _plan_orm(
@@ -123,15 +122,16 @@ class TestActivatePlan:
         service._repo.set_status.assert_awaited_once_with(backlog, "active")
         assert result.status == "active"
 
-    async def test_raises_when_it_does_not_fit_the_share(self, service):
-        service._repo.get_plan.return_value = _plan_orm(status="backlog")
-        service._budget.fit_note.return_value = "Guitar needs 20 more min/week: lower another share or wait"
+    async def test_starts_even_over_the_share_and_reports_by_how_much(self, service):
+        backlog = _plan_orm(status="backlog")
+        service._repo.get_plan.return_value = backlog
+        service._repo.set_status.return_value = _plan_orm(status="active")
+        service._budget.fit_note.return_value = "Guitar: 20 min/week over its 150 min share"
 
-        with pytest.raises(PlanDoesNotFitError) as exc:
-            await service.activate_plan(1)
+        result = await service.activate_plan(1)
 
-        assert "20 more min/week" in exc.value.note
-        service._repo.set_status.assert_not_awaited()
+        service._repo.set_status.assert_awaited_once_with(backlog, "active")
+        assert result.status == "active" and result.fit_note == "Guitar: 20 min/week over its 150 min share"
 
     async def test_rejects_plan_that_is_not_in_backlog(self, service):
         service._repo.get_plan.return_value = _plan_orm(status="completed")

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% set active_page = "study" %}
+{% block title %}Study insights{% endblock %}
+
+{% block content %}
+<div class="page space-y-4">
+  <div class="page-head">
+    <div>
+      <h1 class="text-base font-semibold text-gray-900">Study insights</h1>
+      <p class="text-sm text-gray-600">Minutes practised per week against each track's share (dashed line). The share is a guide: going over it is fine, but if a track is over most weeks, review its share.</p>
+    </div>
+    <div class="page-actions">
+      <a href="/settings#study" class="btn btn-sm btn-ghost">Budget settings</a>
+      <a href="/study" class="btn btn-sm btn-ghost">Back to study</a>
+    </div>
+  </div>
+
+  {% if unavailable %}
+  <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Could not load the practice history.</p></div></div>
+  {% elif not tracks %}
+  <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">No active study tracks.</p></div></div>
+  {% else %}
+  <div class="card-row" style="--card-min: 22rem">
+    {% for track in tracks %}
+    <div class="card bg-white" id="track-{{ track.track_id }}">
+      <div class="card-body p-5 space-y-2">
+        <div class="action-row">
+          <p class="text-sm font-semibold text-gray-900">{{ track.name }}</p>
+          <a href="/study/log?track={{ track.track_id }}" class="text-xs text-[#378ADD]">Practice log</a>
+        </div>
+        <p class="text-xs text-gray-500">
+          Share {{ track.share }} min/week ·
+          {% if track.weeks_over %}<span class="text-amber-700">over it in {{ track.weeks_over }} of the last {{ weeks }} weeks</span>{% else %}never over it in the last {{ weeks }} weeks{% endif %}
+        </p>
+        <div class="chart-box"><canvas id="chart-track-{{ track.track_id }}" aria-label="Minutes per week for {{ track.name }}"></canvas></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% if tracks %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const grid = dark ? '#2C2D31' : '#F3F4F6';
+  const ink = dark ? '#9CA3AF' : '#6B7280';
+  const labels = {{ labels | tojson }};
+  const tracks = {{ tracks | tojson }};
+  for (const track of tracks) {
+    new Chart(document.getElementById(`chart-track-${track.track_id}`), {
+      data: {
+        labels,
+        datasets: [
+          {
+            type: 'bar', label: 'Minutes practised', data: track.minutes, borderRadius: 4, order: 2,
+            backgroundColor: track.minutes.map(m => m > track.share ? '#BA7517' : '#378ADD'),
+          },
+          {
+            type: 'line', label: 'Share', data: labels.map(() => track.share), order: 1,
+            borderColor: ink, borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, fill: false,
+          },
+        ],
+      },
+      options: {
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 }, color: ink } },
+          tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y} min` } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10 }, color: ink } },
+          y: { beginAtZero: true, grid: { color: grid }, ticks: { font: { size: 10 }, color: ink, precision: 0 } },
+        },
+      },
+    });
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

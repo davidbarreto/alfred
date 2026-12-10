@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app.features.study.items.service import InvalidItemActionError
 from app.features.study.logs.schemas import StudyLogRead
 from app.features.study.plans.schemas import StudyPlanItemRead
-from app.features.study.today.schemas import StudyBudgetRead, StudyTodayRead
+from app.features.study.today.schemas import StudyBudgetHistoryRead, StudyBudgetRead, StudyTodayRead
 
 AUTH = {"Authorization": "Bearer test-api-token"}
 _NOW = datetime(2026, 12, 9, tzinfo=timezone.utc)
@@ -160,6 +160,12 @@ class TestToday:
 
     def test_budget(self, client):
         assert client.get("/study/budget", headers=AUTH).json()["weekly_minutes"] == 300
+
+    def test_budget_history(self, client, today_service):
+        today_service.get_budget_history.return_value = StudyBudgetHistoryRead(weeks=[_NOW.date()], tracks=[])
+        assert client.get("/study/budget/history?weeks=8", headers=AUTH).status_code == 200
+        assert today_service.get_budget_history.await_args.args == (8,)
+        assert client.get("/study/budget/history?weeks=60", headers=AUTH).status_code == 422
 
     def test_requires_auth(self, client):
         assert client.get("/study/today").status_code == 403

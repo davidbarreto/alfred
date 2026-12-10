@@ -53,6 +53,27 @@ class StudyBudgetService:
             for t in tracks
         ]
 
+    async def weekly_minutes(self, today: datetime.date, weeks: int) -> tuple[list[datetime.date], list[dict]]:
+        """The last `weeks` Monday-based weeks (oldest first, this week last) and, per active track, its share today
+        and the minutes logged in each of those weeks."""
+        tracks = [t for t in await self._tracks.get_tracks() if t.is_active]
+        settings = await self._settings.get()
+        shares = budget.track_shares({t.id: t.weekly_minutes for t in tracks}, settings.weekly_minutes)
+        this_week = budget.week_start(today)
+        mondays = [this_week - datetime.timedelta(weeks=back) for back in range(weeks - 1, -1, -1)]
+        per_week = [
+            await self._logs.minutes_by_track(
+                datetime.datetime.combine(monday, datetime.time.min),
+                datetime.datetime.combine(monday + datetime.timedelta(days=7), datetime.time.min),
+            )
+            for monday in mondays
+        ]
+        rows = [
+            {"track_id": t.id, "name": t.name, "share": shares[t.id], "minutes": [week.get(t.id, 0) for week in per_week]}
+            for t in tracks
+        ]
+        return mondays, rows
+
     async def fit_note(
         self,
         track_id: int,

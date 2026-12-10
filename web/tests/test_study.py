@@ -128,13 +128,13 @@ class TestStudyPage:
 
     def test_backlog_plan_that_does_not_fit_shows_why_and_is_not_suggested(self, client, mock_api):
         plan = _plan(2, "CAP theorem", status="backlog")
-        plan["fit_note"] = "Guitar needs 40 more min/week: lower another share or wait"
+        plan["fit_note"] = "Guitar: 40 min/week over its 150 min share"
         _serve(mock_api, _overview(active=[_plan(1, "Dynamic programming")], backlog=[plan]), _today())
 
         resp = client.get("/study")
 
         assert "Next up from the backlog" not in resp.text
-        assert "Guitar needs 40 more min/week" in resp.text
+        assert "Guitar: 40 min/week over its 150 min share" in resp.text
 
     def test_items_are_capped_at_five_with_a_link_to_the_plan_page(self, client, mock_api):
         items = [_item(i, f"Item number {i}") for i in range(1, 8)]
@@ -173,6 +173,34 @@ class TestStudyPage:
         resp = client.get("/study")
 
         assert resp.status_code == 200
+
+
+class TestInsightsPage:
+    def test_chart_per_track_with_the_weeks_over_the_share(self, client, mock_api):
+        history = {"weeks": ["2026-11-30", "2026-12-07"], "tracks": [
+            {"track_id": 2, "name": "Guitar", "share": 150, "minutes": [180, 40], "weeks_over": 1},
+            {"track_id": 1, "name": "Software Engineering", "share": 150, "minutes": [0, 0], "weeks_over": 0},
+        ]}
+
+        async def get(path, params=None):
+            assert path == "/study/budget/history" and params == {"weeks": 12}
+            return history
+
+        mock_api["get"].side_effect = get
+        text = client.get("/study/insights").text
+
+        assert 'id="chart-track-2"' in text and 'id="chart-track-1"' in text
+        assert "over it in 1 of the last 12 weeks" in text and "never over it" in text
+        assert '["30 Nov", "7 Dec"]' in text
+
+    def test_history_unavailable(self, client, mock_api):
+        mock_api["get"].side_effect = httpx.ConnectError("down")
+        text = client.get("/study/insights").text
+        assert "Could not load the practice history" in text and "chart.umd" not in text
+
+    def test_study_page_links_the_insights(self, client, mock_api):
+        _serve(mock_api, _overview(), _today())
+        assert 'href="/study/insights"' in client.get("/study").text
 
 
 class TestPlanPage:
@@ -372,10 +400,15 @@ class TestPlanActions:
         assert resp.status_code == 200
         mock_api["delete"].assert_awaited_once_with("/study/plans/2")
 
-    def test_forwards_a_plan_that_does_not_fit(self, client, mock_api):
-        mock_api["post"].side_effect = _status_error("POST", "/study/plans/2/activate", 409, "Guitar needs 20 more min/week")
+    def test_forwards_a_conflict(self, client, mock_api):
+        mock_api["post"].side_effect = _status_error("POST", "/study/plans/2/activate", 409, "Cannot activate this plan: it is active")
         resp = client.post("/study/plans/2/activate")
-        assert resp.status_code == 409 and "20 more" in resp.json()["error"]
+        assert resp.status_code == 409 and "it is active" in resp.json()["error"]
+
+    def test_start_over_the_share_passes_the_note_on(self, client, mock_api):
+        mock_api["post"].return_value = _plan(2, "Arpeggios") | {"fit_note": "Guitar: 35 min/week over its 150 min share"}
+        resp = client.post("/study/plans/2/activate")
+        assert resp.status_code == 200 and resp.json()["fit_note"].startswith("Guitar: 35")
 
 
 class TestItemAndTrackWrites:

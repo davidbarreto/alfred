@@ -21,7 +21,7 @@ from app.features.study.plans.schemas import (
     StudyPlanRead,
     StudyPlanUpdate,
 )
-from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError, StudyPlanService
+from app.features.study.plans.service import InvalidPlanTransitionError, StudyPlanService
 from app.features.study.today.schemas import StudyBudgetRead, StudyTodayRead
 from app.features.study.today.service import StudyTodayService
 from app.features.study.tracks.schemas import (
@@ -263,7 +263,7 @@ async def handle_study(
     try:
         return await _dispatch(command, arguments, services, "mcp" if source == "mcp" else "telegram")
     except (
-        InvalidItemActionError, InvalidPlanTransitionError, PlanDoesNotFitError, PlanHasLogsError,
+        InvalidItemActionError, InvalidPlanTransitionError, PlanHasLogsError,
         InvalidUnitActionError, TrackNameTakenError,
     ) as exc:
         raise _conflict(getattr(exc, "note", None) or str(exc)) from exc
@@ -348,7 +348,7 @@ async def _dispatch(command: str, arguments: dict[str, Any], services: StudyServ
             priority=_text(arguments, "priority") or "medium", tags=parse_tags(_text(arguments, "tags")),
         )
         plan = await services.plans.create_plan(data)
-        note = f" Waiting in the backlog: {plan.fit_note}" if plan.status == "backlog" and plan.fit_note else ""
+        note = f" Waiting in the backlog ({plan.fit_note}): start it whenever you like." if plan.status == "backlog" and plan.fit_note else ""
         return {"id": plan.id, "status": plan.status, "message": f"Plan #{plan.id} {plan.title} is {plan.status}.{note}"}
 
     if command == "plan_update":
@@ -371,7 +371,8 @@ async def _dispatch(command: str, arguments: dict[str, Any], services: StudyServ
         plan = await getattr(services.plans, f"{action}_plan")(plan_id)
         if plan is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Study plan not found")
-        return {"id": plan.id, "status": plan.status, "message": f"Plan #{plan.id} {plan.title} is now {plan.status}"}
+        note = f" Note: {plan.fit_note}." if plan.fit_note else ""
+        return {"id": plan.id, "status": plan.status, "message": f"Plan #{plan.id} {plan.title} is now {plan.status}.{note}"}
 
     if command == "tracks":
         due = set(await services.tracks.get_review_due())
@@ -505,7 +506,7 @@ async def _dispatch_paths(command: str, arguments: dict[str, Any], services: Stu
         payload = _json_object(arguments, "path", '{"track": "Guitar", "title": ..., "goal": ..., "units": [...]}')
         track = await _track({"track": payload.pop("track", None)}, services)
         plan = await services.plans.create_path(build_model(StudyPathCreate, track_id=track.id, **payload))
-        note = f" Waiting in the backlog: {plan.fit_note}" if plan.status == "backlog" and plan.fit_note else ""
+        note = f" Waiting in the backlog ({plan.fit_note}): start it whenever you like." if plan.status == "backlog" and plan.fit_note else ""
         return {
             "id": plan.id, "status": plan.status, "units": [u.id for u in plan.units],
             "message": f"Path #{plan.id} {plan.title} ({len(plan.units)} units) is {plan.status}.{note}",

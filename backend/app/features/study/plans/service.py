@@ -28,14 +28,6 @@ _ALLOWED_TRANSITIONS = {
 }
 
 
-class PlanDoesNotFitError(Exception):
-    """Raised when activating a plan would push its track past its weekly share."""
-
-    def __init__(self, note: str) -> None:
-        self.note = note
-        super().__init__(note)
-
-
 class InvalidPlanTransitionError(Exception):
     """Raised when a plan action doesn't apply to the plan's current status."""
 
@@ -101,12 +93,10 @@ class StudyPlanService:
         orm = await self._get_for_action(plan_id, "activate")
         if orm is None:
             return None
-        note = await self._fit_note(orm)
-        if note is not None:
-            raise PlanDoesNotFitError(note)
+        note = await self._fit_note(orm)  # the share is a guide: going over it is reported, never refused
         orm = await self._activate(orm)
-        logger.info("Study plan activated: id=%d title=%r", orm.id, orm.title)
-        return StudyPlanRead.model_validate(orm)
+        logger.info("Study plan activated: id=%d title=%r over_share=%s", orm.id, orm.title, note is not None)
+        return StudyPlanRead.model_validate(orm).model_copy(update={"fit_note": note})
 
     async def update_plan(self, plan_id: int, data: StudyPlanUpdate) -> StudyPlanRead | None:
         orm = await self._repo.get_plan(plan_id)

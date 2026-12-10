@@ -75,8 +75,9 @@ def track_shares(
 
 
 def fit_message(track_name: str, cost: int, committed: int, share: int) -> str | None:
-    """None when a plan costing `cost` a week fits the track's share, else why it does not."""
+    """None when a plan costing `cost` a week fits the track's share, else by how much it goes over. The share is a
+    guide, not a limit: the note informs, it never blocks."""
     over = committed + cost - share
     if over <= 0:
         return None
-    return f"{track_name} needs {over} more min/week: lower another share or wait"
+    return f"{track_name}: {over} min/week over its {share} min share"

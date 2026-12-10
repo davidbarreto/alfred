@@ -19,10 +19,12 @@ from app.features.study.scheduling.budget import TrackBudget
 from app.features.study.scheduling.session import SessionItem
 from app.features.study.settings.service import StudySettingsService
 from app.features.study.today.schemas import (
+    StudyBudgetHistoryRead,
     StudyBudgetRead,
     StudyTodayItem,
     StudyTodayRead,
     StudyTrackBudgetRead,
+    StudyTrackWeeksRead,
 )
 from app.features.study.tracks.service import StudyTrackService
 from app.shared.utils.time_text import weekday_key
@@ -58,6 +60,17 @@ class StudyTodayService:
     async def get_budget(self, today: datetime.date | None = None) -> StudyBudgetRead:
         today = today or local_today()
         return await self._budget_read(today, await self._budget.track_budgets(today))
+
+    async def get_budget_history(self, weeks: int, today: datetime.date | None = None) -> StudyBudgetHistoryRead:
+        """Minutes logged per track per week against its share: how often a track runs over (the share is a guide)."""
+        mondays, rows = await self._budget.weekly_minutes(today or local_today(), weeks)
+        return StudyBudgetHistoryRead(
+            weeks=mondays,
+            tracks=[
+                StudyTrackWeeksRead(**row, weeks_over=sum(1 for minutes in row["minutes"] if minutes > row["share"]))
+                for row in rows
+            ],
+        )
 
     async def _budget_read(self, today: datetime.date, rows: list[TrackBudget]) -> StudyBudgetRead:
         settings = await self._settings.get()

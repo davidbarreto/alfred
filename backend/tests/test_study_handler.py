@@ -7,7 +7,6 @@ from fastapi import HTTPException
 from app.assistant.commands.handlers.study import StudyServices, handle_study
 from app.features.study.items.service import InvalidItemActionError
 from app.features.study.logs.schemas import StudyItemProgressRead
-from app.features.study.plans.service import PlanDoesNotFitError
 from app.features.study.today.schemas import StudyBudgetRead, StudyTodayItem, StudyTodayRead
 from app.features.study.tracks.schemas import StudyTrackRead
 from app.features.study.plans.schemas import StudyPlanItemRead, StudyPlanRead, StudyPlansOverview, StudyPlanUnitRead
@@ -81,7 +80,7 @@ class TestPlans:
 
     async def test_plan_add_creates_in_the_named_track(self, services):
         services.plans.create_plan.return_value = _plan(7, "Spider speed", status="backlog").model_copy(
-            update={"fit_note": "Guitar needs 20 more min/week: lower another share or wait"}
+            update={"fit_note": "Guitar: 20 min/week over its 150 min share"}
         )
 
         result = await handle_study(
@@ -90,18 +89,19 @@ class TestPlans:
 
         data = services.plans.create_plan.call_args.args[0]
         assert (data.track_id, data.tags, data.priority) == (1, ["picking"], "medium")
-        assert "Waiting in the backlog: Guitar needs 20 more" in result["message"]
+        assert "Waiting in the backlog (Guitar: 20 min/week over" in result["message"]
 
     async def test_plan_add_needs_a_goal(self, services):
         with pytest.raises(HTTPException) as exc:
             await handle_study("plan_add", {"title": "x", "track": "Guitar"}, services)
         assert exc.value.status_code == 400
 
-    async def test_plan_action_that_does_not_fit_is_409(self, services):
-        services.plans.activate_plan.side_effect = PlanDoesNotFitError("Guitar needs 20 more min/week")
-        with pytest.raises(HTTPException) as exc:
-            await handle_study("plan_action", {"plan": "3", "verb": "activate"}, services)
-        assert exc.value.status_code == 409 and "20 more" in exc.value.detail
+    async def test_plan_action_over_the_share_starts_with_a_note(self, services):
+        services.plans.activate_plan.return_value = _plan(3, "Arpeggios").model_copy(
+            update={"fit_note": "Guitar: 20 min/week over its 150 min share"}
+        )
+        result = await handle_study("plan_action", {"plan": "3", "verb": "activate"}, services)
+        assert result["status"] == "active" and "20 min/week over" in result["message"]
 
     async def test_plan_action_rejects_unknown_actions(self, services):
         with pytest.raises(HTTPException) as exc:

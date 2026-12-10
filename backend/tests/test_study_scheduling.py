@@ -203,7 +203,7 @@ class TestTrackShares:
     def test_fit_message(self):
         assert budget.fit_message("Guitar", 40, 100, 150) is None
         assert budget.fit_message("Guitar", 40, 130, 150) == (
-            "Guitar needs 20 more min/week: lower another share or wait"
+            "Guitar: 20 min/week over its 150 min share"
         )
 
 

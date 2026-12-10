@@ -192,6 +192,21 @@ async def log_page(request: Request):
     })
 
 
+_INSIGHT_WEEKS = 12
+
+
+@router.get("/insights", response_class=HTMLResponse)
+async def insights_page(request: Request):
+    """Minutes practised per track per week against its share (a dashed line): the share is a guide, and this shows
+    how often a track runs over it."""
+    history = await safe_get("/study/budget/history", params={"weeks": _INSIGHT_WEEKS})
+    labels = [f"{date.fromisoformat(week).day} {date.fromisoformat(week):%b}" for week in (history or {}).get("weeks", [])]
+    return templates.TemplateResponse(request, "study_insights.html", {
+        "tracks": (history or {}).get("tracks", []), "labels": labels, "weeks": _INSIGHT_WEEKS,
+        "unavailable": history is None,
+    })
+
+
 @router.get("/plans/{plan_id}", response_class=HTMLResponse)
 async def plan_page(request: Request, plan_id: int):
     try:

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app.features.study.generator.service import PlanGenerationError, StudyTrackNotFoundError
 from app.features.study.plans.schemas import StudyPlanRead, StudyPlansOverview
 from app.features.study.plans.repository import PlanHasLogsError
-from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError
+from app.features.study.plans.service import InvalidPlanTransitionError
 from app.features.study.settings.schemas import StudySettingsRead
 from app.features.study.tracks.schemas import StudyTrackRead
 
@@ -110,11 +110,11 @@ class TestGenerate:
 
 
 class TestTransitions:
-    def test_activate_that_does_not_fit_is_409_with_the_reason(self, client, plan_service):
-        plan_service.activate_plan.side_effect = PlanDoesNotFitError("Guitar needs 20 more min/week")
+    def test_activate_over_the_share_starts_and_returns_the_note(self, client, plan_service):
+        plan_service.activate_plan.return_value = _plan().model_copy(update={"fit_note": "Guitar: 20 min/week over"})
         response = client.post("/study/plans/1/activate", headers=AUTH)
-        assert response.status_code == 409
-        assert "20 more min/week" in response.json()["detail"]
+        assert response.status_code == 200
+        assert response.json()["fit_note"] == "Guitar: 20 min/week over"
 
     def test_invalid_transition_is_409(self, client, plan_service):
         plan_service.complete_plan.side_effect = InvalidPlanTransitionError(1, "backlog", "complete")

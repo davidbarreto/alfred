@@ -10,6 +10,32 @@ const MAX_SPEED = 200;
 const VIEWS = { both: 1, score: 2, tab: 3 };  // alphaTab StaveProfile: ScoreTab, Score, Tab
 const VIEW_KEY = 'study.scoreView';
 
+// ---- audio on phones ----------------------------------------------------------------------------------------
+// iOS mutes Web Audio (the score player and the metronome) while the ring/silent switch is on silent, until the page
+// counts as a media player: then it plays like a music app. Called from the tap that starts playback.
+let unlocked = false;
+
+function silentWav() {
+  const samples = 800;  // 0.1 s of silence, 8 kHz mono 8-bit
+  const view = new DataView(new ArrayBuffer(44 + samples));
+  const text = (offset, value) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, 36 + samples, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  text(36, 'data'); view.setUint32(40, samples, true);
+  for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+}
+
+function unlockAudio() {
+  if (unlocked) return;
+  unlocked = true;
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';  // Safari 16.4+
+  const element = new Audio(silentWav());  // older iOS: a media element switches the session to playback
+  element.setAttribute('playsinline', '');
+  element.play().catch(() => {});
+}
+
 // ---- metronome (Web Audio, scheduled ahead so clicks stay steady) --------------------------------------------
 let audio = null;
 
@@ -117,6 +143,7 @@ function setupMetronome(card) {
     } else {
       stopMetronomes();
       active?.view?.api.pause();  // one sound source at a time
+      unlockAudio();
       card.metronome.start();
       card.used = true;
     }
@@ -249,7 +276,7 @@ function setLoopPoint(which) {
 
 function setupBar() {
   if (!bar) return;
-  q('[data-play]').addEventListener('click', () => { stopMetronomes(); active?.view?.api.playPause(); });
+  q('[data-play]').addEventListener('click', () => { unlockAudio(); stopMetronomes(); active?.view?.api.playPause(); });
   bar.querySelectorAll('[data-tempo-step]').forEach((btn) => btn.addEventListener('click', () => stepTempo(Number(btn.dataset.tempoStep))));
   q('[data-loop-a]').addEventListener('click', () => setLoopPoint('loopA'));
   q('[data-loop-b]').addEventListener('click', () => setLoopPoint('loopB'));

@@ -17,8 +17,10 @@
       {% if item.objective %}<br>Goal: {{ item.objective }}{% if item.target is not none %} ({{ item.comparator }} {{ item.target }}{% if item.target_unit %} {{ item.target_unit }}{% endif %}){% endif %}{% endif %}
     </p>
   </div>
-  {% if not item.done or scores %}
   <div class="flex items-center gap-1 shrink-0">
+    {% if not item.retired_at %}
+    <a href="/study/session?plan={{ item.plan_id }}&item={{ item.id }}" class="btn btn-xs btn-ghost text-[#378ADD]" title="Practise it (score, metronome, log)"><i class="ti ti-player-play"></i></a>
+    {% endif %}
     {% if scores %}
     <button onclick="openScore({{ item.id }})" class="btn btn-xs btn-ghost text-gray-500" title="Score and notation"><i class="ti ti-music"></i></button>
     {% endif %}
@@ -34,7 +36,6 @@
     <button onclick="itemAction({{ item.id }}, 'retire', 'Retire this item for good?')" class="btn btn-xs btn-ghost text-gray-400" title="Retire"><i class="ti ti-archive"></i></button>
     {% endif %}
   </div>
-  {% endif %}
 </div>
 {% endfor %}
 {% endmacro %}

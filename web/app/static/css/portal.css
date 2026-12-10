@@ -809,6 +809,8 @@ html[data-theme="dark"] .trip-nav a.trip-nav-warn, html[data-theme="dark"] .trip
 /* alphaTab only adds the elements and classes for the playback overlays; without these rules the cursor, the notes
    being played and a dragged loop range are all invisible. No text selection, so dragging picks beats. */
 .study-score { user-select: none; -webkit-user-select: none; }
+/* The practice bar: the open score's controls, pinned to the bottom of <main> (the portal's scroll container). */
+.practice-bar { position: sticky; bottom: 0.5rem; z-index: 20; box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12); }
 .study-score .at-cursor-bar { background: rgba(55, 138, 221, 0.12); }
 .study-score .at-cursor-beat { background: #378ADD; width: 3px; }
 .study-score .at-selection div { background: rgba(55, 138, 221, 0.22); }

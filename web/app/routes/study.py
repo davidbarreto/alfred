@@ -83,18 +83,61 @@ def _material_text(material: str | None) -> str:
 async def session_page(request: Request):
     """The practice page: today's mixed session, or one track's session (`?track=<id>`, sized to its daily slot),
     with each item's score player or a metronome and one-tap logging."""
-    track = request.query_params.get("track", "")
-    track_id = int(track) if track.isdigit() else None
+    params = request.query_params
+    track_id = int(params["track"]) if params.get("track", "").isdigit() else None
+    plan_id = int(params["plan"]) if params.get("plan", "").isdigit() else None
+    focus_id = int(params["item"]) if params.get("item", "").isdigit() else None
     today = await safe_get("/study/today", params={"track_id": track_id} if track_id else None)
     if today is None and track_id is not None:
         raise HTTPException(status_code=404, detail="Not an active study track")
-    items = [item | {"notes": _material_text(item.get("material"))} for item in (today or {}).get("items", [])]
+    plan = None
+    if plan_id is not None:
+        try:
+            plan = await api.get(f"/study/plans/{plan_id}")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise HTTPException(status_code=404, detail="Study plan not found") from exc
+            raise
+        tracks = await safe_get("/study/tracks", default=[]) or []
+        items = _plan_practice_items(plan, tracks, focus_id)
+    else:
+        items = (today or {}).get("items", [])
+    items = [item | {"notes": _material_text(item.get("material"))} for item in items]
     tabs = [t for t in (today or {}).get("budget", {}).get("tracks", []) if not t.get("paused")]
     return templates.TemplateResponse(request, "study_session.html", {
-        "today": today, "track_id": track_id, "tabs": tabs,
+        "today": today, "track_id": None if plan else track_id, "tabs": tabs, "plan": plan, "focus_id": focus_id,
         "session_items": [i for i in items if not i.get("extra")], "extra_items": [i for i in items if i.get("extra")],
         "kind_label": _KIND_LABEL,
     })
+
+
+def _plan_practice_items(plan: dict, tracks: list[dict], focus_id: int | None) -> list[dict]:
+    """A plan's items shaped as session items: its path-wide items and current unit's (every open item for a plan
+    without units), plus the focused item wherever it sits. Retired and finished items are left out."""
+    track_name = next((t["name"] for t in tracks if t["id"] == plan["track_id"]), "")
+    units = {unit["id"]: unit for unit in plan.get("units") or []}
+
+    def practisable(item: dict) -> bool:
+        if item["id"] == focus_id:
+            return True
+        if item.get("done") or item.get("retired_at"):
+            return False
+        unit = units.get(item.get("unit_id"))
+        return unit is None or unit["status"] == "current"
+
+    result = []
+    for item in plan["items"]:
+        if not practisable(item):
+            continue
+        unit = units.get(item.get("unit_id")) or {}
+        result.append({
+            "item_id": item["id"], "plan_id": plan["id"], "plan_title": plan["title"], "track_id": plan["track_id"],
+            "track_name": track_name, "description": item["description"], "url": item.get("url"), "kind": item["kind"],
+            "role": item.get("role"), "minutes": item["minutes"], "objective": item.get("objective"),
+            "target": item.get("target"), "target_unit": item.get("target_unit"), "material": item.get("material"),
+            "score": item.get("score"), "unit_title": unit.get("title"), "unit_concept": unit.get("concept"),
+        })
+    return result
 
 
 def _log_filters(request: Request) -> dict[str, str]:

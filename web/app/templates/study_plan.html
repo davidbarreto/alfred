@@ -11,7 +11,10 @@
       <p class="text-sm text-gray-600">{{ plan.goal }}</p>
     </div>
     <div class="page-actions">
-      {% if plan.status == 'active' %}<button onclick="openItem({{ plan.id }})" class="btn btn-sm btn-outline">Add item</button>{% endif %}
+      {% if plan.status == 'active' %}
+      <a href="/study/session?plan={{ plan.id }}" class="btn btn-sm btn-primary"><i class="ti ti-player-play"></i>Practice</a>
+      <button onclick="openItem({{ plan.id }})" class="btn btn-sm btn-outline">Add item</button>
+      {% endif %}
       <a href="/study" class="btn btn-sm btn-ghost">Back to study</a>
     </div>
   </div>

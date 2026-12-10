@@ -1,8 +1,14 @@
-// The practice page (/study/session): a score player or a metronome per item, and one-tap logging.
+// The practice page (/study/session): a score per item (driven from one practice bar pinned to the bottom of the
+// screen) or a metronome, and one-tap logging.
 // Logged value (bpm and % items): the card's tempo field. It follows the metronome's BPM (once started), the score's
-// tempo x speed (bpm items, once the score is open) or the speed % (% items with a score), until the user types a
+// playback tempo (bpm items, once the score is open) or the speed % (% items with a score), until the user types a
 // value of their own; clearing the field hands it back. Source: session.
 const { createScore, loadItemScore } = await import('./score-view.js' + new URL(import.meta.url).search);
+
+const MIN_SPEED = 25;
+const MAX_SPEED = 200;
+const VIEWS = { both: 1, score: 2, tab: 3 };  // alphaTab StaveProfile: ScoreTab, Score, Tab
+const VIEW_KEY = 'study.scoreView';
 
 // ---- metronome (Web Audio, scheduled ahead so clicks stay steady) --------------------------------------------
 let audio = null;
@@ -40,17 +46,19 @@ class Metronome {
 }
 
 // ---- per-card state ------------------------------------------------------------------------------------------
-const cards = new Map();  // item id -> { el, metronome, used, view }
-let active = null;  // the card whose score player is mounted (one at a time: each one runs an audio worker)
+const cards = new Map();  // item id -> card state
+const bar = document.getElementById('practice-bar');
+let active = null;  // the card whose score is open (one at a time: each one runs an audio worker)
 
 function state(el) {
   const id = Number(el.dataset.sessionItem);
-  if (!cards.has(id)) cards.set(id, { el, id, metronome: null, used: false, view: null, tempo: null, typed: false });
+  if (!cards.has(id)) {
+    cards.set(id, {
+      el, id, metronome: null, used: false, view: null, tempo: null, typed: false,
+      speed: unitOf({ el }) === '%' ? 70 : 100, beat: null, loopA: null, loopB: null,
+    });
+  }
   return cards.get(id);
-}
-
-function speed(card) {
-  return Number(card.el.querySelector('[data-speed]')?.value || 100);
 }
 
 function unitOf(card) {
@@ -60,8 +68,8 @@ function unitOf(card) {
 function suggested(card) {
   const unit = unitOf(card);
   if (card.el.dataset.score) {
-    if (unit === '%') return speed(card);
-    if (unit === 'bpm' && card.tempo) return Math.round(card.tempo * speed(card) / 100);
+    if (unit === '%') return card.speed;
+    if (unit === 'bpm' && card.tempo) return Math.round(card.tempo * card.speed / 100);
     return null;
   }
   if (unit === 'bpm' && card.used) return card.metronome.bpm;
@@ -85,6 +93,10 @@ function unitLabel(card) {
   return unitOf(card) === '%' ? '%' : ' BPM';
 }
 
+function stopMetronomes() {
+  for (const other of cards.values()) if (other.metronome?.running) { other.metronome.stop(); setTick(other, false); }
+}
+
 // ---- metronome cards -----------------------------------------------------------------------------------------
 function setupMetronome(card) {
   const box = card.el.querySelector('[data-metronome]');
@@ -103,7 +115,7 @@ function setupMetronome(card) {
     if (card.metronome.running) {
       card.metronome.stop();
     } else {
-      for (const other of cards.values()) if (other.metronome?.running) { other.metronome.stop(); setTick(other, false); }
+      stopMetronomes();
       active?.view?.api.pause();  // one sound source at a time
       card.metronome.start();
       card.used = true;
@@ -121,6 +133,144 @@ function setTick(card, running) {
   button.querySelector('i').className = running ? 'ti ti-player-stop' : 'ti ti-player-play';
 }
 
+// ---- the practice bar (drives the open score) ----------------------------------------------------------------
+function q(selector) {
+  return bar.querySelector(selector);
+}
+
+function renderTempo() {
+  if (!active) return;
+  const label = q('[data-tempo-label]');
+  label.textContent = active.tempo
+    ? `${Math.round(active.tempo * active.speed / 100)} BPM · ${active.speed}%`
+    : `${active.speed}%`;
+  showValue(active);
+}
+
+function setSpeed(card, speed) {
+  card.speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed)));
+  if (card.view) card.view.api.playbackSpeed = card.speed / 100;
+  renderTempo();
+}
+
+function stepTempo(step) {
+  if (!active) return;
+  if (!active.tempo) { setSpeed(active, active.speed + step); return; }
+  const bpm = Math.round(active.tempo * active.speed / 100) + step;
+  setSpeed(active, bpm / active.tempo * 100);
+}
+
+function applyControls(card) {
+  const api = card?.view?.api;
+  if (!api) return;
+  api.playbackSpeed = card.speed / 100;
+  api.isLooping = q('[data-loop]').checked;
+  api.metronomeVolume = q('[data-click]').checked ? 1 : 0;
+  api.countInVolume = q('[data-count-in]').checked ? 1 : 0;
+}
+
+function setPlayState(playing) {
+  const play = q('[data-play]');
+  play.querySelector('span').textContent = playing ? 'Pause' : 'Play';
+  play.querySelector('i').className = playing ? 'ti ti-player-pause' : 'ti ti-player-play';
+}
+
+function preferredView() {
+  return localStorage.getItem(VIEW_KEY) in VIEWS ? localStorage.getItem(VIEW_KEY) : 'tab';
+}
+
+function applyView(card, view) {
+  const api = card?.view?.api;
+  if (!api) return;
+  api.settings.display.staveProfile = VIEWS[view];
+  api.updateSettings();
+  api.render();
+}
+
+// The stringed tracks first: a file's first track is often vocals or a melody line (rests where the guitar plays).
+function fillTracks(card, score) {
+  const select = q('[data-track]');
+  select.innerHTML = '';
+  score.tracks.forEach((track, index) => {
+    const option = document.createElement('option');
+    option.value = index;
+    option.textContent = track.name || `Track ${index + 1}`;
+    select.append(option);
+  });
+  const many = score.tracks.length > 1;
+  q('[data-track-box]').classList.toggle('hidden', !many);
+  q('[data-solo-box]').classList.toggle('hidden', !many);
+  q('[data-solo]').checked = false;
+  const first = score.tracks.findIndex((track) => track.staves.some((staff) => staff.isStringed));
+  select.value = String(Math.max(0, first));
+  if (first > 0) card.view.api.renderTracks([score.tracks[first]]);
+}
+
+function selectedTrack(card) {
+  return card.view?.api.score?.tracks[Number(q('[data-track]').value)] ?? null;
+}
+
+function applySolo(card) {
+  const api = card?.view?.api;
+  const track = selectedTrack(card);
+  if (!api || !track) return;
+  api.changeTrackSolo(api.score.tracks, false);
+  if (q('[data-solo]').checked) api.changeTrackSolo([track], true);
+}
+
+function clearLoop(card) {
+  card.loopA = null;
+  card.loopB = null;
+  const api = card.view?.api;
+  if (api) { api.clearPlaybackRangeHighlight(); api.playbackRange = null; }
+  q('[data-loop]').checked = false;
+  applyControls(card);
+  renderLoop(card);
+}
+
+function renderLoop(card) {
+  q('[data-loop-a]').classList.toggle('btn-active', card.loopA !== null);
+  q('[data-loop-b]').classList.toggle('btn-active', card.loopB !== null);
+}
+
+function setLoopPoint(which) {
+  const card = active;
+  if (!card?.view || !card.beat) return;
+  card[which] = card.beat;
+  if (card.loopA && card.loopB) {
+    const { api } = card.view;
+    api.highlightPlaybackRange(card.loopA, card.loopB);  // alphaTab swaps them when B comes first
+    api.applyPlaybackRangeFromHighlight();
+    q('[data-loop]').checked = true;
+    applyControls(card);
+  }
+  renderLoop(card);
+}
+
+function setupBar() {
+  if (!bar) return;
+  q('[data-play]').addEventListener('click', () => { stopMetronomes(); active?.view?.api.playPause(); });
+  bar.querySelectorAll('[data-tempo-step]').forEach((btn) => btn.addEventListener('click', () => stepTempo(Number(btn.dataset.tempoStep))));
+  q('[data-loop-a]').addEventListener('click', () => setLoopPoint('loopA'));
+  q('[data-loop-b]').addEventListener('click', () => setLoopPoint('loopB'));
+  q('[data-loop-clear]').addEventListener('click', () => active && clearLoop(active));
+  bar.querySelectorAll('[data-loop], [data-click], [data-count-in]').forEach((el) => el.addEventListener('change', () => applyControls(active)));
+  const view = q('[data-view]');
+  view.value = preferredView();
+  view.addEventListener('change', () => { localStorage.setItem(VIEW_KEY, view.value); applyView(active, view.value); });
+  q('[data-track]').addEventListener('change', () => {
+    const track = selectedTrack(active);
+    if (track) { active.view.api.renderTracks([track]); applySolo(active); }
+  });
+  q('[data-solo]').addEventListener('change', () => applySolo(active));
+  q('[data-bar-close]').addEventListener('click', () => active && unmount(active));
+  q('[data-bar-more]').addEventListener('click', (e) => {
+    const open = q('[data-bar-options]').classList.toggle('hidden') === false;
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    e.currentTarget.querySelector('i').className = open ? 'ti ti-chevron-down' : 'ti ti-chevron-up';
+  });
+}
+
 // ---- score cards ---------------------------------------------------------------------------------------------
 function setOpenLabel(card, open) {
   card.el.querySelector('[data-open-score] span').textContent = open ? 'Close score' : 'Open score';
@@ -130,36 +280,47 @@ function unmount(card) {
   setOpenLabel(card, false);
   card.view?.api.destroy();
   card.view = null;
+  card.beat = null;
+  card.loopA = null;
+  card.loopB = null;
   const box = card.el.querySelector('[data-score-view]');
   box.innerHTML = '';
   box.classList.add('hidden');
-  card.el.querySelector('[data-play]').classList.add('hidden');
-  card.el.querySelector('[data-player-hint]').classList.add('hidden');
+  if (active === card) { active = null; bar.classList.add('hidden'); }
 }
 
 async function mount(card) {
   if (active && active !== card) unmount(active);
-  for (const other of cards.values()) if (other.metronome?.running) { other.metronome.stop(); setTick(other, false); }
+  stopMetronomes();
   active = card;
   setOpenLabel(card, true);
   const box = card.el.querySelector('[data-score-view]');
   box.classList.remove('hidden');
-  const play = card.el.querySelector('[data-play]');
-  play.classList.remove('hidden');
-  play.disabled = true;
-  card.el.querySelector('[data-player-hint]').classList.remove('hidden');
+  q('[data-bar-title]').textContent = card.el.querySelector('.card-body p').textContent.trim();
+  q('[data-play]').disabled = true;
+  q('[data-loop]').checked = false;
+  setPlayState(false);
+  renderLoop(card);
+  renderTempo();
+  bar.classList.remove('hidden');
   try {
-    card.view = await createScore(box, { player: true });
+    card.view = await createScore(box, { player: true, scrollElement: document.querySelector('main') });
     const { api } = card.view;
-    api.scoreLoaded.on((score) => { card.tempo = score.tempo; showValue(card); });
-    api.playerReady.on(() => { play.disabled = false; applyControls(card); });
-    api.playbackRangeChanged.on((e) => {  // a dragged passage loops by default; clearing it unticks Loop
-      card.el.querySelector('[data-loop]').checked = Boolean(e.playbackRange);
-      applyControls(card);
+    api.settings.display.staveProfile = VIEWS[preferredView()];
+    api.updateSettings();
+    api.scoreLoaded.on((score) => {
+      card.tempo = score.tempo;
+      fillTracks(card, score);
+      renderTempo();
     });
-    api.playerStateChanged.on((e) => {
-      play.querySelector('span').textContent = e.state === 1 ? 'Pause' : 'Play';
-      play.querySelector('i').className = e.state === 1 ? 'ti ti-player-pause' : 'ti ti-player-play';
+    api.playerReady.on(() => { q('[data-play]').disabled = false; applyControls(card); });
+    api.playerStateChanged.on((e) => { if (active === card) setPlayState(e.state === 1); });
+    api.playedBeatChanged.on((beat) => { card.beat = beat; });
+    api.beatMouseDown.on((beat) => { card.beat = beat; });
+    api.playbackRangeChanged.on((e) => {  // a dragged passage loops by default; clearing it unticks Loop
+      if (active !== card) return;
+      q('[data-loop]').checked = Boolean(e.playbackRange);
+      applyControls(card);
     });
     await loadItemScore(card.view, card.id);
   } catch (e) {
@@ -167,27 +328,10 @@ async function mount(card) {
   }
 }
 
-function applyControls(card) {
-  const api = card.view?.api;
-  if (!api) return;
-  api.playbackSpeed = speed(card) / 100;
-  api.isLooping = card.el.querySelector('[data-loop]').checked;
-  api.metronomeVolume = card.el.querySelector('[data-click]').checked ? 1 : 0;
-  api.countInVolume = card.el.querySelector('[data-count-in]').checked ? 1 : 0;
-}
-
 function setupPlayer(card) {
   const box = card.el.querySelector('[data-player]');
   if (!box) return;
   box.querySelector('[data-open-score]').addEventListener('click', () => (card.view ? unmount(card) : mount(card)));
-  box.querySelector('[data-play]').addEventListener('click', () => card.view?.api.playPause());
-  const slider = box.querySelector('[data-speed]');
-  slider.addEventListener('input', () => {
-    box.querySelector('[data-speed-label]').textContent = `${slider.value}%`;
-    applyControls(card);
-    showValue(card);
-  });
-  box.querySelectorAll('[data-loop], [data-click], [data-count-in]').forEach((el) => el.addEventListener('change', () => applyControls(card)));
   showValue(card);
 }
 
@@ -204,7 +348,7 @@ async function post(url, body) {
 function finish(card, text) {
   card.metronome?.stop();
   setTick(card, false);
-  if (card.view) { card.view.api.stop(); }
+  if (card.view) card.view.api.stop();
   card.el.classList.add('opacity-50');
   card.el.querySelectorAll('[data-log], [data-skip], [data-value-input]').forEach((b) => { b.disabled = true; });
   card.el.querySelector('[data-done-label]').textContent = text;
@@ -237,9 +381,26 @@ function setupLogging(card) {
   });
 }
 
+// Leaving the page (another tab, the phone's lock screen) pauses everything, so nothing plays when it comes back.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  active?.view?.api.pause();
+  stopMetronomes();
+});
+
+setupBar();
 document.querySelectorAll('[data-session-item]').forEach((el) => {
   const card = state(el);
   setupMetronome(card);
   setupPlayer(card);
   setupLogging(card);
 });
+
+// An item opened from a plan (?item=) or a /study link (#session-item-<id>): scroll to it and open its score.
+const hashId = Number((location.hash.match(/^#session-item-(\d+)$/) || [])[1]);
+const focus = document.querySelector('[data-focus]') || (hashId ? document.getElementById(`session-item-${hashId}`) : null);
+if (focus) {
+  focus.scrollIntoView({ block: 'start' });
+  const card = state(focus);
+  if (card.el.dataset.score) mount(card);
+}

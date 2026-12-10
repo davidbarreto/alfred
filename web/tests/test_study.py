@@ -505,6 +505,62 @@ class TestSessionPage:
         mock_api["get"].side_effect = _status_error("GET", "/study/today", 404, "Not an active study track")
         assert client.get("/study/session?track=9").status_code == 404
 
+    def _plan_with_units(self):
+        units = [
+            {"id": 10, "plan_id": 1, "position": 0, "title": "Arpeggios", "concept": "Chord tones", "material": None,
+             "objective": "Clean", "status": "current"},
+            {"id": 11, "plan_id": 1, "position": 1, "title": "Sweeps", "concept": None, "material": None,
+             "objective": "Even", "status": "locked"},
+        ]
+        items = [
+            _item(1, "Warm-up", kind="drill", unit_id=None, target_unit="bpm", score="theory"),
+            _item(2, "Am7 arpeggio", kind="drill", unit_id=10, score="theory"),
+            _item(3, "Sweep evenness", kind="drill", unit_id=11),
+            _item(4, "Old drill", kind="drill", unit_id=None, retired_at="2026-12-01T10:00:00"),
+        ]
+        return _plan(1, "Picking economy", items=items) | {"units": units}
+
+    def _serve_plan(self, mock_api, plan):
+        answers = {"/study/today": self._today(), "/study/plans/1": plan, "/study/tracks": [{"id": 1, "name": "Guitar"}]}
+
+        async def get(path, params=None):
+            if path not in answers:
+                raise _status_error("GET", path, 404, "Study plan not found")
+            return answers[path]
+        mock_api["get"].side_effect = get
+
+    def test_plan_mode_lists_path_wide_and_current_unit_items(self, client, mock_api):
+        self._serve_plan(mock_api, self._plan_with_units())
+        text = client.get("/study/session?plan=1").text
+        assert "Practising" in text and 'href="/study/plans/1"' in text
+        assert 'data-session-item="1"' in text and 'data-session-item="2"' in text
+        assert 'data-session-item="3"' not in text  # a locked unit
+        assert 'data-session-item="4"' not in text  # retired
+        assert "Chord tones" in text and "data-focus" not in text
+        assert 'id="practice-bar"' in text
+
+    def test_plan_mode_focuses_the_chosen_item_even_in_a_locked_unit(self, client, mock_api):
+        self._serve_plan(mock_api, self._plan_with_units())
+        text = client.get("/study/session?plan=1&item=3").text
+        assert 'data-session-item="3" data-focus' in text
+
+    def test_unknown_plan_is_404(self, client, mock_api):
+        self._serve_plan(mock_api, self._plan_with_units())
+        assert client.get("/study/session?plan=9").status_code == 404
+
+    def test_score_cards_use_the_practice_bar(self, client, mock_api):
+        self._serve(mock_api, self._today())
+        text = client.get("/study/session").text
+        for control in ("data-play", "data-tempo-step", "data-loop-a", "data-loop-b", "data-view", "data-track"):
+            assert control in text, control
+        assert "data-speed" not in text  # the per-card speed slider is gone
+
+    def test_plan_card_and_plan_page_link_the_practice(self, client, mock_api):
+        _serve(mock_api, _overview(active=[_plan(1, "Picking", items=[_item(2, "Spider", kind="drill")])]), _today())
+        text = client.get("/study").text
+        assert 'href="/study/session?plan=1"' in text
+        assert 'href="/study/session?plan=1&item=2"' in text
+
     def test_study_page_links_the_session_page(self, client, mock_api):
         _serve(mock_api, _overview(), _today())
         assert 'href="/study/session"' in client.get("/study").text

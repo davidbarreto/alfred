@@ -3,7 +3,7 @@
 {% block title %}Practice{% endblock %}
 
 {% macro practice_card(item) %}
-<div class="card bg-white" id="session-item-{{ item.item_id }}" data-session-item="{{ item.item_id }}"
+<div class="card bg-white" id="session-item-{{ item.item_id }}" data-session-item="{{ item.item_id }}"{% if focus_id == item.item_id %} data-focus{% endif %}
      data-target-unit="{{ item.target_unit or '' }}" data-target="{{ item.target if item.target is not none else '' }}"
      data-score="{{ item.score or '' }}">
   <div class="card-body p-4 space-y-3">
@@ -27,17 +27,7 @@
 
     {% if item.score %}
     <div class="space-y-2" data-player>
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-sm btn-outline" data-open-score><i class="ti ti-music"></i><span>Open score</span></button>
-        <button type="button" class="btn btn-sm btn-outline hidden" data-play disabled><i class="ti ti-player-play"></i><span>Play</span></button>
-        <label class="flex items-center gap-2 text-xs text-gray-500">Speed
-          <input type="range" min="25" max="150" step="5" value="{{ 100 if item.target_unit != '%' else 70 }}" class="range range-xs w-28" data-speed>
-          <span class="w-10" data-speed-label>{{ 100 if item.target_unit != '%' else 70 }}%</span></label>
-        <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-loop>Loop selection</label>
-        <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-click checked>Metronome</label>
-        <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-count-in checked>Count-in</label>
-      </div>
-      <p class="text-xs text-gray-400 hidden" data-player-hint>Click a note to start from there. Drag across notes to choose a passage: it loops while Loop is ticked; click once to clear it.</p>
+      <button type="button" class="btn btn-sm btn-outline" data-open-score><i class="ti ti-music"></i><span>Open score</span></button>
       <div class="study-score rounded border border-gray-200 overflow-x-auto hidden" data-score-view></div>
     </div>
     {% else %}
@@ -80,7 +70,7 @@
   </div>
 
   <div class="scroll-row gap-2">
-    <a href="/study/session" class="btn btn-sm {{ 'btn-active' if not track_id else 'btn-ghost' }}">Today</a>
+    <a href="/study/session" class="btn btn-sm {{ 'btn-active' if not track_id and not plan else 'btn-ghost' }}">Today</a>
     {% for t in tabs %}<a href="/study/session?track={{ t.track_id }}" class="btn btn-sm {{ 'btn-active' if track_id == t.track_id else 'btn-ghost' }}">{{ t.name }}</a>{% endfor %}
   </div>
 
@@ -88,14 +78,16 @@
   <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">The session is unavailable right now.</p></div></div>
   {% else %}
   <p class="text-sm text-gray-600">
-    {% if track_id %}
+    {% if plan %}
+    Practising <a href="/study/plans/{{ plan.id }}" class="underline">{{ plan.title }}</a>: its path-wide items and the current unit. Anything you log counts against the track's share.
+    {% elif track_id %}
     {{ today.slot_minutes }} min a day for this track{% if session_items %} · {{ today.minutes }} min below{% endif %}. Practising off-plan is fine: it counts against the track's share.
     {% elif today.mode == 'none' %}No practice today: {{ today.reason }}. Pick a track above to practise anyway.
     {% else %}{% if session_items %}~{{ today.minutes }} min today{% endif %}{% if today.reason %} · {{ today.reason }}{% endif %}
     {% endif %}
   </p>
   {% if session_items or extra_items %}
-  <p class="text-xs text-gray-500" id="session-how">Per item: open the score or start the metronome, play, set the tempo you played cleanly, then tap Done (Hard or Easy if it felt that way).</p>
+  <p class="text-xs text-gray-500" id="session-how">Per item: open the score (its controls stay at the bottom of the screen) or start the metronome, play, set the tempo you played cleanly, then tap Done (Hard or Easy if it felt that way).</p>
   {% endif %}
   {% if not session_items and not extra_items %}
   <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Nothing due to practise{% if track_id %} in this track{% endif %} today.</p></div></div>
@@ -106,6 +98,46 @@
   <div class="space-y-3">{% for item in extra_items %}{{ practice_card(item) }}{% endfor %}</div>
   {% endif %}
   {% endif %}
+
+  <div class="practice-bar card bg-white hidden" id="practice-bar">
+    <div class="card-body p-3 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-900 truncate min-w-0" data-bar-title></p>
+        <button type="button" class="btn btn-xs btn-ghost shrink-0" data-bar-close title="Close the score"><i class="ti ti-x"></i></button>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" class="btn btn-sm btn-primary" data-play disabled><i class="ti ti-player-play"></i><span class="hidden sm:inline">Play</span></button>
+        <div class="flex items-center" title="Playback tempo">
+          <button type="button" class="btn btn-xs btn-ghost" data-tempo-step="-5">−5</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-tempo-step="-1">−1</button>
+          <span class="text-sm font-medium text-center whitespace-nowrap px-1" data-tempo-label></span>
+          <button type="button" class="btn btn-xs btn-ghost" data-tempo-step="1">+1</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-tempo-step="5">+5</button>
+        </div>
+        <div class="flex items-center gap-1" title="Loop a passage: tap a note, then A; tap the last note, then B">
+          <button type="button" class="btn btn-xs btn-outline" data-loop-a>A</button>
+          <button type="button" class="btn btn-xs btn-outline" data-loop-b>B</button>
+          <label class="flex items-center gap-1 text-xs text-gray-500"><input type="checkbox" class="checkbox checkbox-xs" data-loop>Loop</label>
+          <button type="button" class="btn btn-xs btn-ghost text-gray-500" data-loop-clear>Clear</button>
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost text-gray-500 ml-auto" data-bar-more aria-expanded="false">More <i class="ti ti-chevron-up"></i></button>
+      </div>
+      <div class="hidden space-y-2" data-bar-options>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-gray-500">
+        <label class="flex items-center gap-1"><input type="checkbox" class="checkbox checkbox-xs" data-click checked>Metronome</label>
+        <label class="flex items-center gap-1"><input type="checkbox" class="checkbox checkbox-xs" data-count-in checked>Count-in</label>
+        <label class="flex items-center gap-1">View
+          <select class="select select-bordered select-xs" data-view>
+            <option value="tab">Tab</option><option value="score">Notation</option><option value="both">Both</option>
+          </select></label>
+        <label class="flex items-center gap-1 hidden" data-track-box>Track
+          <select class="select select-bordered select-xs max-w-[12rem]" data-track></select></label>
+        <label class="flex items-center gap-1 hidden" data-solo-box><input type="checkbox" class="checkbox checkbox-xs" data-solo>Only this track</label>
+      </div>
+      <p class="text-xs text-gray-400" data-bar-hint>Tap a note to start from there. To loop a passage, tap its first note and A, its last note and B (on a computer you can also drag across it).</p>
+      </div>
+    </div>
+  </div>
 </div>
 <script type="module" src="/static/js/study-session.js?v={{ static_version }}"></script>
 {% endblock %}

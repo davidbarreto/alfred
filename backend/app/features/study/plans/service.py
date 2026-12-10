@@ -4,7 +4,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.study.budget.service import StudyBudgetService
 from app.features.study.plans.repository import PlanHasLogsError, StudyPlanRepository
-from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanFilters, StudyPlanRead, StudyPlansOverview
+from app.features.study.plans.schemas import (
+    StudyPlanCreate,
+    StudyPlanFilters,
+    StudyPlanRead,
+    StudyPlansOverview,
+    StudyPlanUpdate,
+)
 from app.features.study.scheduling import units as unit_rules
 from app.features.study.scores.service import delete_score_files
 from app.features.study.units.schemas import StudyPathCreate
@@ -100,6 +106,16 @@ class StudyPlanService:
             raise PlanDoesNotFitError(note)
         orm = await self._activate(orm)
         logger.info("Study plan activated: id=%d title=%r", orm.id, orm.title)
+        return StudyPlanRead.model_validate(orm)
+
+    async def update_plan(self, plan_id: int, data: StudyPlanUpdate) -> StudyPlanRead | None:
+        orm = await self._repo.get_plan(plan_id)
+        if orm is None:
+            logger.debug("Study plan update: id=%d not found", plan_id)
+            return None
+        changes = {key: value for key, value in data.model_dump(exclude_unset=True).items() if value is not None}
+        orm = await self._repo.update_plan(orm, changes)
+        logger.info("Study plan updated: id=%d fields=%s", plan_id, list(changes))
         return StudyPlanRead.model_validate(orm)
 
     async def complete_plan(self, plan_id: int) -> StudyPlanRead | None:

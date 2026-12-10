@@ -22,56 +22,55 @@
   {% if plan.completion_suggested %}
   <div class="card bg-white">
     <div class="card-body p-4 action-row">
-      <p class="text-sm text-green-700">{% if units %}Every unit is done.{% else %}Every item is done or reached.{% endif %} The goal looks reached: complete this plan?</p>
+      <p class="text-sm text-green-700">{% if steps %}Every step is passed.{% else %}Every item is done or reached.{% endif %} The goal looks reached: complete this plan?</p>
       <button onclick="planAction({{ plan.id }}, 'complete')" class="btn btn-xs btn-outline">Complete plan</button>
     </div>
   </div>
   {% endif %}
 
-  {% if units %}
-  <div class="card bg-white">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Whole path</h2>
-      <p class="text-xs text-gray-500">{{ plan.status }} · {{ plan.priority }} priority · {{ units | length }} unit(s) · active in every unit</p>
-      {% if path_items %}
-      <div class="divide-y divide-gray-100">{{ item_rows(path_items, kind_label, cadence_labels, scores=True) }}</div>
-      {% else %}
-      <p class="text-sm text-gray-400">No path-wide items.</p>
-      {% endif %}
-    </div>
-  </div>
-
+  {% if steps %}
+  {% macro step_body(step) %}
+  {% set unit = step.unit %}
+  {% if unit.concept %}<p class="text-sm text-gray-700 whitespace-pre-line"><span class="font-medium">Idea:</span> {{ unit.concept }}</p>{% endif %}
+  {% if unit.material %}<p class="text-xs text-gray-600 whitespace-pre-line">{{ unit.material }}</p>{% endif %}
+  <p class="text-xs text-gray-500 mt-2">What you do in this step</p>
+  <div class="divide-y divide-gray-100">{{ item_rows(step['items'], kind_label, cadence_labels, scores=True, id_prefix='step-%d-item-' % unit.id) }}</div>
+  {% endmacro %}
   <div class="card bg-white">
     <div class="card-body p-5 space-y-3">
-      <h2 class="text-sm font-semibold text-gray-900">Units</h2>
-      {% for unit in units %}
-      {% if unit.status == 'current' %}
-      <div class="study-unit-current rounded-lg border border-gray-200 border-l-4 p-3 space-y-2" id="unit-{{ unit.id }}">
-        <div class="action-row">
-          <p class="text-sm font-medium"><i class="ti ti-player-play text-xs mr-1"></i>{{ loop.index }}. {{ unit.title }} <span class="text-xs text-gray-500 font-normal">current{% if unit.started_at %} since {{ unit.started_at[:10] }}{% endif %}</span></p>
-          <button onclick="unitReached({{ unit.id }})" class="btn btn-xs btn-outline">Reached</button>
-        </div>
-        {% if unit.concept %}<p class="text-sm text-gray-700 whitespace-pre-line">{{ unit.concept }}</p>{% endif %}
-        {% if unit.material %}<p class="text-xs text-gray-600 whitespace-pre-line">{{ unit.material }}</p>{% endif %}
-        <p class="text-xs text-gray-500">Objective: {{ unit.objective }}</p>
-        <div class="divide-y divide-gray-100">{{ item_rows(unit_items.get(unit.id, []), kind_label, cadence_labels, scores=True) }}</div>
+      <div>
+        <h2 class="text-sm font-semibold text-gray-900">Steps</h2>
+        <p class="text-xs text-gray-500">{{ plan.status }} · {{ plan.priority }} priority ·
+          {% if current_step %}step {{ current_step }} of {{ steps | length }}{% else %}{{ steps | length }} step(s){% endif %}.
+          One step at a time: pass its goal and the next one opens.</p>
       </div>
-      {% else %}
-      <details class="rounded-lg border border-gray-200 p-3" id="unit-{{ unit.id }}">
-        <summary class="text-sm cursor-pointer {% if unit.status == 'done' %}text-gray-500{% endif %}">
-          {% if unit.status == 'done' %}<i class="ti ti-circle-check text-green-600 mr-1"></i>{% else %}<i class="ti ti-lock text-gray-400 mr-1"></i>{% endif %}
-          {{ loop.index }}. {{ unit.title }}
-          <span class="text-xs text-gray-400">{{ unit.status }}{% if unit.done_at %} {{ unit.done_at[:10] }}{% endif %} · {{ unit_items.get(unit.id, []) | length }} item(s)</span>
-        </summary>
-        <div class="mt-2 space-y-2">
-          {% if unit.concept %}<p class="text-sm text-gray-700 whitespace-pre-line">{{ unit.concept }}</p>{% endif %}
-          {% if unit.material %}<p class="text-xs text-gray-600 whitespace-pre-line">{{ unit.material }}</p>{% endif %}
-          <p class="text-xs text-gray-500">Objective: {{ unit.objective }}</p>
-          <div class="divide-y divide-gray-100">{{ item_rows(unit_items.get(unit.id, []), kind_label, cadence_labels, scores=True) }}</div>
+      <ol class="study-steps space-y-3">
+      {% for step in steps %}
+      {% set unit = step.unit %}
+      <li class="study-step study-step-{{ unit.status }}" id="unit-{{ unit.id }}">
+        <span class="study-step-marker" aria-hidden="true">{% if unit.status == 'done' %}<i class="ti ti-check"></i>{% elif unit.status == 'locked' %}<i class="ti ti-lock"></i>{% else %}{{ loop.index }}{% endif %}</span>
+        {% if unit.status == 'current' %}
+        <div class="study-unit-current rounded-lg border border-gray-200 border-l-4 p-3 space-y-2">
+          <div class="action-row">
+            <p class="text-sm font-medium">Step {{ loop.index }}: {{ unit.title }} <span class="text-xs text-gray-500 font-normal">you are here{% if unit.started_at %} since {{ unit.started_at[:10] }}{% endif %}</span></p>
+            <button onclick="unitReached({{ unit.id }})" class="btn btn-xs btn-outline">Step passed</button>
+          </div>
+          <p class="text-sm"><span class="font-medium">To pass:</span> {{ unit.objective }}</p>
+          {{ step_body(step) }}
         </div>
-      </details>
-      {% endif %}
+        {% else %}
+        <details class="rounded-lg border border-gray-200 p-3">
+          <summary class="text-sm cursor-pointer {% if unit.status == 'done' %}text-gray-500{% endif %}">
+            Step {{ loop.index }}: {{ unit.title }}
+            <span class="text-xs text-gray-400">{% if unit.status == 'done' %}passed{% if unit.done_at %} {{ unit.done_at[:10] }}{% endif %}{% else %}next up{% endif %} · {{ step['items'] | length }} item(s)</span>
+            <span class="block text-xs text-gray-500 font-normal">To pass: {{ unit.objective }}</span>
+          </summary>
+          <div class="mt-2 space-y-2">{{ step_body(step) }}</div>
+        </details>
+        {% endif %}
+      </li>
       {% endfor %}
+      </ol>
     </div>
   </div>
   {% else %}

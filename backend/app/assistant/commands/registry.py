@@ -855,6 +855,13 @@ COMMAND_DEFINITIONS = {
             "requires_args": True,
             "arg_keys": ["title"],
         },
+        "plan_update": {
+            "description": "Change a study plan (id): --title, --goal, --priority low|medium|high, --tags (replaces them)",
+            "aliases": ["/studyplanedit"],
+            "flags": {"--title": "title", "--goal": "goal", **FLAG_PRIORITY, **FLAG_TAGS},
+            "requires_args": True,
+            "arg_keys": ["plan"],
+        },
         "plan_action": {
             "description": "Activate, complete or abandon a study plan: plan id, then activate|complete|abandon",
             "aliases": ["/studyplan"],

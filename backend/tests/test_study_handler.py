@@ -356,6 +356,22 @@ class TestPaths:
         await handle_study("unit_reorder", {"plan": "3", "units": "12, 14,13"}, services)
         assert services.units.reorder_units.await_args.args == (3, [12, 14, 13])
 
+    async def test_plan_update_changes_goal_and_tags(self, services):
+        services.plans.update_plan.return_value = _plan(3, "Glasgow Kiss")
+        result = await handle_study("plan_update", {"plan": "3", "goal": "Song at 80%", "tags": "guitar, songs"}, services)
+        plan_id, data = services.plans.update_plan.await_args.args
+        assert plan_id == 3 and data.goal == "Song at 80%" and data.tags == ["guitar", "songs"] and data.title is None
+        assert "Glasgow Kiss" in result["message"]
+
+    async def test_plan_update_needs_a_change_and_a_known_plan(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("plan_update", {"plan": "3"}, services)
+        assert exc.value.status_code == 400
+        services.plans.update_plan.return_value = None
+        with pytest.raises(HTTPException) as exc:
+            await handle_study("plan_update", {"plan": "3", "title": "x"}, services)
+        assert exc.value.status_code == 404
+
     async def test_unit_update_and_delete(self, services):
         services.units.update_unit.return_value = _unit(7)
         await handle_study("unit_update", {"unit": "7", "objective": "clean at 110"}, services)

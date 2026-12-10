@@ -804,6 +804,18 @@ html[data-theme="dark"] .trip-nav a.trip-nav-warn, html[data-theme="dark"] .trip
 
 /* Study: the current path unit and alphaTab score views (alphaTab paints its own glyph colours from the theme). */
 .study-unit-current { border-left-color: #378ADD; }
+/* A path's steps: a numbered marker per step on a vertical line, so the path reads as an evolution. */
+.study-steps { position: relative; list-style: none; padding: 0; margin: 0; }
+.study-step { position: relative; padding-left: 2.25rem; }
+.study-step:not(:last-child)::before { content: ""; position: absolute; left: 0.75rem; top: 1.75rem; bottom: -0.75rem; width: 2px; background: var(--gray-200); }
+.study-step-marker { position: absolute; left: 0; top: 0.5rem; width: 1.5rem; height: 1.5rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 600; color: #6B7280; background: #F3F4F6; }
+.study-step-current .study-step-marker { color: #FFFFFF; background: #378ADD; }
+.study-step-done .study-step-marker { color: #15803D; background: #DCFCE7; }
+.study-every-step { color: #1D4ED8; background: #DBEAFE; }
+html[data-theme="dark"] .study-step-marker { color: #9CA3AF; background: #26272B; }
+html[data-theme="dark"] .study-step-done .study-step-marker { color: #86EFAC; background: #14301F; }
+html[data-theme="dark"] .study-step-current .study-step-marker { color: #FFFFFF; background: #378ADD; }
+html[data-theme="dark"] .study-every-step { color: #93C5FD; background: #172A45; }
 .study-score { min-height: 4rem; }
 .study-score .at-surface { max-width: 100%; }
 /* alphaTab only adds the elements and classes for the playback overlays; without these rules the cursor, the notes

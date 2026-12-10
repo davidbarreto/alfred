@@ -19,6 +19,7 @@ from app.features.study.plans.schemas import (
     StudyPlanItemRead,
     StudyPlanItemUpdate,
     StudyPlanRead,
+    StudyPlanUpdate,
 )
 from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError, StudyPlanService
 from app.features.study.today.schemas import StudyBudgetRead, StudyTodayRead
@@ -349,6 +350,18 @@ async def _dispatch(command: str, arguments: dict[str, Any], services: StudyServ
         plan = await services.plans.create_plan(data)
         note = f" Waiting in the backlog: {plan.fit_note}" if plan.status == "backlog" and plan.fit_note else ""
         return {"id": plan.id, "status": plan.status, "message": f"Plan #{plan.id} {plan.title} is {plan.status}.{note}"}
+
+    if command == "plan_update":
+        plan_id = _plan_id(arguments)
+        fields = {key: value for key in ("title", "goal", "priority") if (value := _text(arguments, key)) is not None}
+        if (tags := _text(arguments, "tags")) is not None:
+            fields["tags"] = parse_tags(tags)
+        if not fields:
+            raise _bad_request("Nothing to change: give --title, --goal, --priority or --tags")
+        plan = await services.plans.update_plan(plan_id, build_model(StudyPlanUpdate, **fields))
+        if plan is None:
+            raise _plan_not_found(plan_id)
+        return {"id": plan.id, "message": f"Updated plan #{plan.id} {plan.title}"}
 
     if command == "plan_action":
         plan_id = _int(arguments, "plan")

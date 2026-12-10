@@ -20,7 +20,7 @@
       </div>
     </div>
     {% if item.unit_concept %}
-    <details class="text-sm"><summary class="text-xs text-gray-500 cursor-pointer">The unit's concept</summary>
+    <details class="text-sm"><summary class="text-xs text-gray-500 cursor-pointer">This step's idea</summary>
       <p class="mt-1 text-gray-700 whitespace-pre-line">{{ item.unit_concept }}</p></details>
     {% endif %}
     {% if item.notes %}<p class="text-sm text-gray-700 whitespace-pre-line">{{ item.notes }}</p>{% endif %}
@@ -79,7 +79,7 @@
   {% else %}
   <p class="text-sm text-gray-600">
     {% if plan %}
-    Practising <a href="/study/plans/{{ plan.id }}" class="underline">{{ plan.title }}</a>: its path-wide items and the current unit. Anything you log counts against the track's share.
+    Practising <a href="/study/plans/{{ plan.id }}" class="underline">{{ plan.title }}</a>: everything in its current step. Anything you log counts against the track's share.
     {% elif track_id %}
     {{ today.slot_minutes }} min a day for this track{% if session_items %} · {{ today.minutes }} min below{% endif %}. Practising off-plan is fine: it counts against the track's share.
     {% elif today.mode == 'none' %}No practice today: {{ today.reason }}. Pick a track above to practise anyway.

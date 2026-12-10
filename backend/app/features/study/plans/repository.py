@@ -120,6 +120,15 @@ class StudyPlanRepository:
         await self._session.commit()
         return await self.get_plan(plan.id)
 
+    async def update_plan(self, plan: StudyPlan, changes: dict) -> StudyPlan:
+        tags = changes.pop("tags", None)
+        for name, value in changes.items():
+            setattr(plan, name, value)
+        if tags is not None:
+            plan.tags = await self._tags.resolve_tags(tags)
+        await self._session.commit()
+        return await self.get_plan(plan.id)
+
     async def set_status(self, plan: StudyPlan, status: str) -> StudyPlan:
         now = datetime.datetime.now(datetime.timezone.utc)
         plan.status = status

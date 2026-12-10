@@ -132,6 +132,22 @@ class TestTransitions:
         assert response.json()["status"] == "abandoned"
 
 
+class TestUpdatePlan:
+    def test_patch_passes_only_the_fields_sent(self, client, plan_service):
+        plan_service.update_plan.return_value = _plan()
+        response = client.patch("/study/plans/1", json={"goal": "Glasgow Kiss at 80%"}, headers=AUTH)
+        assert response.status_code == 200
+        plan_id, data = plan_service.update_plan.await_args.args
+        assert plan_id == 1 and data.goal == "Glasgow Kiss at 80%" and data.model_fields_set == {"goal"}
+
+    def test_unknown_plan_is_404(self, client, plan_service):
+        plan_service.update_plan.return_value = None
+        assert client.patch("/study/plans/9", json={"title": "x"}, headers=AUTH).status_code == 404
+
+    def test_empty_goal_is_422(self, client):
+        assert client.patch("/study/plans/1", json={"goal": ""}, headers=AUTH).status_code == 422
+
+
 class TestDeleteAndItems:
     def test_delete_returns_204(self, client, plan_service):
         plan_service.delete_plan.return_value = True

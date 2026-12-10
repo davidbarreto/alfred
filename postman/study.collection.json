@@ -1910,7 +1910,83 @@
           }
         },
         {
-          "name": "55 - Restore Settings",
+          "name": "55 - Update Plan (unknown id, 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\"\n}"
+            }
+          }
+        },
+        {
+          "name": "56 - Update Plan (empty goal, 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goal\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "57 - Restore Settings",
           "event": [
             {
               "listen": "test",
@@ -3571,6 +3647,50 @@
                 "plans",
                 "{{study_path_id}}"
               ]
+            }
+          }
+        },
+        {
+          "name": "146 - Update Plan (goal and priority, title kept)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Only the fields sent changed', () => {",
+                  "    const plan = pm.response.json();",
+                  "    pm.expect(plan.goal).to.eql('Exercise the practice flow, edited');",
+                  "    pm.expect(plan.priority).to.eql('high');",
+                  "    pm.expect(plan.title).to.eql('Postman plan');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/study/plans/{{study_plan_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "study",
+                "plans",
+                "{{study_plan_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goal\": \"Exercise the practice flow, edited\",\n  \"priority\": \"high\"\n}"
             }
           }
         }

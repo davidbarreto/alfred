@@ -203,12 +203,33 @@ class TestPlanPage:
         resp = client.get("/study/plans/1")
 
         text = resp.text
-        assert "Whole path" in text and "Warm-up spider" in text
+        assert "Whole path" not in text and "step 2 of 3" in text
+        assert text.count("-item-1\"") == 3  # a path-wide item is listed in every step
+        assert 'id="step-8-item-1"' in text and 'id="step-9-item-1"' in text
         assert "unitReached(8)" in text and "unitReached(7)" not in text and "unitReached(9)" not in text
         assert text.index("Triads") < text.index("Sevenths") < text.index("Connecting")
         assert "openScore(2)" in text and "study-scores.js" in text
         assert '"score": "theory"' in text  # items data for the score dialog
         assert "complete this plan?" not in text
+
+    def test_each_step_lists_warm_ups_then_its_exercises_then_the_application(self, client, mock_api):
+        units = [{"id": 8, "plan_id": 1, "position": 0, "title": "Sevenths", "concept": None, "material": None,
+                  "objective": "clean at 90", "status": "current", "started_at": None, "done_at": None}]
+        items = [
+            _item(1, "The goal song", unit_id=None, role="application"),
+            _item(2, "Seventh sweeps", unit_id=8, role="exercise"),
+            _item(3, "Spider warm-up", unit_id=None, role="warmup"),
+        ]
+        plan = _plan(1, "Arpeggios", items=items) | {"units": units, "completion_suggested": False}
+
+        async def get(path, params=None):
+            return plan if path == "/study/plans/1" else []
+
+        mock_api["get"].side_effect = get
+        text = client.get("/study/plans/1").text
+
+        assert text.index("Spider warm-up") < text.index("Seventh sweeps") < text.index("The goal song")
+        assert text.count(">every step</span>") == 2
 
     def test_completion_suggestion_offers_to_complete(self, client, mock_api):
         plan = _plan(1, "Arpeggios", items=[_item(1, "x", is_done=True)]) | {"completion_suggested": True}

@@ -1,7 +1,7 @@
 {# Item rows of a plan. Used by the Study page (first 5) and the plan page (all, with the score button). #}
-{% macro item_rows(items, kind_label, cadence_labels, scores=False) %}
+{% macro item_rows(items, kind_label, cadence_labels, scores=False, id_prefix='plan-item-') %}
 {% for item in items %}
-<div class="action-row py-2 {% if item.done %}opacity-50{% endif %}" id="plan-item-{{ item.id }}">
+<div class="action-row py-2 {% if item.done %}opacity-50{% endif %}" id="{{ id_prefix }}{{ item.id }}">
   <div class="min-w-0 text-sm">
     <p class="{% if item.done %}line-through{% endif %}">
       {{ item.description }}
@@ -12,6 +12,7 @@
     <p class="text-xs text-gray-500">
       <span class="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">{{ kind_label.get(item.kind, item.kind) }}</span>
       {% if item.role %}<span class="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">{{ item.role }}</span>{% endif %}
+      {% if item.every_step %}<span class="study-every-step px-1.5 py-0.5 rounded-full" title="The same item in every step: practice and logs carry over">every step</span>{% endif %}
       {{ item.minutes }} min{% if item.cadence_rule %} · {{ cadence_labels.get(item.cadence_rule, item.cadence_rule) }}{% endif %}
       {% if item.due_at and not item.done and item.kind != 'one_shot' %} · next {{ item.due_at[:10] }}{% endif %}
       {% if item.objective %}<br>Goal: {{ item.objective }}{% if item.target is not none %} ({{ item.comparator }} {{ item.target }}{% if item.target_unit %} {{ item.target_unit }}{% endif %}){% endif %}{% endif %}

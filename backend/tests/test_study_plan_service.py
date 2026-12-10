@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanItemCreate
+from app.features.study.plans.schemas import StudyPlanCreate, StudyPlanItemCreate, StudyPlanUpdate
 from app.features.study.plans.repository import PlanHasLogsError
 from app.features.study.units.schemas import StudyPathCreate, StudyUnitCreate
 from app.features.study.plans.service import (
@@ -202,6 +202,23 @@ class TestCompleteAndAbandon:
 
         with pytest.raises(InvalidPlanTransitionError):
             await service.abandon_plan(1)
+
+
+class TestUpdatePlan:
+    async def test_changes_only_the_fields_sent_and_never_clears_the_goal(self, service):
+        plan = _plan_orm()
+        service._repo.get_plan.return_value = plan
+        service._repo.update_plan.return_value = _plan_orm(title="Glasgow Kiss")
+
+        result = await service.update_plan(1, StudyPlanUpdate(title="Glasgow Kiss", goal=None, tags=["guitar"]))
+
+        service._repo.update_plan.assert_awaited_once_with(plan, {"title": "Glasgow Kiss", "tags": ["guitar"]})
+        assert result.title == "Glasgow Kiss"
+
+    async def test_unknown_plan_is_none(self, service):
+        service._repo.get_plan.return_value = None
+        assert await service.update_plan(9, StudyPlanUpdate(title="x")) is None
+        service._repo.update_plan.assert_not_awaited()
 
 
 class TestOverview:

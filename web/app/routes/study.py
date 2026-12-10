@@ -111,6 +111,21 @@ async def session_page(request: Request):
     })
 
 
+_ROLE_ORDER = {"warmup": 0, "exercise": 1, None: 1, "application": 2}
+
+
+def _path_steps(units: list[dict], items: list[dict]) -> list[dict]:
+    """A path's units as steps, each with everything practised in it: the path-wide items (stored once, active in
+    every unit, flagged `every_step`) and the unit's own, in session order (warm-up, exercises, application)."""
+    path_wide = [item | {"every_step": True} for item in items if item.get("unit_id") is None]
+    steps = []
+    for unit in units:
+        own = [item for item in items if item.get("unit_id") == unit["id"]]
+        step_items = sorted(path_wide + own, key=lambda item: _ROLE_ORDER.get(item.get("role"), 1))
+        steps.append({"unit": unit, "items": step_items})
+    return steps
+
+
 def _plan_practice_items(plan: dict, tracks: list[dict], focus_id: int | None) -> list[dict]:
     """A plan's items shaped as session items: its path-wide items and current unit's (every open item for a plan
     without units), plus the focused item wherever it sits. Retired and finished items are left out."""
@@ -186,14 +201,11 @@ async def plan_page(request: Request, plan_id: int):
             raise HTTPException(status_code=404, detail="Study plan not found") from exc
         raise
     tracks = await safe_get("/study/tracks", default=[])
-    unit_items: dict[int, list] = {}
-    for item in plan["items"]:
-        if item.get("unit_id") is not None:
-            unit_items.setdefault(item["unit_id"], []).append(item)
+    units = plan.get("units") or []
     return templates.TemplateResponse(request, "study_plan.html", {
         "plan": plan, "tracks": tracks or [], "cadences": _CADENCES, "cadence_labels": _CADENCE_LABELS,
-        "kind_label": _KIND_LABEL, "units": plan.get("units") or [], "unit_items": unit_items,
-        "path_items": [item for item in plan["items"] if item.get("unit_id") is None],
+        "kind_label": _KIND_LABEL, "steps": _path_steps(units, plan["items"]),
+        "current_step": next((n for n, unit in enumerate(units, 1) if unit["status"] == "current"), None),
         "items_by_id": {
             item["id"]: {k: item.get(k) for k in ("id", "description", "material", "score")} for item in plan["items"]
         },

@@ -204,6 +204,15 @@ class StudyPlanUnitRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class StudyPlanUpdate(BaseModel):
+    """Only the fields sent change; title and goal can change but never be cleared."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    goal: str | None = Field(default=None, min_length=1)
+    priority: PlanPriority | None = None
+    tags: list[str] | None = Field(default=None, description="Replaces the plan's tags")
+
+
 class StudyPlanCreate(BaseModel):
     track_id: int
     title: str = Field(min_length=1, max_length=255)

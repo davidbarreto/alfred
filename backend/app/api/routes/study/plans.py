@@ -16,6 +16,7 @@ from app.features.study.plans.schemas import (
     StudyPlanItemRead,
     StudyPlanRead,
     StudyPlansOverview,
+    StudyPlanUpdate,
 )
 from app.features.study.plans.repository import PlanHasLogsError
 from app.features.study.plans.service import InvalidPlanTransitionError, PlanDoesNotFitError
@@ -65,6 +66,15 @@ async def generate_plan(service: StudyPlanGeneratorServiceDep):
 @router.get("/{plan_id}", response_model=StudyPlanRead)
 async def get_plan(plan_id: int, service: StudyPlanServiceDep):
     plan = await service.get_plan(plan_id)
+    if plan is None:
+        raise _not_found()
+    return plan
+
+
+@router.patch("/{plan_id}", response_model=StudyPlanRead)
+async def update_plan(plan_id: int, data: StudyPlanUpdate, service: StudyPlanServiceDep):
+    """Title, goal, priority or tags; the status changes only through the actions below."""
+    plan = await service.update_plan(plan_id, data)
     if plan is None:
         raise _not_found()
     return plan

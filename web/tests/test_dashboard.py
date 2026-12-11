@@ -206,8 +206,8 @@ class TestUpcomingBirthdays:
 class TestBriefingType:
     def test_morning_during_the_day_and_evening_from_the_digest_time(self):
         assert cards.briefing_type(NOW) == "morning"
-        assert cards.briefing_type(NOW.replace(hour=21, minute=29)) == "morning"
-        assert cards.briefing_type(NOW.replace(hour=21, minute=30)) == "evening"
+        assert cards.briefing_type(NOW.replace(hour=22, minute=59)) == "morning"
+        assert cards.briefing_type(NOW.replace(hour=23, minute=0)) == "evening"
         assert cards.briefing_type(NOW.replace(hour=23, minute=59)) == "evening"
 
 
@@ -336,7 +336,7 @@ def _history_by_type(morning, evening):
 
 @pytest.fixture
 def night(monkeypatch):
-    late = NOW.replace(hour=22, minute=0)
+    late = NOW.replace(hour=23, minute=15)
     monkeypatch.setattr("app.routes.dashboard.local_now", lambda: late)
     monkeypatch.setattr("app.routes.dashboard.local_today", lambda: TODAY)
 

@@ -8,7 +8,7 @@ SPARK_HEIGHT = 24
 BIRTHDAY_WINDOW_DAYS = 30  # when the organizer.birthday_dashboard_days setting can't be read
 BUDGET_ROWS = 3
 METRIC_CARDS = 4
-EVENING_FROM = time(21, 30)  # when the evening digest cron runs
+EVENING_FROM = time(23, 0)  # when the evening digest cron runs
 
 
 def _aware(value: str, now: datetime) -> datetime:

@@ -7,7 +7,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "30 21 * * *"
+              "expression": "0 23 * * *"
             }
           ]
         }
@@ -16,7 +16,7 @@
       "typeVersion": 1.2,
       "position": [-320, 0],
       "id": "f2f2f2f2-0001-4000-8000-000000000001",
-      "name": "Daily at 21:30"
+      "name": "Daily at 23:00"
     },
     {
       "parameters": {
@@ -67,14 +67,98 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "sendHeaders": true,
+        "headerParameters": {
+            "parameters": [
+                {
+                    "name": "X-Alfred-Client",
+                    "value": "n8n"
+                }
+            ]
+        },
+        "url": "http://api:8000/planning/check-in",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [400, 0],
+      "id": "f2f2f2f2-0004-4000-8000-000000000004",
+      "name": "Get Plan Check-in",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "oj5Yf1MhLsryeSrX",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f2f2f2f2-0005-4000-8000-0000000000a5",
+              "leftValue": "={{ $json.empty }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 0],
+      "id": "f2f2f2f2-0005-4000-8000-000000000005",
+      "name": "Has Check-in"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text, reply_markup: $json.reply_markup }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, -80],
+      "id": "f2f2f2f2-0006-4000-8000-000000000006",
+      "name": "Send Check-in"
     }
   ],
   "connections": {
-    "Daily at 21:30": {
+    "Daily at 23:00": {
       "main": [[{ "node": "Get Evening Digest", "type": "main", "index": 0 }]]
     },
     "Get Evening Digest": {
       "main": [[{ "node": "Send Message", "type": "main", "index": 0 }]]
+    },
+    "Send Message": {
+      "main": [[{ "node": "Get Plan Check-in", "type": "main", "index": 0 }]]
+    },
+    "Get Plan Check-in": {
+      "main": [[{ "node": "Has Check-in", "type": "main", "index": 0 }]]
+    },
+    "Has Check-in": {
+      "main": [[{ "node": "Send Check-in", "type": "main", "index": 0 }], []]
     }
   },
   "settings": {

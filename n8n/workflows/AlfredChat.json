@@ -2285,6 +2285,119 @@
                     "name": "Telegram account"
                 }
             }
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "options": {
+                        "caseSensitive": true,
+                        "leftValue": "",
+                        "typeValidation": "strict",
+                        "version": 2
+                    },
+                    "conditions": [
+                        {
+                            "id": "c1c1c1c1-0001-4000-8000-0000000000a1",
+                            "leftValue": "={{ $json.callback_query.data }}",
+                            "rightValue": "pc;",
+                            "operator": {
+                                "type": "string",
+                                "operation": "startsWith"
+                            }
+                        }
+                    ],
+                    "combinator": "and"
+                },
+                "options": {}
+            },
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 2.2,
+            "position": [
+                -656,
+                468
+            ],
+            "id": "c1c1c1c1-0001-4000-8000-000000000001",
+            "name": "Is Check-in Callback"
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "X-Alfred-Client",
+                            "value": "n8n"
+                        }
+                    ]
+                },
+                "url": "http://api:8000/planning/check-in/tap",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpBearerAuth",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={{ JSON.stringify({ data: $('Message Trigger').item.json.callback_query.data }) }}",
+                "options": {}
+            },
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.4,
+            "position": [
+                -480,
+                468
+            ],
+            "id": "c1c1c1c1-0002-4000-8000-000000000002",
+            "name": "Tap Check-in",
+            "credentials": {
+                "httpBearerAuth": {
+                    "id": "oj5Yf1MhLsryeSrX",
+                    "name": "Bearer Auth account"
+                }
+            },
+            "onError": "continueErrorOutput"
+        },
+        {
+            "parameters": {
+                "resource": "callback",
+                "queryId": "={{ $('Message Trigger').item.json.callback_query.id }}",
+                "additionalFields": {
+                    "text": "={{ $json.toast }}"
+                }
+            },
+            "type": "n8n-nodes-base.telegram",
+            "typeVersion": 1.2,
+            "position": [
+                -304,
+                468
+            ],
+            "id": "c1c1c1c1-0003-4000-8000-000000000003",
+            "name": "Answer Check-in Callback",
+            "webhookId": "c1c1c1c1-0003-4000-8000-000000000099",
+            "credentials": {
+                "telegramApi": {
+                    "id": "t63z4EHeYTEZtFAR",
+                    "name": "Telegram account"
+                }
+            },
+            "onError": "continueErrorOutput"
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/editMessageText",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={{ JSON.stringify({ chat_id: $('Message Trigger').item.json.callback_query.message.chat.id, message_id: $('Message Trigger').item.json.callback_query.message.message_id, text: $('Tap Check-in').item.json.text, reply_markup: $('Tap Check-in').item.json.reply_markup || { inline_keyboard: [] } }) }}",
+                "options": {}
+            },
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.4,
+            "position": [
+                -128,
+                468
+            ],
+            "id": "c1c1c1c1-0004-4000-8000-000000000004",
+            "name": "Edit Check-in Message",
+            "onError": "continueErrorOutput"
         }
     ],
     "pinData": {},
@@ -3145,7 +3258,61 @@
                 ],
                 [
                     {
+                        "node": "Is Check-in Callback",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Is Check-in Callback": {
+            "main": [
+                [
+                    {
+                        "node": "Tap Check-in",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
                         "node": "Answer Query a callback",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Tap Check-in": {
+            "main": [
+                [
+                    {
+                        "node": "Answer Check-in Callback",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Set Error Message",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Answer Check-in Callback": {
+            "main": [
+                [
+                    {
+                        "node": "Edit Check-in Message",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Set Error Message",
                         "type": "main",
                         "index": 0
                     }

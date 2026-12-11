@@ -15,6 +15,7 @@ from app.features.organizer.notes.service import NoteService
 from app.features.organizer.calendar_events.service import CalendarEventService
 from app.features.organizer.activities.service import ActivityService
 from app.features.organizer.routines.service import RoutineService
+from app.features.planning.saved_plans.check_in import CheckInService
 from app.features.planning.saved_plans.service import SavedPlanService
 from app.features.planning.service import DayPlanService
 from app.features.planning.settings_service import PlanningSettingsService
@@ -756,6 +757,10 @@ def get_planning_settings_service(session: AsyncSession = Depends(get_session)) 
 def get_saved_plan_service(session: AsyncSession = Depends(get_session)) -> SavedPlanService:
     return SavedPlanService(session)
 
+
+def get_check_in_service(session: AsyncSession = Depends(get_session)) -> CheckInService:
+    return CheckInService(SavedPlanService(session))
+
 def get_day_plan_service(session: AsyncSession = Depends(get_session)) -> DayPlanService:
     # Read-only aggregation: the calendar service gets no Google provider because it never writes.
     events = CalendarEventService(provider=None, session=session)
@@ -1044,6 +1049,7 @@ InterviewCandidateQuestionServiceDep = Annotated[InterviewCandidateQuestionServi
 ActivityServiceDep = Annotated[ActivityService, Depends(get_activity_service)]
 PlanningSettingsServiceDep = Annotated[PlanningSettingsService, Depends(get_planning_settings_service)]
 SavedPlanServiceDep = Annotated[SavedPlanService, Depends(get_saved_plan_service)]
+CheckInServiceDep = Annotated[CheckInService, Depends(get_check_in_service)]
 DayPlanServiceDep = Annotated[DayPlanService, Depends(get_day_plan_service)]
 RoutineServiceDep = Annotated[RoutineService, Depends(get_routine_service)]
 MetricEntryServiceDep = Annotated[MetricEntryService, Depends(get_metric_entry_service)]

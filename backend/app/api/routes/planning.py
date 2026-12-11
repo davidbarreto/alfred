@@ -4,8 +4,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.auth import require_auth
-from app.dependencies import DayPlanServiceDep, PlanningSettingsServiceDep, SavedPlanServiceDep
-from app.features.planning.saved_plans.schemas import DayPlansEdit, DayPlansSave, ReviewRead, SavedDayPlanRead, SavedPlanSummary
+from app.dependencies import CheckInServiceDep, DayPlanServiceDep, PlanningSettingsServiceDep, SavedPlanServiceDep
+from app.features.planning.saved_plans.schemas import (
+    CheckInMessage,
+    CheckInTap,
+    CheckInTapResult,
+    DayPlansEdit,
+    DayPlansSave,
+    ReviewRead,
+    SavedDayPlanRead,
+    SavedPlanSummary,
+)
 from app.features.planning.saved_plans.service import (
     SavedPlanConflictError,
     SavedPlanNotFoundError,
@@ -98,6 +107,22 @@ async def get_review(
     try:
         return await service.review(from_date, to_date)
     except SavedPlanValidationError as exc:
+        raise _http_error(exc)
+
+
+@router.get("/check-in", response_model=CheckInMessage)
+async def get_check_in(
+    service: CheckInServiceDep,
+    date: Annotated[date | None, Query(description="Local date to check in on; defaults to today")] = None,
+):
+    return await service.get(date)
+
+
+@router.post("/check-in/tap", response_model=CheckInTapResult)
+async def tap_check_in(body: CheckInTap, service: CheckInServiceDep):
+    try:
+        return await service.tap(body.data)
+    except (SavedPlanNotFoundError, SavedPlanValidationError) as exc:
         raise _http_error(exc)
 
 

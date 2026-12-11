@@ -139,3 +139,28 @@ class SavedDayPlanRead(BaseModel):
     archived_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class CheckInTap(BaseModel):
+    """The raw callback data of a check-in button; the backend parses it so n8n stays dumb."""
+
+    data: str = Field(min_length=1, max_length=64)
+
+
+class CheckInMessage(BaseModel):
+    """The evening check-in as Telegram needs it. `empty` means there is nothing to ask about: send nothing."""
+
+    plan_id: int | None = None
+    plan_date: date
+    text: str = ""
+    reply_markup: dict | None = None
+    empty: bool = True
+
+
+class CheckInTapResult(BaseModel):
+    """What to show after a tap: the new message text and keyboard (None once closed), and the toast to answer with."""
+
+    text: str
+    reply_markup: dict | None = None
+    toast: str
+    closed: bool = False

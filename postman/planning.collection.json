@@ -2425,6 +2425,208 @@
           }
         }
       }
+    },
+    {
+      "name": "29a - Check-In For A Date Without A Plan",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('Nothing to ask', () => { pm.expect(b.empty).to.eql(true); pm.expect(b.reply_markup).to.eql(null); pm.expect(b.plan_id).to.eql(null); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/planning/check-in?date=2000-01-01",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "planning",
+            "check-in"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "2000-01-01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "29b - Check-In Today Has A Consistent Shape",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('Keyboard only when there is something to ask', () => { if (b.empty) { pm.expect(b.reply_markup).to.eql(null); } else { const rows = b.reply_markup.inline_keyboard; pm.expect(rows[rows.length - 1].map(x => x.callback_data)).to.eql(['pc;' + b.plan_id + ';rest', 'pc;' + b.plan_id + ';skip']); } });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/planning/check-in",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "planning",
+            "check-in"
+          ]
+        }
+      }
+    },
+    {
+      "name": "29c - Check-In Bad Date (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/planning/check-in?date=tomorrow",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "planning",
+            "check-in"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "tomorrow"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "29d - Tap Unknown Plan Closes The Message",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Closed with a toast', () => { const b = pm.response.json(); pm.expect(b.closed).to.eql(true); pm.expect(b.toast).to.eql('Plan not found'); pm.expect(b.reply_markup).to.eql(null); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/planning/check-in/tap",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "planning",
+            "check-in",
+            "tap"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"data\": \"pc;999999999;0\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "29e - Tap With Bad Callback Data (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/planning/check-in/tap",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "planning",
+            "check-in",
+            "tap"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"data\": \"nope\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
     }
   ]
 }

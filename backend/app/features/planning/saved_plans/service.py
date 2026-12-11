@@ -76,6 +76,9 @@ class SavedPlanService:
         logger.debug("Saved plans read: from=%s to=%s version=%s count=%d", start, end, version, len(plans))
         return [SavedDayPlanRead.model_validate(p) for p in plans]
 
+    async def get_plan(self, plan_id: int) -> SavedDayPlanRead:
+        return SavedDayPlanRead.model_validate(await self._get_or_raise(plan_id))
+
     async def get_history(self, plan_date: date) -> list[SavedDayPlanRead]:
         return [SavedDayPlanRead.model_validate(p) for p in await self._repo.get_history(plan_date)]
 

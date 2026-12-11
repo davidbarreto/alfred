@@ -12,6 +12,7 @@ from app.features.organizer.tasks.recurrence import (
     previous_deadline,
     parse_byday as _parse_byday,
 )
+from app.shared.utils.timezone import local_today
 from app.features.organizer.tasks.schemas import TaskCompletionRead, TaskCreate, TaskUpdate, TaskFilters, TaskRead
 
 
@@ -456,6 +457,50 @@ class TestCompleteTask:
         await service.complete_task(1)
 
         service._repo.update_task.assert_called_once_with(1, TaskUpdate(urgency="NORMAL"))
+
+
+class TestCompleteMarksPlanBlock:
+    @pytest.fixture
+    def plans(self, service):
+        service._saved_plans = AsyncMock()
+        return service._saved_plans
+
+    async def test_one_off_completion_marks_todays_block(self, service, plans):
+        service._repo.get_task.return_value = _make_task_orm(id=7)
+        service._repo.complete_task.return_value = _make_task_orm(id=7, status="DONE")
+
+        await service.complete_task(7)
+
+        kind, ref_id, on_date, at = plans.mark_done_by_ref.call_args.args
+        assert (kind, ref_id) == ("task", 7) and on_date == local_today() and at.tzinfo is not None
+
+    async def test_recurring_completion_marks_the_occurrence_day(self, service, plans):
+        service._repo.get_task.return_value = _make_task_orm(id=7, recurrence_rule="FREQ=DAILY")
+        service._repo.get_completion.return_value = None
+        service._repo.complete_occurrence.return_value = MagicMock(
+            id=1, task_id=7, occurrence_date=date(2026, 6, 22), completed_at=MagicMock()
+        )
+
+        await service.complete_task(7, date(2026, 6, 22))
+
+        assert plans.mark_done_by_ref.call_args.args[:3] == ("task", 7, date(2026, 6, 22))
+
+    async def test_an_occurrence_already_done_marks_nothing(self, service, plans):
+        service._repo.get_task.return_value = _make_task_orm(recurrence_rule="FREQ=DAILY")
+        service._repo.get_completion.return_value = MagicMock(
+            id=5, task_id=1, occurrence_date=date(2026, 6, 22), completed_at=MagicMock()
+        )
+
+        await service.complete_task(1, date(2026, 6, 22))
+
+        plans.mark_done_by_ref.assert_not_awaited()
+
+    async def test_a_marking_failure_does_not_fail_the_completion(self, service, plans):
+        service._repo.get_task.return_value = _make_task_orm()
+        service._repo.complete_task.return_value = _make_task_orm(status="DONE")
+        plans.mark_done_by_ref.side_effect = RuntimeError("db gone")
+
+        assert (await service.complete_task(1)).status == "DONE"
 
 
 class TestCompleteRecurringDeadline:

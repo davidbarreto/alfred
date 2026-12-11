@@ -206,6 +206,32 @@ class SavedPlanService:
         plan_id, index = await self._find_block(plan_date, kind, ref_id, title, start)
         return await self.set_block_done(plan_id, index, done)
 
+    async def mark_done_by_ref(self, kind: str, ref_id: int, on_date: date, at: datetime) -> bool:
+        """Mark done the block for a thing that just happened (a task completed, an activity or practice logged).
+
+        In the active plan of `on_date`, the earliest unflagged block with that kind + ref_id is flagged done at `at`;
+        when every one is flagged, the earliest missed one is (the log beats the earlier "didn't do it"). No plan, no
+        such block, or all of them done: nothing changes. Returns whether a block was marked.
+        """
+        plans = await self._repo.get_active_plans(on_date, on_date)
+        if not plans:
+            return False
+        plan = plans[0]
+        matches = sorted(
+            (index for index, item in enumerate(plan.items) if item["kind"] == kind and item["ref_id"] == ref_id),
+            key=lambda index: datetime.fromisoformat(plan.items[index]["start"]),
+        )
+        unflagged = [i for i in matches if not plan.items[i].get("done") and not plan.items[i].get("missed")]
+        missed = [i for i in matches if plan.items[i].get("missed")]
+        target = (unflagged or missed or [None])[0]
+        if target is None:
+            return False
+        await self._repo.set_block_done(plan, target, iso_local(at))
+        logger.info(
+            "Day plan block done by %s: id=%d date=%s block=%d ref_id=%d", kind, plan.id, plan.plan_date, target, ref_id
+        )
+        return True
+
     async def _find_block(
         self, plan_date: date, kind: str, ref_id: int | None, title: str | None, start: str | None
     ) -> tuple[int, int]:

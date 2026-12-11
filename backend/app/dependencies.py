@@ -212,7 +212,9 @@ def get_note_provider() -> StorageProvider:
     return NotionProvider(get_notion_client(), get_settings().notion_notes_database_id, content_field="content", entity_type="note")
 
 def get_task_service(session: AsyncSession = Depends(get_session)) -> TaskService:
-    return TaskService(get_task_provider(), session, EmbeddingService(session, get_embedding_provider()))
+    return TaskService(
+        get_task_provider(), session, EmbeddingService(session, get_embedding_provider()), SavedPlanService(session)
+    )
 
 def get_note_service(session: AsyncSession = Depends(get_session)) -> NoteService:
     return NoteService(get_note_provider(), session, EmbeddingService(session, get_embedding_provider()))
@@ -672,7 +674,7 @@ def get_study_plan_service(session: AsyncSession = Depends(get_session)) -> Stud
     return StudyPlanService(session, get_media_storage())
 
 def get_study_item_service(session: AsyncSession = Depends(get_session)) -> StudyItemService:
-    return StudyItemService(session)
+    return StudyItemService(session, SavedPlanService(session))
 
 def get_study_unit_service(session: AsyncSession = Depends(get_session)) -> StudyUnitService:
     return StudyUnitService(session, get_media_storage())
@@ -696,7 +698,7 @@ async def get_study_services(
     today_service: StudyTodayService = Depends(get_study_today_service),
 ) -> StudyServices:
     return StudyServices(
-        plans=StudyPlanService(session, get_media_storage()), items=StudyItemService(session), today=today_service,
+        plans=StudyPlanService(session, get_media_storage()), items=StudyItemService(session, SavedPlanService(session)), today=today_service,
         tracks=StudyTrackService(session), units=StudyUnitService(session, get_media_storage()),
     )
 
@@ -746,7 +748,7 @@ def get_routine_service(session: AsyncSession = Depends(get_session)) -> Routine
     return RoutineService(session)
 
 def get_activity_service(session: AsyncSession = Depends(get_session)) -> ActivityService:
-    return ActivityService(session)
+    return ActivityService(session, SavedPlanService(session))
 
 def get_planning_settings_service(session: AsyncSession = Depends(get_session)) -> PlanningSettingsService:
     return PlanningSettingsService(session)

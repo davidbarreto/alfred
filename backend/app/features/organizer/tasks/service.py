@@ -1,5 +1,6 @@
 import logging
 from datetime import date, datetime, timedelta, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,7 +27,11 @@ from app.features.organizer.tasks.recurrence import (
 from app.features.organizer.tasks.repository import TaskRepository
 from app.features.core.embeddings.schemas import EmbeddingCreate
 from app.features.core.embeddings.service import EmbeddingService
-from app.shared.utils.timezone import local_today
+from app.features.planning.saved_plans.marking import mark_block_done
+from app.shared.utils.timezone import local_now, local_today
+
+if TYPE_CHECKING:  # the planning repository imports every table a block can point at
+    from app.features.planning.saved_plans.service import SavedPlanService
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +69,13 @@ class TaskService:
         provider: StorageProvider,
         session: AsyncSession,
         embedding_service: EmbeddingService | None = None,
+        saved_plan_service: "SavedPlanService | None" = None,
     ) -> None:
         self._provider = provider
         self._session = session
         self._repo = TaskRepository(session)
         self._embedding_service = embedding_service
+        self._saved_plans = saved_plan_service
 
     async def get_task(self, task_id: int) -> TaskRead | None:
         task_orm = await self._repo.get_task(task_id)
@@ -185,6 +192,7 @@ class TaskService:
                 task_orm = await self._repo.update_task(task_id, TaskUpdate(urgency="NORMAL"))
                 logger.info("Task urgency reset on completion: id=%d", task_id)
             logger.info("Task completed (non-recurring): id=%d", task_id)
+            await mark_block_done(self._saved_plans, "task", task_id, occurrence_date or local_today(), local_now())
             result = TaskRead.model_validate(task_orm)
             result.is_done_today = True
             return result
@@ -207,6 +215,7 @@ class TaskService:
             await self._repo.update_task(task_id, TaskUpdate(urgency="NORMAL"))
             logger.info("Task urgency reset on occurrence completion: id=%d", task_id)
         logger.info("Task occurrence completed: id=%d occurrence_date=%s", task_id, occ_date)
+        await mark_block_done(self._saved_plans, "task", task_id, occ_date, local_now())
         if task.deadline is not None:
             # A recurring task's deadline marks its current cycle; move it on so it never goes stale.
             lead = cycle_lead(task.deadline, task.available_from)

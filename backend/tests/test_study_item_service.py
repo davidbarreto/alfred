@@ -119,6 +119,22 @@ class TestLog:
         await service.log_item(1, StudyLogCreate(done_at=datetime(2026, 12, 1, 9, 0)), "mcp")
         assert service._logs.add_log.call_args.args[0]["done_at"] == datetime(2026, 12, 1, 9, 0)
 
+    async def test_a_log_marks_the_plan_block_of_its_own_day(self, service):
+        service._repo.get_item.return_value = _orm()
+        service._saved_plans = AsyncMock()
+
+        await service.log_item(1, StudyLogCreate(done_at=datetime(2026, 12, 1, 9, 0)), "mcp")
+
+        kind, ref_id, on_date, at = service._saved_plans.mark_done_by_ref.call_args.args
+        assert (kind, ref_id, on_date) == ("study_item", 1, date(2026, 12, 1))
+        assert at == datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+
+    async def test_skipping_marks_no_block(self, service):
+        service._repo.get_item.return_value = _orm()
+        service._saved_plans = AsyncMock()
+        await service.skip_item(1)
+        service._saved_plans.mark_done_by_ref.assert_not_awaited()
+
     async def test_maintenance_log_updates_the_fsrs_state(self, service):
         service._repo.get_item.return_value = _orm(kind="maintenance", cadence_rule=None, fsrs_state="new")
 

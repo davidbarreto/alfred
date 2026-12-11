@@ -153,6 +153,25 @@ class TestLogging:
         with pytest.raises(ActivityStateError, match="archived"):
             await service.log(1, ActivityLogCreate())
 
+    async def test_a_log_marks_the_plan_block_of_its_own_day(self, service):
+        service._repo.get_activity.return_value = _activity()
+        service._repo.create_log.return_value = _log()
+        service._saved_plans = AsyncMock()
+
+        await service.log(1, ActivityLogCreate(done_at=datetime(2026, 10, 19, 19, 0)))
+
+        kind, ref_id, on_date, at = service._saved_plans.mark_done_by_ref.call_args.args
+        assert (kind, ref_id, on_date) == ("activity", 1, date(2026, 10, 19))
+        assert at == datetime(2026, 10, 19, 18, 0, tzinfo=timezone.utc)
+
+    async def test_a_marking_failure_does_not_fail_the_log(self, service):
+        service._repo.get_activity.return_value = _activity()
+        service._repo.create_log.return_value = _log()
+        service._saved_plans = AsyncMock()
+        service._saved_plans.mark_done_by_ref.side_effect = RuntimeError("db gone")
+
+        assert (await service.log(1, ActivityLogCreate())).id == 1
+
     async def test_history_newest_first_with_paging(self, service):
         service._repo.get_activity.return_value = _activity()
         service._repo.get_logs.return_value = [_log(2), _log(1)]

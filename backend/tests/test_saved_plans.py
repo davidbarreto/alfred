@@ -627,6 +627,57 @@ class TestDoneBlocks:
         assert repo_mock.set_block_done.call_args.args[1] == 0
 
 
+class TestMarkDoneByRef:
+    _AT = datetime(2026, 10, 21, 20, 15, tzinfo=timezone.utc)
+
+    @staticmethod
+    def _plan(*items):
+        return _row(id=8, items=list(items))
+
+    async def test_marks_the_earliest_unflagged_matching_block(self, service, repo_mock):
+        repo_mock.get_active_plans.return_value = [self._plan(
+            _block(start="2026-10-21T08:00:00+01:00", ref_id=4, done=True),
+            _block(start="2026-10-21T09:00:00+01:00", kind="activity", ref_id=4),
+            _block(start="2026-10-21T18:00:00+01:00", ref_id=4),
+            _block(start="2026-10-21T20:00:00+01:00", ref_id=4),
+        )]
+
+        assert await service.mark_done_by_ref("task", 4, date(2026, 10, 21), self._AT) is True
+
+        plan, index, stamp = repo_mock.set_block_done.call_args.args
+        assert plan.id == 8 and index == 2
+        assert stamp == "2026-10-21T21:15:00+01:00"
+        repo_mock.get_active_plans.assert_awaited_once_with(date(2026, 10, 21), date(2026, 10, 21))
+
+    async def test_earliest_is_by_start_not_by_position(self, service, repo_mock):
+        repo_mock.get_active_plans.return_value = [self._plan(
+            _block(start="2026-10-21T18:00:00+01:00", ref_id=4),
+            _block(start="2026-10-21T08:00:00+01:00", ref_id=4),
+        )]
+        await service.mark_done_by_ref("task", 4, date(2026, 10, 21), self._AT)
+        assert repo_mock.set_block_done.call_args.args[1] == 1
+
+    async def test_falls_back_to_the_earliest_missed_block(self, service, repo_mock):
+        repo_mock.get_active_plans.return_value = [self._plan(
+            _block(start="2026-10-21T08:00:00+01:00", ref_id=4, done=True),
+            _block(start="2026-10-21T09:00:00+01:00", ref_id=4, missed=True),
+            _block(start="2026-10-21T10:00:00+01:00", ref_id=4, missed=True),
+        )]
+        assert await service.mark_done_by_ref("task", 4, date(2026, 10, 21), self._AT) is True
+        assert repo_mock.set_block_done.call_args.args[1] == 1
+
+    @pytest.mark.parametrize("plans", [
+        [],
+        [_row(items=[_block(ref_id=5)])],
+        [_row(items=[_block(kind="activity", ref_id=4)])],
+        [_row(items=[_block(ref_id=4, done=True)])],
+    ], ids=["no plan", "other ref", "other kind", "all done"])
+    async def test_does_nothing_without_an_open_matching_block(self, service, repo_mock, plans):
+        repo_mock.get_active_plans.return_value = plans
+        assert await service.mark_done_by_ref("task", 4, date(2026, 10, 21), self._AT) is False
+        repo_mock.set_block_done.assert_not_awaited()
+
+
 class TestReview:
     @freeze_time("2026-10-22 12:00:00")
     async def test_counts_done_missed_unmarked_and_upcoming_per_item(self, service, repo_mock):

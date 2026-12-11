@@ -1,5 +1,6 @@
 import logging
 from datetime import date, datetime, time, timedelta, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +17,11 @@ from app.features.organizer.activities.schemas import (
 )
 from app.features.organizer.activities.stats import LogRow, compute_stats, monday_of, week_starts
 from app.features.organizer.activities.tables import Activity
+from app.features.planning.saved_plans.marking import mark_block_done
 from app.shared.utils.timezone import local_naive_now, local_timezone, local_today
+
+if TYPE_CHECKING:  # the planning repository imports every table a block can point at
+    from app.features.planning.saved_plans.service import SavedPlanService
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +52,9 @@ def _naive_local(moment: datetime) -> datetime:
 
 class ActivityService:
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, saved_plan_service: "SavedPlanService | None" = None) -> None:
         self._repo = ActivityRepository(session)
+        self._saved_plans = saved_plan_service
 
     async def get_activities(self, filters: ActivityFilters) -> list[ActivityRead]:
         activities = await self._repo.get_activities(filters)
@@ -117,6 +123,9 @@ class ActivityService:
             raise ActivityValidationError("done_at cannot be in the future")
         log = await self._repo.create_log(activity_id, data, done_at)
         logger.info("Activity logged: id=%d activity_id=%d has_minutes=%s", log.id, activity_id, data.minutes is not None)
+        await mark_block_done(
+            self._saved_plans, "activity", activity_id, done_at.date(), done_at.replace(tzinfo=local_timezone())
+        )
         return ActivityLogRead.model_validate(log)
 
     async def get_history(self, activity_id: int, limit: int = 50, offset: int = 0) -> list[ActivityLogRead] | None:

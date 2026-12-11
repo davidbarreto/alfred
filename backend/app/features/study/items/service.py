@@ -1,8 +1,10 @@
 import datetime
 import logging
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.planning.saved_plans.marking import mark_block_done
 from app.features.study.items.repository import StudyItemRepository
 from app.features.study.logs.repository import StudyLogRepository
 from app.features.study.logs.schemas import StudyItemProgressRead, StudyLogCreate, StudyLogEntryRead, StudyLogRead
@@ -14,7 +16,10 @@ from app.features.study.plans.schemas import (
 )
 from app.features.study.scheduling import practice
 from app.features.study.units.repository import StudyUnitRepository
-from app.shared.utils.timezone import local_naive_now, local_today
+from app.shared.utils.timezone import local_naive_now, local_timezone, local_today
+
+if TYPE_CHECKING:  # the planning repository imports every table a block can point at
+    from app.features.planning.saved_plans.service import SavedPlanService
 
 logger = logging.getLogger(__name__)
 
@@ -59,10 +64,11 @@ def item_progress(rows: list[tuple]) -> list[StudyItemProgressRead]:
 
 class StudyItemService:
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, saved_plan_service: "SavedPlanService | None" = None) -> None:
         self._repo = StudyItemRepository(session)
         self._logs = StudyLogRepository(session)
         self._units = StudyUnitRepository(session)
+        self._saved_plans = saved_plan_service
 
     async def get_item(self, item_id: int) -> StudyPlanItemRead | None:
         orm = await self._repo.get_item(item_id)
@@ -124,6 +130,9 @@ class StudyItemService:
         })
         await self._repo.update_item(orm, changes)
         logger.info("Study practice logged: item_id=%d source=%s rating=%s", item_id, source, data.rating)
+        await mark_block_done(
+            self._saved_plans, "study_item", item_id, done_at.date(), done_at.replace(tzinfo=local_timezone())
+        )
         return StudyLogRead.model_validate(log)
 
     async def skip_item(self, item_id: int) -> StudyPlanItemRead | None:

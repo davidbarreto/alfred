@@ -63,7 +63,7 @@ This skill has two modes: **planning** (the flow below) and the **coaching revie
 
 ## Review loop
 
-`miss` / `unmiss` / `done` / `undone` (by date + `ref_id`, or title) mark blocks of a saved version in place: no new version, the task stays open. A block with neither flag is unmarked, not known-done. When a miss pattern becomes a rule, propose adding it to `planning.conventions` so every client gets it.
+`miss` / `unmiss` / `done` / `undone` (by date + `ref_id`, or title) mark blocks of a saved version in place: no new version, the task stays open. A block with neither flag is unmarked, not known-done. Alfred sends a Telegram check-in at 23:00 and marks blocks done when a task, activity or practice is logged, so unmarked blocks should be rare: when coaching, read missed versus done as real signal, and treat a remaining unmarked block as unknown. When a miss pattern becomes a rule, propose adding it to `planning.conventions` so every client gets it.
 
 ## If a call is rejected as unknown
 

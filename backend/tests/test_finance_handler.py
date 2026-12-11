@@ -4,8 +4,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
+from freezegun import freeze_time
 
 from app.assistant.commands.handlers.finance import handle_finance
+from app.features.finance.budgets.service import BudgetTargetService
 from app.features.finance.budgets.schemas import CategoryBudgetStatus, TagBudgetStatus
 from app.features.finance.transactions.schemas import TransactionBulkEditResult
 
@@ -38,6 +40,50 @@ def budget_service():
         )
     ]
     return svc
+
+
+def _real_budget_service(cycle_start_day=1):
+    """The real BudgetTargetService with mocked repositories, so the handler is exercised
+    against the service's actual signature (a mocked service hid a type mismatch)."""
+    svc = BudgetTargetService.__new__(BudgetTargetService)
+    svc._session = AsyncMock()
+    svc._repo = AsyncMock()
+    svc._repo.list_effective_tags.return_value = []
+    svc._repo.list_effective.return_value = [MagicMock(category_id=1, amount=Decimal("300.00"))]
+    svc._category_repo = AsyncMock()
+    restaurant = MagicMock()
+    restaurant.id = 1
+    restaurant.name = "Restaurant"
+    svc._category_repo.list.return_value = [restaurant]
+    svc._tag_repo = AsyncMock()
+    svc._txn_repo = AsyncMock()
+    svc._txn_repo.get_spending_by_category.return_value = [(1, "Restaurant", Decimal("40.00"), 2)]
+    svc._settings = AsyncMock()
+    svc._settings.get_cycle_start_day.return_value = cycle_start_day
+    return svc
+
+
+class TestBudgetStatusWithRealService:
+    @freeze_time("2026-12-11 12:00:00")
+    async def test_without_period_uses_todays_cycle(self):
+        svc = _real_budget_service(cycle_start_day=25)
+
+        result = await _budget_status({}, svc)
+
+        assert [r["category_name"] for r in result] == ["Restaurant"]
+        # Today (11 Dec) falls in the cycle that started on 25 Nov.
+        from_date, to_date = svc._txn_repo.get_spending_by_category.call_args[0][:2]
+        assert (from_date, to_date) == (date(2026, 11, 25), date(2026, 12, 24))
+
+    @pytest.mark.parametrize("period", ["2026-07", "2026-07-15"])
+    async def test_with_period_uses_that_months_cycle(self, period):
+        svc = _real_budget_service()
+
+        result = await _budget_status({"period": period}, svc)
+
+        assert result[0]["year_month"] == "2026-07-01"
+        from_date, to_date = svc._txn_repo.get_spending_by_category.call_args[0][:2]
+        assert (from_date, to_date) == (date(2026, 7, 1), date(2026, 7, 31))
 
 
 class TestBudgetStatus:

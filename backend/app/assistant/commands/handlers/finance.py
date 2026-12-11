@@ -171,11 +171,13 @@ async def _spending_tags(arguments: dict[str, Any], transaction_service: Transac
     }
 
 
-def _resolve_year_month(period: str | None) -> date:
+def _resolve_year_month(period: str | None) -> str | None:
+    """The "YYYY-MM" label the budget service expects, or None for today's cycle
+    (which honours the finance cycle start day)."""
     if not period:
-        return local_today().replace(day=1)
-    dt = parse_dt(period)
-    return dt.date().replace(day=1) if dt else local_today().replace(day=1)
+        return None
+    dt = parse_dt(period) or parse_dt(f"{period}-01")
+    return dt.strftime("%Y-%m") if dt else None
 
 
 async def handle_finance(

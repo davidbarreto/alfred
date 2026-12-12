@@ -996,6 +996,34 @@ class TestGetSpendingByCategory:
         assert "transactions.currency =" not in sql
 
 
+class TestFindNearAmount:
+    async def test_returns_id_day_label_and_amount(self):
+        session = _make_session()
+        result = MagicMock()
+        result.all.return_value = [(7, datetime(2026, 11, 27), "Decathlon", Decimal("154.40"))]
+        session.execute.return_value = result
+        found = await TransactionRepository(session).find_near_amount(
+            5, {Decimal("154.40")}, date(2026, 11, 20), date(2026, 12, 4)
+        )
+        assert found == [(7, date(2026, 11, 27), "Decathlon", Decimal("154.40"))]
+
+    async def test_empty_amounts_short_circuits(self):
+        session = _make_session()
+        assert await TransactionRepository(session).find_near_amount(5, set(), date(2026, 1, 1), date(2026, 1, 2)) == []
+        session.execute.assert_not_called()
+
+    async def test_filters_by_account_amount_and_range(self):
+        session = _make_session()
+        result = MagicMock()
+        result.all.return_value = []
+        session.execute.return_value = result
+        await TransactionRepository(session).find_near_amount(5, {Decimal("1.50")}, date(2026, 1, 1), date(2026, 1, 9))
+        sql = str(session.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True}))
+        assert "account_id = 5" in sql
+        assert "abs(" in sql
+        assert "2026-01-01" in sql and "2026-01-09" in sql
+
+
 class TestGetExistingKeys:
     async def test_returns_matching_keys(self):
         session = _make_session()

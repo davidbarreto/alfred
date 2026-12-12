@@ -36,6 +36,7 @@ from app.features.finance.imports.schemas import (
     ImportPreviewGroupedResponse,
     ImportPreviewResponse,
     ImportPreviewRow,
+    NearDuplicate,
     ImportRuleCreate,
     ImportRuleFilters,
     ImportRuleRead,
@@ -81,6 +82,7 @@ _NOISE_PATTERNS = [
     re.compile(r"-?\s*Parcela \d+/\d+", re.IGNORECASE),
 ]
 _WHITESPACE = re.compile(r"\s+")
+_NEAR_DUPLICATE_DAYS = 7
 
 
 def _clean_description(raw: str) -> str:
@@ -274,6 +276,7 @@ class ImportService:
         rules = await self._repo.list_rules()
         self._apply_rule_types(rows, rules, account_id)
         await self._mark_duplicates(account_id, rows)
+        await self._flag_near_duplicates(account_id, rows)
         categories = {c.id: c.name for c in await self._category_repo.list()}
         self._apply_rules(rows, rules, categories, account_id)
         await self._offer_linking_unlinked_duplicates(account_id, rows, rules)
@@ -536,6 +539,31 @@ class ImportService:
                 row.duplicate_reason = "repeated_in_file"
             else:
                 seen.add(row.deduplication_hash)
+
+    async def _flag_near_duplicates(self, account_id: int, rows: list[ImportPreviewRow]) -> None:
+        """Warn on a new row when the account already holds a transaction of the same amount within
+        ``_NEAR_DUPLICATE_DAYS`` days. The exact-key check above can't see these: the same charge arrives with
+        another date (CSV vs PDF statements disagree on which date they report) or other text. It is a warning
+        only -- the row stays new and ticked -- since a same-priced subscription is a legitimate repeat. The
+        closest existing transaction is the one named."""
+        candidates = [r for r in rows if r.status == "new" and r.amount != 0]
+        if not candidates:
+            return
+        window = timedelta(days=_NEAR_DUPLICATE_DAYS)
+        found = await self._txn_repo.find_near_amount(
+            account_id,
+            {abs(r.amount) for r in candidates},
+            min(r.date_posted for r in candidates) - window,
+            max(r.date_posted for r in candidates) + window,
+        )
+        for row in candidates:
+            nearby = [
+                f for f in found if f[3] == abs(row.amount) and abs((f[1] - row.date_posted).days) <= _NEAR_DUPLICATE_DAYS
+            ]
+            if nearby:
+                tx_id, day, label, _ = min(nearby, key=lambda f: abs((f[1] - row.date_posted).days))
+                row.near_duplicate = NearDuplicate(transaction_id=tx_id, date=day, label=label)
+                logger.info("Import preview: near-duplicate flagged account_id=%d existing_id=%d", account_id, tx_id)
 
     async def _offer_linking_unlinked_duplicates(
         self, account_id: int, rows: list[ImportPreviewRow], rules: list[ImportRule]
@@ -1309,6 +1337,7 @@ class ImportService:
             account_id = account_map[currency]
             rows = self._build_rows(account_id, parsed_rows)
             await self._mark_duplicates(account_id, rows)
+            await self._flag_near_duplicates(account_id, rows)
             self._apply_rules(rows, rules, categories, account_id)
             await self._apply_knn(rows, categories)
             await self._apply_llm(rows, categories)

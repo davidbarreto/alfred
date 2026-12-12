@@ -180,6 +180,14 @@ class ImportBatchFilters:
     so rules outside this set are unaffected."""
 
 
+class NearDuplicate(BaseModel):
+    """An already-stored transaction on the same account with the same amount a few days away from a new row.
+    Shown as a warning only: the same charge can reach us with a different date or text from another export."""
+    transaction_id: int
+    date: date
+    label: str
+
+
 class ImportPreviewRow(BaseModel):
     date_posted: date
     date_value: date
@@ -189,6 +197,9 @@ class ImportPreviewRow(BaseModel):
     type: TransactionType
     status: RowStatus
     duplicate_reason: DuplicateReason | None = None
+    near_duplicate: NearDuplicate | None = None
+    """Set on a new row when the account already holds a transaction of the same amount within a few days
+    (ImportService._flag_near_duplicates); the row stays importable."""
     deduplication_hash: str
     description: str | None = None
     note: str | None = None

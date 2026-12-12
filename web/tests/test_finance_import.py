@@ -228,6 +228,22 @@ class TestImportPreview:
         assert 'name="include_0" checked' in resp.text
         assert 'name="force_0"' not in resp.text
 
+    def test_near_duplicate_warning_rendered_and_row_stays_ticked(self, client, mock_api):
+        rows = [
+            _preview_row(near_duplicate={"transaction_id": 7, "date": "2026-11-27", "label": "Decathlon"})
+        ]
+        mock_api["post_multipart"].return_value = _preview(rows)
+        mock_api["get"].side_effect = [[_account()], [_category()], [], _currencies()]
+
+        resp = client.post(
+            "/finance/import/preview",
+            data={"account_id": "1"},
+            files={"file": ("mov.csv", b"x", "text/csv")},
+        )
+
+        assert "Possible duplicate of Decathlon on 2026-11-27" in resp.text
+        assert 'name="include_0" checked' in resp.text
+
     def test_repeated_in_file_duplicate_labeled_distinctly(self, client, mock_api):
         rows = [
             _preview_row(),

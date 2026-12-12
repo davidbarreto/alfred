@@ -618,6 +618,29 @@ class TransactionRepository:
         )
         return {(row[0].date(), row[1], row[2]) for row in result.all()}
 
+    async def find_near_amount(
+        self, account_id: int, amounts: set[Decimal], start: date, end: date
+    ) -> list[tuple[int, date, str, Decimal]]:
+        """(id, day, label, absolute amount) of every transaction on this account dated start..end (inclusive)
+        whose absolute amount is in ``amounts`` -- the candidates for an import row that may be the same charge
+        re-reported with another date. The label is the merchant, else the description, else the bank text."""
+        if not amounts:
+            return []
+        result = await self._session.execute(
+            select(
+                Transaction.id,
+                Transaction.date,
+                func.coalesce(Transaction.merchant, Transaction.description, Transaction.bank_description, ""),
+                func.abs(Transaction.amount),
+            ).where(
+                Transaction.account_id == account_id,
+                func.abs(Transaction.amount).in_(amounts),
+                func.date(Transaction.date) >= start,
+                func.date(Transaction.date) <= end,
+            )
+        )
+        return [(row[0], row[1].date(), row[2], row[3]) for row in result.all()]
+
     async def find_unlinked_by_key(
         self, account_id: int, day: date, bank_description: str, amount: Decimal
     ) -> Transaction | None:

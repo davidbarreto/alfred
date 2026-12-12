@@ -1,5 +1,5 @@
 import pytest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
@@ -131,6 +131,7 @@ def _service(statement: ParsedStatement | None = None, llm=None, files=None) -> 
     service._repo.get_latest_closing_balance_batch.return_value = None
     service._txn_repo.get_existing_dedup_hashes.return_value = set()
     service._txn_repo.get_existing_keys.return_value = set()
+    service._txn_repo.find_near_amount.return_value = []
     service._txn_repo.find_unmatched_transaction.return_value = None
     service._txn_repo.find_open_plan_match.return_value = None
     service._category_repo.list.return_value = []
@@ -483,6 +484,54 @@ class TestPreview:
         assert preview.rows[0].duplicate_reason == "already_imported"
         assert preview.duplicate_count == 1
         assert preview.new_count == 0
+
+    @pytest.mark.asyncio
+    async def test_same_amount_a_few_days_away_is_flagged_but_stays_new(self):
+        # The same charge can arrive with another date from a different export; the
+        # exact-key check misses it, so the row gets a warning (not a duplicate status).
+        rows = [_row(balance_after=None, amount=Decimal("-154.40"))]
+        service = _service(_statement(rows))
+        service._txn_repo.find_near_amount.return_value = [
+            (9, rows[0].date_posted + timedelta(days=6), "Far", Decimal("154.40")),
+            (7, rows[0].date_posted + timedelta(days=2), "Decathlon", Decimal("154.40")),
+            (8, rows[0].date_posted + timedelta(days=8), "Too far", Decimal("154.40")),
+            (6, rows[0].date_posted, "Other amount", Decimal("10.00")),
+        ]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        row = preview.rows[0]
+        assert row.status == "new"
+        assert row.near_duplicate.transaction_id == 7
+        assert row.near_duplicate.label == "Decathlon"
+        assert row.near_duplicate.date == rows[0].date_posted + timedelta(days=2)
+        service._txn_repo.find_near_amount.assert_awaited_once()
+        args = service._txn_repo.find_near_amount.await_args.args
+        assert args[1] == {Decimal("154.40")}
+        assert args[2] == rows[0].date_posted - timedelta(days=7)
+        assert args[3] == rows[0].date_posted + timedelta(days=7)
+
+    @pytest.mark.asyncio
+    async def test_no_nearby_match_leaves_row_unflagged(self):
+        rows = [_row(balance_after=None, amount=Decimal("-154.40"))]
+        service = _service(_statement(rows))
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].near_duplicate is None
+
+    @pytest.mark.asyncio
+    async def test_exact_duplicate_row_is_not_also_flagged_near(self):
+        rows = [_row(balance_after=None, amount=Decimal("-248.46"))]
+        service = _service(_statement(rows))
+        service._txn_repo.get_existing_keys.return_value = {
+            (date(2026, 6, 1), rows[0].raw_description, Decimal("248.46"))
+        }
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].near_duplicate is None
+        service._txn_repo.find_near_amount.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_card_format_genuine_same_day_repeats_both_marked_new(self):

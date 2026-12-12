@@ -119,7 +119,12 @@
               <td class="whitespace-nowrap text-xs">{{ row.date_posted }}</td>
               <td class="text-xs max-w-64">
                 <span class="block truncate" title="{{ row.bank_description }}">{{ row.bank_description }}</span>
-                {% if row.suggestion_source %}
+                {% if row.near_duplicate %}
+              <span class="block text-[10px] text-amber-700 mt-0.5" title="Same amount already on this account a few days away: check the statement before importing">
+                <i class="ti ti-alert-triangle text-[10px]"></i> Possible duplicate of {{ row.near_duplicate.label }} on {{ row.near_duplicate.date }}
+              </span>
+              {% endif %}
+              {% if row.suggestion_source %}
                 <span class="text-[10px] {% if row.suggestion_source == 'rule_auto' %}text-[#3E9C42]{% elif row.suggestion_source == 'knn' %}text-[#378ADD]{% else %}text-amber-600{% endif %}">
                   {% if row.suggestion_source == 'rule_auto' %}rule{% elif row.suggestion_source == 'rule_suggest' %}rule (suggested){% elif row.suggestion_source == 'knn' %}similar transactions{% else %}AI suggestion{% endif %}{% if row.confidence is not none %} · {{ (row.confidence * 100) | round | int }}%{% endif %}
                 </span>

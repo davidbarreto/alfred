@@ -512,6 +512,25 @@ class TestPreview:
         assert args[3] == rows[0].date_posted + timedelta(days=7)
 
     @pytest.mark.asyncio
+    async def test_window_follows_the_setting(self):
+        rows = [_row(balance_after=None, amount=Decimal("-154.40"))]
+        service = _service(_statement(rows))
+        service._finance_settings.get.return_value = FinanceSettingsRead(
+            cycle_start_day=1, import_near_duplicate_days=3
+        )
+        service._txn_repo.find_near_amount.return_value = [
+            (7, rows[0].date_posted + timedelta(days=4), "Too far now", Decimal("154.40")),
+            (8, rows[0].date_posted - timedelta(days=3), "Inside", Decimal("154.40")),
+        ]
+
+        preview = await service.preview(1, "x.csv", b"", provider="fakebank")
+
+        assert preview.rows[0].near_duplicate.transaction_id == 8
+        args = service._txn_repo.find_near_amount.await_args.args
+        assert args[2] == rows[0].date_posted - timedelta(days=3)
+        assert args[3] == rows[0].date_posted + timedelta(days=3)
+
+    @pytest.mark.asyncio
     async def test_no_nearby_match_leaves_row_unflagged(self):
         rows = [_row(balance_after=None, amount=Decimal("-154.40"))]
         service = _service(_statement(rows))

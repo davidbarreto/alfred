@@ -7,6 +7,7 @@ from app.features.finance.settings.schemas import (
     DEFAULT_IMPORT_KNN_LIMIT,
     DEFAULT_IMPORT_KNN_MIN_VOTE,
     DEFAULT_IMPORT_KNN_THRESHOLD,
+    DEFAULT_IMPORT_NEAR_DUPLICATE_DAYS,
     FinanceSettingsRead,
     FinanceSettingsUpdate,
 )
@@ -20,6 +21,7 @@ DEFAULTS: dict[str, int | float] = {
     "import_knn_limit": DEFAULT_IMPORT_KNN_LIMIT,
     "import_knn_threshold": DEFAULT_IMPORT_KNN_THRESHOLD,
     "import_knn_min_vote": DEFAULT_IMPORT_KNN_MIN_VOTE,
+    "import_near_duplicate_days": DEFAULT_IMPORT_NEAR_DUPLICATE_DAYS,
 }
 
 

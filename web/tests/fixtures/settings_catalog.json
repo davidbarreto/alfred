@@ -1722,6 +1722,33 @@
      "reference": null,
      "reference_label": null,
      "advanced": true
+    },
+    {
+     "key": "finance.import_near_duplicate_days",
+     "field": "import_near_duplicate_days",
+     "label": "Possible duplicate window",
+     "description": "An imported row gets a \"possible duplicate\" warning when the account already has a transaction of the same amount within this many days.",
+     "widget": "number",
+     "type": "integer",
+     "options": null,
+     "min": 1,
+     "max": 60,
+     "max_length": null,
+     "step": null,
+     "nullable": false,
+     "has_default": true,
+     "default": 7,
+     "unit": "days",
+     "group": "Statement import matching",
+     "confirm_note": null,
+     "href": null,
+     "read_path": "/finance/settings",
+     "write_path": "/finance/settings",
+     "entry_field": null,
+     "covers": null,
+     "reference": null,
+     "reference_label": null,
+     "advanced": true
     }
    ],
    "links": [

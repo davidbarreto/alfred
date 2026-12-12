@@ -82,7 +82,6 @@ _NOISE_PATTERNS = [
     re.compile(r"-?\s*Parcela \d+/\d+", re.IGNORECASE),
 ]
 _WHITESPACE = re.compile(r"\s+")
-_NEAR_DUPLICATE_DAYS = 7
 
 
 def _clean_description(raw: str) -> str:
@@ -542,14 +541,15 @@ class ImportService:
 
     async def _flag_near_duplicates(self, account_id: int, rows: list[ImportPreviewRow]) -> None:
         """Warn on a new row when the account already holds a transaction of the same amount within
-        ``_NEAR_DUPLICATE_DAYS`` days. The exact-key check above can't see these: the same charge arrives with
+        ``finance.import_near_duplicate_days`` days. The exact-key check above can't see these: the same charge arrives with
         another date (CSV vs PDF statements disagree on which date they report) or other text. It is a warning
         only -- the row stays new and ticked -- since a same-priced subscription is a legitimate repeat. The
         closest existing transaction is the one named."""
         candidates = [r for r in rows if r.status == "new" and r.amount != 0]
         if not candidates:
             return
-        window = timedelta(days=_NEAR_DUPLICATE_DAYS)
+        days = (await self._finance_settings.get()).import_near_duplicate_days
+        window = timedelta(days=days)
         found = await self._txn_repo.find_near_amount(
             account_id,
             {abs(r.amount) for r in candidates},
@@ -558,7 +558,7 @@ class ImportService:
         )
         for row in candidates:
             nearby = [
-                f for f in found if f[3] == abs(row.amount) and abs((f[1] - row.date_posted).days) <= _NEAR_DUPLICATE_DAYS
+                f for f in found if f[3] == abs(row.amount) and abs((f[1] - row.date_posted).days) <= days
             ]
             if nearby:
                 tx_id, day, label, _ = min(nearby, key=lambda f: abs((f[1] - row.date_posted).days))

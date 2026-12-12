@@ -22,6 +22,7 @@ class TestGet:
         assert result == FinanceSettingsRead(cycle_start_day=1)
         # The import matching constants the import used before they became settings.
         assert (result.import_knn_limit, result.import_knn_threshold, result.import_knn_min_vote) == (7, 0.72, 0.7)
+        assert result.import_near_duplicate_days == 7
 
     async def test_returns_stored_value(self, service):
         service._settings.get_value.side_effect = lambda key: "25" if key == CYCLE_START_DAY_KEY else None

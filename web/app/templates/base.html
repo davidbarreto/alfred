@@ -174,13 +174,17 @@
 
       function openSidebar() {
         sidebar.classList.remove('-translate-x-full');
+        sidebar.classList.add('open');
         backdrop.classList.remove('hidden');
+        backdrop.classList.add('open');
         toggle.setAttribute('aria-expanded', 'true');
       }
 
       function closeSidebar() {
         sidebar.classList.add('-translate-x-full');
+        sidebar.classList.remove('open');
         backdrop.classList.add('hidden');
+        backdrop.classList.remove('open');
         toggle.setAttribute('aria-expanded', 'false');
       }
 

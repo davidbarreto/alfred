@@ -1,6 +1,6 @@
 # Advisors: domain skills on top of Alfred
 
-An advisor is a Claude skill that coaches one domain (guitar practice, finance, home upkeep...) using Alfred as its memory. Read this before writing or changing one. Built so far: `alfred-guitar-tutor` (study) and the coaching review of `alfred-day-planning` (`coaching.md`: plans, priorities, habits, missing tasks; review notes tagged `planning-review`), plus the trip skill that follows the same split.
+An advisor is a Claude skill that coaches one domain (guitar practice, finance, home upkeep...) using Alfred as its memory. Read this before writing or changing one. Built so far: `alfred-guitar-tutor` (study), `alfred-financial-advisor` (finance goals, loans and the emergency fund: [modules/finance-goals.md](modules/finance-goals.md); its skill text is guarded against personal data by a test) and the coaching review of `alfred-day-planning` (`coaching.md`: plans, priorities, habits, missing tasks; review notes tagged `planning-review`), plus the trip skill that follows the same split.
 
 ## The rule
 
@@ -34,7 +34,7 @@ An advisor is only as good as what MCP can read and write. Each advisor's work s
 
 ## Storage
 
-Learning advisors share the study tables (tracks, levels, plans and paths, practice items, logs, review notes): they are all "practise until an objective" ([modules/study.md](modules/study.md)). Domains whose plans have other shapes (finance goals, upkeep schedules, trips) keep their own tables; cross-advisor links go through facts, not shared tables.
+Learning advisors share the study tables (tracks, levels, plans and paths, practice items, logs, review notes): they are all "practise until an objective" ([modules/study.md](modules/study.md)). Domains whose plans have other shapes (finance goals, upkeep schedules, trips) keep their own tables (finance: `finance.loans`, `goals`, `goal_plans`); cross-advisor links go through facts, not shared tables.
 
 ## Adding an advisor
 

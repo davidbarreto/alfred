@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% set active_page = "finance" %}
+{% block title %}Loans{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl">
+
+  <div class="page-head">
+    <div class="flex items-center gap-2">
+      <a href="/finance/" class="text-gray-400 hover:text-gray-600"><i class="ti ti-arrow-left text-sm"></i></a>
+      <h1 class="text-base font-semibold text-gray-900">Loans</h1>
+    </div>
+    <div class="page-actions">
+      <a href="/finance/goals" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-target text-sm"></i>Goals</a>
+      {% if show_closed %}
+      <a href="/finance/loans" class="btn btn-sm btn-ghost text-gray-500">Active loans</a>
+      {% else %}
+      <a href="/finance/loans?status=closed" class="btn btn-sm btn-ghost text-gray-500">Closed loans</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if load_failed %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 text-sm text-gray-500">Loans could not be loaded.</div>
+  {% elif not loans %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 text-sm text-gray-500">
+    No {{ 'closed' if show_closed else 'active' }} loans. Loans are entered through Claude from the lender's statement.
+  </div>
+  {% endif %}
+
+  {% for loan in loans %}
+  <div id="loan-{{ loan.id }}" class="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+    <div class="flex items-baseline justify-between gap-2">
+      <h2 class="text-sm font-semibold text-gray-900 min-w-0 truncate">{{ loan.name }}{% if loan.lender %} <span class="font-normal text-gray-400">· {{ loan.lender }}</span>{% endif %}</h2>
+      <span class="text-xs text-gray-400 shrink-0">{{ loan.annual_rate | float | round(2) }}% a year</span>
+    </div>
+
+    <div>
+      <div class="flex justify-between text-xs mb-1">
+        <span class="text-gray-500">
+          {% if payment_links[loan.id] %}<a href="{{ payment_links[loan.id] }}" class="hover:text-[#378ADD] hover:underline">€{{ loan.principal_repaid | money }} repaid</a>{% else %}€{{ loan.principal_repaid | money }} repaid{% endif %}
+          of €{{ loan.principal | money }}
+        </span>
+        <span class="text-gray-400">{{ loan.progress_percent | float | round(0) | int }}%</span>
+      </div>
+      <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+        <div class="h-full bg-[#378ADD] rounded-full" style="width: {{ loan.progress_percent | float }}%"></div>
+      </div>
+    </div>
+
+    <div class="stat-row">
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Balance left</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">€{{ loan.computed_balance_left | money }}</div>
+        {% if loan.balance_as_of %}<div class="text-[11px] text-gray-400">statement of {{ loan.balance_as_of | short_date }}</div>{% endif %}
+      </div>
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Interest remaining</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">{% if loan.interest_remaining is not none %}€{{ loan.interest_remaining | money }}{% else %}—{% endif %}</div>
+      </div>
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Next payment</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">{% if loan.next_payment_date %}{{ loan.next_payment_date | short_date }}{% else %}—{% endif %}</div>
+        <div class="text-[11px] text-gray-400">€{{ loan.monthly_payment | money }}{% if loan.next_payment_interest is not none %} · €{{ loan.next_payment_interest | money }} interest{% endif %}</div>
+      </div>
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Paid off</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">{% if loan.payoff_date %}{{ loan.payoff_date | month_year }}{% else %}—{% endif %}</div>
+        {% if loan.payments_remaining is not none %}<div class="text-[11px] text-gray-400">{{ loan.payments_remaining }} payments left</div>{% endif %}
+      </div>
+    </div>
+
+    {% if loan.never_paid_off %}
+    <p class="text-xs text-[#BA7517]">The payment does not cover the interest, so this loan would never be paid off. Check the loan's terms.</p>
+    {% endif %}
+    {% if loan.early_repayment_fee_percent is none %}
+    <p class="text-[11px] text-gray-400">Early-repayment fee unknown: ask the lender before planning a prepayment.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

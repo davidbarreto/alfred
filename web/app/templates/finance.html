@@ -35,6 +35,12 @@
       <a href="/finance/installments" class="btn btn-sm btn-ghost gap-1 text-gray-500">
         <i class="ti ti-list-check text-sm"></i>Installments
       </a>
+      <a href="/finance/goals" class="btn btn-sm btn-ghost gap-1 text-gray-500">
+        <i class="ti ti-flag text-sm"></i>Goals
+      </a>
+      <a href="/finance/loans" class="btn btn-sm btn-ghost gap-1 text-gray-500">
+        <i class="ti ti-receipt text-sm"></i>Loans
+      </a>
       <button onclick="document.getElementById('manage-modal').showModal()"
               class="btn btn-sm btn-ghost gap-1 text-gray-500">
         <i class="ti ti-settings text-sm"></i>Manage
@@ -150,6 +156,24 @@
     </div>
   </div>
   {% endif %}
+  </div>
+  {% endif %}
+
+  {% if goals %}
+  <!-- Goals: first 5, the rest on /finance/goals -->
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-sm font-medium text-gray-900">Goals</h2>
+      <span class="text-xs">
+        <a href="/finance/loans" class="text-[#378ADD] hover:underline mr-3">Loans</a>
+        <a href="/finance/goals" class="text-[#378ADD] hover:underline">{% if goals | length > 5 %}See all {{ goals | length }}{% else %}Details{% endif %}</a>
+      </span>
+    </div>
+    <div class="space-y-4">
+      {% for goal in goals[:5] %}
+      {% include "_finance_goal_progress.html" %}
+      {% endfor %}
+    </div>
   </div>
   {% endif %}
 

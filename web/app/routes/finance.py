@@ -288,7 +288,7 @@ async def finance_page(request: Request):
 
     (
         accounts, categories, tags, currencies, spending, income, by_category, transactions, budgets, recurring,
-        tag_budgets, by_tag,
+        tag_budgets, by_tag, goals,
     ) = await asyncio.gather(
         _try_get("/finance/accounts", {"is_active": "true"}),
         _try_get("/finance/categories"),
@@ -302,6 +302,7 @@ async def finance_page(request: Request):
         _try_get("/finance/recurring-transactions"),
         _try_get("/finance/budgets/tag-status") if currency == "EUR" else _none(),
         _try_get("/finance/transactions/by-tag", report_params),
+        _try_get("/finance/goals"),
     )
     errors = [
         name
@@ -353,6 +354,37 @@ async def finance_page(request: Request):
         "recurring": recurring,
         "accounts_by_id": {a["id"]: a["name"] for a in accounts},
         "categories_by_id": {c["id"]: c["name"] for c in categories},
+        "goals": goals or [],
+    })
+
+
+@router.get("/goals", response_class=HTMLResponse)
+async def goals_page(request: Request):
+    """Every goal with its progress. Read-only in v0: goals and plans are entered through Claude."""
+    show_all = request.query_params.get("status") == "all"
+    goals = await _try_get("/finance/goals", {"status": "all"} if show_all else None)
+    return templates.TemplateResponse(request, "finance_goals.html", {
+        "goals": goals or [], "load_failed": goals is None, "show_all": show_all,
+    })
+
+
+def _loan_payments_link(loan: dict) -> str | None:
+    """The transactions that pay the loan, by its category link or its merchant text; None when it has neither."""
+    if loan.get("payment_category_id"):
+        return f"/finance/transactions?category_id={loan['payment_category_id']}"
+    if loan.get("payment_merchant_pattern"):
+        return "/finance/transactions?" + urlencode({"search": loan["payment_merchant_pattern"]})
+    return None
+
+
+@router.get("/loans", response_class=HTMLResponse)
+async def loans_page(request: Request):
+    """Every loan with its computed balance, interest remaining, next payment and payoff date (read-only)."""
+    show_closed = request.query_params.get("status") == "closed"
+    loans = await _try_get("/finance/loans", {"status": "closed"} if show_closed else {"status": "active"})
+    return templates.TemplateResponse(request, "finance_loans.html", {
+        "loans": loans or [], "load_failed": loans is None, "show_closed": show_closed,
+        "payment_links": {loan["id"]: _loan_payments_link(loan) for loan in loans or []},
     })
 
 

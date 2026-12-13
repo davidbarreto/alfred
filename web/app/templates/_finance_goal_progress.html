@@ -1,0 +1,37 @@
+{# One goal's progress: name, bar, current of target, plan and on-track. Expects `goal`. #}
+{% set done = goal.progress_percent is not none and goal.progress_percent | float >= 100 %}
+<div>
+  <div class="flex items-baseline justify-between gap-2 text-xs mb-1">
+    <span class="font-medium text-gray-700 min-w-0 truncate">
+      {{ goal.name }}
+      {% if goal.status != 'active' %}<span class="text-gray-400 font-normal">· {{ goal.status }}</span>{% endif %}
+    </span>
+    <span class="text-gray-400 shrink-0">
+      {% if goal.kind == 'pay_off' %}
+      <a href="/finance/loans#loan-{{ goal.loan_id }}" class="hover:text-[#378ADD] hover:underline">€{{ goal.current_amount | money }} repaid{% if goal.target %} of €{{ goal.target | money }}{% endif %}</a>
+      {% elif goal.kind == 'buffer' %}
+      <a href="/finance/accounts" class="hover:text-[#378ADD] hover:underline">€{{ goal.current_amount | money }}{% if goal.target %} of €{{ goal.target | money }}{% endif %}</a>
+      {% else %}
+      <a href="/finance/transactions?account_id={{ goal.account_id }}" class="hover:text-[#378ADD] hover:underline">€{{ goal.current_amount | money }}{% if goal.target %} of €{{ goal.target | money }}{% endif %}</a>
+      {% endif %}
+      {% if goal.progress_percent is not none %}<span class="text-gray-300 ml-1">({{ goal.progress_percent | float | round(0) | int }}%)</span>{% endif %}
+    </span>
+  </div>
+  <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+    <div class="h-full rounded-full {% if done %}bg-[#639922]{% else %}bg-[#378ADD]{% endif %}" style="width: {{ goal.progress_percent | float if goal.progress_percent is not none else 0 }}%"></div>
+  </div>
+  <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-gray-400 mt-1">
+    {% if goal.kind == 'buffer' and goal.months_covered is not none %}
+    <span>{{ goal.months_covered | float | round(1) }} months of expenses covered</span>
+    {% if goal.next_stage_months %}<span>next stage: {{ goal.next_stage_months }} month{{ 's' if goal.next_stage_months != 1 }} (€{{ goal.next_stage_amount | money }})</span>{% endif %}
+    {% endif %}
+    {% if goal.plan %}
+    <span>plan: €{{ goal.plan.monthly_contribution | money }} a month</span>
+    {% if goal.projected_date %}<span>reached {{ goal.projected_date | month_year }}</span>{% endif %}
+    {% else %}
+    <span>no plan yet</span>
+    {% endif %}
+    {% if goal.on_track is true %}<span class="text-[#639922]">on track</span>
+    {% elif goal.on_track is false %}<span class="text-[#BA7517]">behind: target {{ goal.target_date | month_year }}</span>{% endif %}
+  </div>
+</div>

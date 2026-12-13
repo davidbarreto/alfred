@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.core.settings.service import SettingService
 from app.features.finance.settings.schemas import (
+    DEFAULT_EMERGENCY_FUND_MONTHS,
     DEFAULT_IMPORT_KNN_LIMIT,
     DEFAULT_IMPORT_KNN_MIN_VOTE,
     DEFAULT_IMPORT_KNN_THRESHOLD,
@@ -22,7 +23,11 @@ DEFAULTS: dict[str, int | float] = {
     "import_knn_threshold": DEFAULT_IMPORT_KNN_THRESHOLD,
     "import_knn_min_vote": DEFAULT_IMPORT_KNN_MIN_VOTE,
     "import_near_duplicate_days": DEFAULT_IMPORT_NEAR_DUPLICATE_DAYS,
+    "emergency_fund_months": DEFAULT_EMERGENCY_FUND_MONTHS,
 }
+# Planning settings with no default: unset means "not chosen yet".
+_OPTIONAL_NUMBERS = ("planning_net_income", "emergency_fund_target")
+_TEXTS = ("emergency_fund_account_ids", "planning_excluded_account_ids")
 
 
 def _key(field: str) -> str:
@@ -39,7 +44,12 @@ class FinanceSettingsService:
         for field, default in DEFAULTS.items():
             raw = await self._settings.get_value(_key(field))
             values[field] = type(default)(raw) if raw else default
-        return FinanceSettingsRead(**values)
+        optional: dict[str, float | None] = {}
+        for field in _OPTIONAL_NUMBERS:
+            raw = await self._settings.get_value(_key(field))
+            optional[field] = float(raw) if raw else None
+        texts = {field: (await self._settings.get_value(_key(field))) or "" for field in _TEXTS}
+        return FinanceSettingsRead(**values, **optional, **texts)
 
     async def get_cycle_start_day(self) -> int:
         settings = await self.get()

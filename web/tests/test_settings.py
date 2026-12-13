@@ -131,7 +131,8 @@ class TestBuildSections:
         assert _section(sections, "chat")["advanced"] is True
         finance = _section(sections, "finance")
         assert finance["advanced"] is False
-        assert [g["advanced"] for g in finance["groups"]] == [False, True]
+        # The cycle day, the Planning group, then the import-matching tuning group last.
+        assert [g["advanced"] for g in finance["groups"]] == [False, False, True]
 
     def test_temperature_modified_against_the_env_default(self):
         assert _rows(build_sections(CATALOG, VALUES))["chat.temperature"]["modified"] is True

@@ -24,6 +24,29 @@ class TestGet:
         assert (result.import_knn_limit, result.import_knn_threshold, result.import_knn_min_vote) == (7, 0.72, 0.7)
         assert result.import_near_duplicate_days == 7
 
+    async def test_planning_settings(self, service):
+        stored = {
+            "finance.planning_net_income": "1800.5", "finance.emergency_fund_months": "4",
+            "finance.emergency_fund_account_ids": "3,5", "finance.planning_excluded_account_ids": "9",
+        }
+        service._settings.get_value.side_effect = lambda key: stored.get(key)
+
+        result = await service.get()
+
+        assert result.planning_net_income == 1800.5
+        assert result.emergency_fund_months == 4
+        assert result.emergency_fund_target is None
+        assert (result.emergency_fund_account_ids, result.planning_excluded_account_ids) == ("3,5", "9")
+
+    async def test_planning_defaults(self, service):
+        service._settings.get_value.return_value = None
+
+        result = await service.get()
+
+        assert result.planning_net_income is None
+        assert result.emergency_fund_months == 6
+        assert (result.emergency_fund_account_ids, result.planning_excluded_account_ids) == ("", "")
+
     async def test_returns_stored_value(self, service):
         service._settings.get_value.side_effect = lambda key: "25" if key == CYCLE_START_DAY_KEY else None
 

@@ -6,12 +6,14 @@ from typing import Any, get_args
 from fastapi import HTTPException, status
 
 from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_ids, parse_tags
+from app.assistant.commands.handlers.finance_trends import TREND_COMMANDS, handle_finance_trends
 
 logger = logging.getLogger(__name__)
 from app.features.finance.accounts.schemas import AccountFilters
 from app.features.finance.accounts.service import AccountService
 from app.features.finance.budgets.service import BudgetTargetService
 from app.features.finance.categories.service import CategoryService
+from app.features.finance.installment_plans.service import InstallmentPlanService
 from app.features.finance.recurring_transactions.schemas import RecurringTransactionFilters
 from app.features.finance.recurring_transactions.service import RecurringTransactionService
 from app.features.finance.transactions.bulk_edit_service import InvalidBulkEditError, TransactionBulkEditService
@@ -189,8 +191,14 @@ async def handle_finance(
     recurring_service: RecurringTransactionService,
     category_service: CategoryService,
     bulk_edit_service: TransactionBulkEditService | None = None,
+    installment_service: InstallmentPlanService | None = None,
 ) -> Any:
     logger.debug("handle_finance: command=%s args_keys=%s", command, list(arguments.keys()))
+
+    if command in TREND_COMMANDS:
+        return await handle_finance_trends(
+            command, arguments, transaction_service, account_service, budget_service, category_service, installment_service,
+        )
 
     # --- Transactions ---
 

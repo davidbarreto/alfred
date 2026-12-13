@@ -2,7 +2,7 @@
   "info": {
     "name": "Alfred - Finance API",
     "_postman_id": "alfred-finance-v1",
-    "description": "Run folders in order: Accounts → Categories → Tags → Transactions → Budgets → Recurring Transactions → Imports. Within each folder run items in order (Create → List → Get → Update → Delete). Transactions depend on account_id and category_id, so create those first.",
+    "description": "Run folders in order: Accounts \u2192 Categories \u2192 Tags \u2192 Transactions \u2192 Budgets \u2192 Recurring Transactions \u2192 Imports. Within each folder run items in order (Create \u2192 List \u2192 Get \u2192 Update \u2192 Delete). Transactions depend on account_id and category_id, so create those first.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -7347,6 +7347,770 @@
                 "finance",
                 "installment-plans",
                 "{{installment_plan_id}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loans, Goals and Planning",
+      "item": [
+        {
+          "name": "01 - Create Loan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Loan created with computed fields', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('id');",
+                  "    pm.expect(json.name).to.eql('Postman Test Loan');",
+                  "    pm.expect(json).to.have.property('computed_balance_left');",
+                  "    pm.expect(json).to.have.property('payoff_date');",
+                  "    pm.expect(json.early_repayment_fee_percent).to.eql(null);",
+                  "    pm.environment.set('loan_id', json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/loans",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Loan\",\n  \"lender\": \"Test Bank\",\n  \"principal\": \"12000.00\",\n  \"annual_rate\": \"12.000\",\n  \"start_date\": \"2026-01-15\",\n  \"term_months\": 12,\n  \"monthly_payment\": \"1066.19\",\n  \"notes\": \"Synthetic loan for the smoke tests\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02 - Create Loan With Half An Anchor Is Rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/loans",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Loan\",\n  \"lender\": \"Test Bank\",\n  \"principal\": \"12000.00\",\n  \"annual_rate\": \"12.000\",\n  \"start_date\": \"2026-01-15\",\n  \"term_months\": 12,\n  \"monthly_payment\": \"1066.19\",\n  \"notes\": \"Synthetic loan for the smoke tests\",\n  \"balance_left\": \"500.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03 - List Loans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Created loan is listed', () => {",
+                  "    const ids = pm.response.json().map(l => l.id);",
+                  "    pm.expect(ids).to.include(pm.environment.get('loan_id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans?status=active",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "active"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "04 - Get Loan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Schedule figures are computed', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.payments_remaining).to.be.a('number');",
+                  "    pm.expect(json.never_paid_off).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/{{loan_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "{{loan_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "05 - Update Loan Statement Anchor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Balance follows the anchor', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.balance_as_of).to.eql('2026-06-01');",
+                  "    pm.expect(parseFloat(json.computed_balance_left)).to.be.below(parseFloat(json.principal));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/{{loan_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "{{loan_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"balance_left\": \"5000.00\",\n  \"balance_as_of\": \"2026-06-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "06 - Loan What-If Lump With Unknown Fee",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Fee unknown means no net saving', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.fee_known).to.eql(false);",
+                  "    pm.expect(json.net_saving).to.eql(null);",
+                  "    pm.expect(parseFloat(json.interest_saved)).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/{{loan_id}}/what-if?lump=1000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "{{loan_id}}",
+                "what-if"
+              ],
+              "query": [
+                {
+                  "key": "lump",
+                  "value": "1000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "07 - Get Missing Loan Returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "08 - Create Pay Off Goal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Goal follows the loan', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.kind).to.eql('pay_off');",
+                  "    pm.expect(json.plan).to.eql(null);",
+                  "    pm.expect(json).to.have.property('loan_balance_left');",
+                  "    pm.environment.set('goal_id', json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/goals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Pay Off\",\n  \"kind\": \"pay_off\",\n  \"loan_id\": \"{{loan_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "09 - Pay Off Goal Without Loan Is Rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/goals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Bad Goal\",\n  \"kind\": \"pay_off\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "10 - Set Goal Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Plan is active', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.active).to.eql(true);",
+                  "    pm.expect(parseFloat(json.monthly_contribution)).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/goals/{{goal_id}}/plan",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals",
+                "{{goal_id}}",
+                "plan"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monthly_contribution\": \"200.00\",\n  \"assumptions\": \"Smoke test plan\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "11 - Replace Goal Plan Keeps History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/goals/{{goal_id}}/plan",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals",
+                "{{goal_id}}",
+                "plan"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monthly_contribution\": \"250.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "12 - Get Goal Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Active plan first, old plan kept', () => {",
+                  "    const plans = pm.response.json();",
+                  "    pm.expect(plans.length).to.eql(2);",
+                  "    pm.expect(plans[0].active).to.eql(true);",
+                  "    pm.expect(parseFloat(plans[0].monthly_contribution)).to.eql(250);",
+                  "    pm.expect(plans[1].active).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/goals/{{goal_id}}/plans",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals",
+                "{{goal_id}}",
+                "plans"
+              ]
+            }
+          }
+        },
+        {
+          "name": "13 - List Goals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Goal listed with progress and plan', () => {",
+                  "    const goal = pm.response.json().find(g => g.id === pm.environment.get('goal_id'));",
+                  "    pm.expect(goal).to.not.equal(undefined);",
+                  "    pm.expect(goal.plan.monthly_contribution).to.exist;",
+                  "    pm.expect(goal).to.have.property('projected_date');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/goals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals"
+              ]
+            }
+          }
+        },
+        {
+          "name": "14 - Update Goal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Goal archived', () => pm.expect(pm.response.json().status).to.eql('archived'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/finance/goals/{{goal_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals",
+                "{{goal_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"archived\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "15 - List Goals Excludes Archived By Default",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Archived goal hidden', () => {",
+                  "    pm.expect(pm.response.json().map(g => g.id)).to.not.include(pm.environment.get('goal_id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/goals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals"
+              ]
+            }
+          }
+        },
+        {
+          "name": "16 - Unknown Goal Status Is Rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/goals?status=paused",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "goals"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "paused"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "17 - Cash Flow",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cash flow shape', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.months).to.be.an('array');",
+                  "    pm.expect(json.upcoming_committed).to.have.lengthOf(6);",
+                  "    pm.expect(['low', 'ok']).to.include(json.confidence);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/planning/cash-flow?months=6",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "planning",
+                "cash-flow"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "6"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "18 - Cash Flow Months Out Of Range",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/planning/cash-flow?months=13",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "planning",
+                "cash-flow"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "13"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "19 - Emergency Fund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Emergency fund shape', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('balance');",
+                  "    pm.expect(json.stages).to.be.an('array');",
+                  "    pm.expect(['fixed', 'months', 'unknown']).to.include(json.target_source);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/planning/emergency-fund",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "planning",
+                "emergency-fund"
               ]
             }
           }

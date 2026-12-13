@@ -32,6 +32,7 @@ class InstallmentPlanCreate(BaseModel):
 class InstallmentPlanUpdate(BaseModel):
     description: str | None = None
     total_installments: int | None = None
+    interest_rate: Decimal | None = None
 
 
 class InstallmentPlanRead(BaseModel):
@@ -47,6 +48,7 @@ class InstallmentPlanRead(BaseModel):
     status: InstallmentPlanStatus
     total_interest_paid: Decimal
     total_duty_paid: Decimal
+    interest_rate: Decimal | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

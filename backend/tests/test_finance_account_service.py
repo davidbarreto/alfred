@@ -18,6 +18,7 @@ def _make_account_orm(**kwargs):
     a.is_active = kwargs.get("is_active", True)
     a.opening_balance = kwargs.get("opening_balance", None)
     a.opening_balance_date = kwargs.get("opening_balance_date", None)
+    a.interest_rate = kwargs.get("interest_rate", None)
     return a
 
 

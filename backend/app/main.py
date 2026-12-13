@@ -71,7 +71,10 @@ from app.api.routes.finance.budgets import router as finance_budgets_router
 from app.api.routes.finance.settings import router as finance_settings_router
 from app.api.routes.finance.recurring_transactions import router as finance_recurring_router
 from app.api.routes.finance.imports import router as finance_imports_router
+from app.api.routes.finance.goals import router as finance_goals_router
 from app.api.routes.finance.installment_plans import router as finance_installment_plans_router
+from app.api.routes.finance.loans import router as finance_loans_router
+from app.api.routes.finance.planning import router as finance_planning_router
 from app.api.routes.core.sessions import router as core_sessions_router
 from app.api.routes.core.messages import router as core_messages_router
 from app.api.routes.core.command_executions import router as core_command_executions_router
@@ -231,6 +234,9 @@ app.include_router(finance_settings_router)
 app.include_router(finance_recurring_router)
 app.include_router(finance_imports_router)
 app.include_router(finance_installment_plans_router)
+app.include_router(finance_goals_router)
+app.include_router(finance_loans_router)
+app.include_router(finance_planning_router)
 app.include_router(core_sessions_router)
 app.include_router(core_messages_router)
 app.include_router(core_command_executions_router)

@@ -142,7 +142,8 @@ class InstallmentPlanRepository:
         return plan
 
     async def update(
-        self, plan_id: int, description: str | None, total_installments: int | None
+        self, plan_id: int, description: str | None, total_installments: int | None,
+        interest_rate: Decimal | None = None,
     ) -> InstallmentPlan | None:
         plan = await self.get(plan_id)
         if plan is None:
@@ -151,6 +152,8 @@ class InstallmentPlanRepository:
             plan.description = description
         if total_installments is not None:
             plan.total_installments = total_installments
+        if interest_rate is not None:
+            plan.interest_rate = interest_rate
         await self._session.commit()
         await self._session.refresh(plan)
         return plan

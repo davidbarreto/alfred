@@ -20,6 +20,7 @@ def _plan(**kwargs):
     p.status = kwargs.get("status", "open")
     p.total_interest_paid = kwargs.get("total_interest_paid", Decimal("0"))
     p.total_duty_paid = kwargs.get("total_duty_paid", Decimal("0"))
+    p.interest_rate = kwargs.get("interest_rate", None)
     p.created_at = kwargs.get("created_at", datetime(2026, 7, 1, 12, 0, 0))
     return p
 

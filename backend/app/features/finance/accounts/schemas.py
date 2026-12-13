@@ -18,6 +18,8 @@ class AccountBase(BaseModel):
     opening_balance: Decimal | None = None
     opening_balance_date: date | None = None
     auto_mirror_transfers: bool = False
+    interest_rate: Decimal | None = None
+    """Annual percentage rate charged when a credit account is not paid in full."""
 
 
 class AccountCreate(AccountBase):
@@ -35,6 +37,7 @@ class AccountUpdate(BaseModel):
     opening_balance: Decimal | None = None
     opening_balance_date: date | None = None
     auto_mirror_transfers: bool | None = None
+    interest_rate: Decimal | None = None
 
 
 class AccountRead(AccountBase):

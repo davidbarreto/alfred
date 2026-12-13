@@ -16,6 +16,7 @@ from app.assistant.commands.handlers.study import StudyServices, handle_study
 from app.assistant.commands.handlers.day_plan import handle_day_plan
 from app.assistant.commands.handlers.event import handle_event
 from app.assistant.commands.handlers.finance import handle_finance
+from app.assistant.commands.handlers.finance_planning import PLANNING_COMMANDS, handle_finance_planning
 from app.assistant.commands.handlers.grammar_scope import handle_grammar_scope
 from app.assistant.commands.handlers.help import handle_help
 from app.assistant.commands.handlers.interview import handle_interview
@@ -41,6 +42,7 @@ from app.assistant.commands.handlers.watcher import handle_alert, handle_watcher
 from app.assistant.commands.handlers.weather import handle_weather
 from app.assistant.commands.handlers.working_memory import handle_working_memory
 from app.features.briefing.history_service import BriefingHistoryService
+from app.features.finance.installment_plans.service import InstallmentPlanService
 from app.features.finance.transactions.bulk_edit_service import TransactionBulkEditService
 from app.features.core.embeddings.service import EmbeddingService
 from app.features.core.memories.service import MemoryService
@@ -139,6 +141,11 @@ async def execute(
     if cmd_type == "event":
         return await handle_event(command, arguments, event_service)
 
+    if cmd_type == "finance" and command in PLANNING_COMMANDS:
+        if session is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Planning commands need a database session")
+        return await handle_finance_planning(command, arguments, session)
+
     if cmd_type == "finance":
         return await handle_finance(
             command,
@@ -149,6 +156,7 @@ async def execute(
             recurring_service=recurring_service,
             category_service=category_service,
             bulk_edit_service=TransactionBulkEditService(session) if session is not None else None,
+            installment_service=InstallmentPlanService(session) if session is not None else None,
         )
 
     if cmd_type in ("shopping", "wishlist"):

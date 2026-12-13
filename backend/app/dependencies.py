@@ -37,7 +37,10 @@ from app.features.finance.transactions.bulk_edit_service import TransactionBulkE
 from app.features.finance.transactions.service import TransactionService
 from app.features.finance.imports.service import ImportService
 from app.features.finance.imports.registry import all_parsers
+from app.features.finance.goals.service import GoalService
 from app.features.finance.installment_plans.service import InstallmentPlanService
+from app.features.finance.loans.service import LoanService
+from app.features.finance.planning.service import PlanningService
 from app.features.finance.budgets.service import BudgetTargetService
 from app.features.finance.settings.service import FinanceSettingsService
 from app.features.organizer.calendar_events.notification_settings.service import CalendarNotificationSettingsService
@@ -399,6 +402,18 @@ def get_import_service(session: AsyncSession = Depends(get_session)) -> ImportSe
         llm_provider=llm_provider,
         file_storage=LocalFileStorage(get_settings().statement_storage_dir),
     )
+
+def get_loan_service(session: AsyncSession = Depends(get_session)) -> LoanService:
+    return LoanService(session)
+
+
+def get_goal_service(session: AsyncSession = Depends(get_session)) -> GoalService:
+    return GoalService(session)
+
+
+def get_planning_service(session: AsyncSession = Depends(get_session)) -> PlanningService:
+    return PlanningService(session)
+
 
 def get_installment_plan_service(session: AsyncSession = Depends(get_session)) -> InstallmentPlanService:
     return InstallmentPlanService(session)
@@ -962,6 +977,9 @@ CurrencyServiceDep = Annotated[CurrencyService, Depends(get_currency_service)]
 TransactionServiceDep = Annotated[TransactionService, Depends(get_transaction_service)]
 TransactionBulkEditServiceDep = Annotated[TransactionBulkEditService, Depends(get_transaction_bulk_edit_service)]
 ImportServiceDep = Annotated[ImportService, Depends(get_import_service)]
+LoanServiceDep = Annotated[LoanService, Depends(get_loan_service)]
+GoalServiceDep = Annotated[GoalService, Depends(get_goal_service)]
+PlanningServiceDep = Annotated[PlanningService, Depends(get_planning_service)]
 InstallmentPlanServiceDep = Annotated[InstallmentPlanService, Depends(get_installment_plan_service)]
 BudgetTargetServiceDep = Annotated[BudgetTargetService, Depends(get_budget_target_service)]
 FinanceSettingsServiceDep = Annotated[FinanceSettingsService, Depends(get_finance_settings_service)]

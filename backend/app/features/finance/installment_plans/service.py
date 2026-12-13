@@ -39,6 +39,7 @@ def _to_read(plan: InstallmentPlan, captured: int) -> InstallmentPlanRead:
         status=plan.status,
         total_interest_paid=plan.total_interest_paid,
         total_duty_paid=plan.total_duty_paid,
+        interest_rate=plan.interest_rate,
         created_at=plan.created_at,
     )
 
@@ -194,9 +195,10 @@ class InstallmentPlanService:
         return linked
 
     async def update(
-        self, plan_id: int, description: str | None, total_installments: int | None
+        self, plan_id: int, description: str | None, total_installments: int | None,
+        interest_rate: Decimal | None = None,
     ) -> InstallmentPlanRead | None:
-        plan = await self._repo.update(plan_id, description, total_installments)
+        plan = await self._repo.update(plan_id, description, total_installments, interest_rate)
         if plan is None:
             return None
         logger.info("Installment plan updated: id=%d", plan_id)

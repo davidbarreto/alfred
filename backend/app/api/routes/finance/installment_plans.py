@@ -63,7 +63,7 @@ async def get_installment_plan_slots(plan_id: int, service: InstallmentPlanServi
 async def update_installment_plan(
     plan_id: int, request: InstallmentPlanUpdate, service: InstallmentPlanServiceDep
 ):
-    plan = await service.update(plan_id, request.description, request.total_installments)
+    plan = await service.update(plan_id, request.description, request.total_installments, request.interest_rate)
     if plan is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Installment plan not found")
     return plan

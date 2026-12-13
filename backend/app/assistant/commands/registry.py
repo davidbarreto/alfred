@@ -138,6 +138,22 @@ SPENDING_TOP_FLAGS = {**FLAG_CATEGORY, **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_T
 SPENDING_TAGS_FLAGS = {
     **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_TOP_N, **FLAG_CURRENCY, **FLAG_TAGS, "--tags-mode": "tags_mode",
 }
+FLAG_GROUP_BY = {"--group-by": "group_by"}
+SERIES_FLAGS = {
+    **FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_CURRENCY, **FLAG_GROUP_BY, **FLAG_CATEGORY, **FLAG_ACCOUNT,
+}
+FLAG_LOAN = {
+    "--name": "name", "--lender": "lender", "--principal": "principal", "--rate": "annual_rate", "--apr": "apr",
+    "--start": "start_date", "--term": "term_months", "--payment": "monthly_payment",
+    "--fee": "early_repayment_fee_percent", "--notes": "notes", "--balance-left": "balance_left",
+    "--balance-as-of": "balance_as_of", "--recurring-id": "payment_recurring_id",
+    "--payment-category-id": "payment_category_id", "--payment-merchant": "payment_merchant_pattern",
+}
+FLAG_GOAL = {
+    "--name": "name", "--kind": "kind", "--target": "target_amount", "--target-date": "target_date",
+    "--account-id": "account_id", "--loan-id": "loan_id", "--priority": "priority", "--notes": "notes",
+    "--status": "status",
+}
 BALANCE_FORECAST_FLAGS = {**FLAG_PERIOD, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_ACCOUNT}
 
 # --- Shopping Flag Constants ---
@@ -1173,6 +1189,158 @@ COMMAND_DEFINITIONS = {
             "aliases": ["/spendingtags", "/stg", "/toptags", "/tagspend"],
             "flags": SPENDING_TAGS_FLAGS,
             "arg_keys": ["period"]
+        },
+        # --- Trends (read-only, for the financial advisor) ---
+        "net_worth": {
+            "aliases": ["/networth", "/nw"],
+            "description": "Net worth history: the running total of all accounts per month (or day)",
+            "details": "--from/--to YYYY-MM-DD trim the buckets (the running total always counts the full history up to "
+                       "--to, default today); --group-by month (default) or day; --currency (default EUR). Read-only.",
+            "flags": {**FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_CURRENCY, **FLAG_GROUP_BY},
+        },
+        "spending_over_time": {
+            "aliases": ["/spendingovertime", "/sot"],
+            "description": "Expense totals per month (or day) over a period, optionally for one category or account",
+            "details": "Period defaults to this month, so pass --period 'this year' or --from/--to for a trend. "
+                       "--group-by month (default) or day; --currency (default EUR). Transfers are not spending. Read-only.",
+            "flags": SERIES_FLAGS,
+            "arg_keys": ["period"],
+        },
+        "income_vs_expense": {
+            "aliases": ["/incomevsexpense", "/ive"],
+            "description": "Income and expenses side by side per month (or day): the surplus or deficit trend",
+            "details": "Period defaults to this month, so pass --period 'this year' or --from/--to for a trend. "
+                       "--group-by month (default) or day; --currency (default EUR); --category/--account narrow it. Read-only.",
+            "flags": SERIES_FLAGS,
+            "arg_keys": ["period"],
+        },
+        "spending_by_account": {
+            "aliases": ["/spendingbyaccount", "/sba"],
+            "description": "Expense totals per account for a period",
+            "flags": SERIES_FLAGS,
+            "arg_keys": ["period"],
+        },
+        "income_report": {
+            "aliases": ["/incomereport", "/ir"],
+            "description": "Income breakdown by category for a period",
+            "flags": SERIES_FLAGS,
+            "arg_keys": ["period"],
+        },
+        "coverage": {
+            "aliases": ["/coverage", "/cov"],
+            "description": "Transactions per month (or day): shows months with missing imports before trusting a trend",
+            "details": "A month with far fewer transactions than its neighbours usually means a missing statement import. "
+                       "--account narrows to one account; --from/--to YYYY-MM-DD; --group-by month (default) or day.",
+            "flags": {**FLAG_ACCOUNT, **FLAG_FROM_DATE, **FLAG_TO_DATE, **FLAG_GROUP_BY},
+        },
+        "budget_history": {
+            "aliases": ["/budgethistory", "/bh"],
+            "description": "Budget vs spent per category for the last N finance cycles (default 6, max 24)",
+            "details": "--cycles N. Each cycle lists categories (and tags) with limit and spent. Read-only.",
+            "flags": {"--cycles": "cycles"},
+            "arg_keys": ["cycles"],
+        },
+        "budget_averages": {
+            "aliases": ["/budgetaverages", "/bav"],
+            "description": "Average monthly spend per category over the last N months (default 12, max 12)",
+            "details": "--months N. Use it as the baseline when proposing budget targets. Read-only.",
+            "flags": {"--months": "months"},
+            "arg_keys": ["months"],
+        },
+        "installments": {
+            "aliases": ["/installments", "/inst"],
+            "description": "Installment plans (default open): installments paid, remaining, interest paid so far",
+            "details": "--status open (default) or closed; --account narrows to one account. remaining_amount_estimate "
+                       "splits the original amount evenly, so treat it as an estimate. Read-only.",
+            "flags": {**FLAG_STATUS, **FLAG_ACCOUNT},
+        },
+        # --- Financial advisor (read first, write only after the user agrees) ---
+        "cash_flow": {
+            "aliases": ["/cashflow"],
+            "description": "Per month: income, expenses (committed vs variable), surplus, plus the next 6 months of committed outgoings",
+            "details": "--months N (default 6, max 12) complete months. Transfers and trip-tagged spend are not expenses; "
+                       "accounts in the planning exclusion setting are ignored. Committed = installment plans, recurring "
+                       "expense rules and loan payments. Read confidence and notes before trusting the numbers. Read-only.",
+            "flags": {"--months": "months"},
+            "arg_keys": ["months"],
+        },
+        "emergency_fund": {
+            "aliases": ["/emergencyfund"],
+            "description": "Emergency fund: counted balance, target, months covered, gap and the stages (1, 3, final months)",
+            "details": "Uses the planning settings (months, fixed target, counted and ignored accounts); typical expenses are the "
+                       "median of the last 12 complete months. next_stage_* is the next target to work toward. Read-only.",
+            "flags": {},
+        },
+        "loan_add": {
+            "aliases": ["/loanadd"],
+            "description": "Add a loan: name, principal, annual rate %, start date, term in months, monthly payment",
+            "details": "--name --principal --rate (annual %, as the contract says) --start YYYY-MM-DD --term MONTHS --payment AMOUNT. "
+                       "Optional: --lender --apr --fee (early-repayment fee as % of the amount prepaid; omit when unknown) --notes, "
+                       "a lender-statement anchor --balance-left AMOUNT --balance-as-of YYYY-MM-DD (both together; the balance then "
+                       "matches the statement), and how its payments are recognised: --recurring-id (a recurring rule), "
+                       "--payment-category-id or --payment-merchant (text found in the merchant or description). "
+                       "Balance, interest and payoff are computed, never stored.",
+            "flags": FLAG_LOAN,
+        },
+        "loan_list": {
+            "aliases": ["/loans"],
+            "description": "List loans with balance left, next payment, payoff date and interest remaining (default active)",
+            "details": "--status active (default) or closed. Read-only.",
+            "flags": FLAG_STATUS,
+        },
+        "loan_update": {
+            "aliases": ["/loanupdate"],
+            "description": "Update a loan by ID (any loan_add field, plus --status active|closed); an empty value clears a field",
+            "details": "Update the statement anchor (--balance-left with --balance-as-of) whenever the user gives a newer lender statement.",
+            "flags": {**FLAG_LOAN, "--status": "status"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "loan_projection": {
+            "aliases": ["/loanprojection"],
+            "description": "One loan with its computed schedule figures; --extra / --lump add a prepayment what-if",
+            "details": "--extra AMOUNT paid on top of every installment, --lump AMOUNT paid once today. Reports months and interest "
+                       "saved; when the loan's early-repayment fee is unknown the net saving is null: say so, never guess a fee.",
+            "flags": {"--extra": "extra_monthly", "--lump": "lump"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "goal_add": {
+            "aliases": ["/goaladd"],
+            "description": "Add a goal: kind buffer (emergency fund), pay_off (needs --loan-id) or save (needs --account-id and --target)",
+            "details": "--name --kind buffer|pay_off|save; optional --target AMOUNT, --target-date YYYY-MM-DD, --account-id, --loan-id, "
+                       "--priority (lower first, default 100), --notes. Progress is derived from balances; a buffer goal reads the "
+                       "emergency fund. Create goals only after the user agrees to the plan.",
+            "flags": FLAG_GOAL,
+        },
+        "goal_list": {
+            "aliases": ["/goals"],
+            "description": "List goals with progress, active plan, projected date and on-track (default active)",
+            "details": "--status active (default), achieved, archived or all. Read-only.",
+            "flags": FLAG_STATUS,
+        },
+        "goal_update": {
+            "aliases": ["/goalupdate"],
+            "description": "Update a goal by ID (name, target, target date, account, loan, priority, notes, --status)",
+            "flags": FLAG_GOAL,
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "goal_plan_set": {
+            "aliases": ["/goalplanset"],
+            "description": "Set a goal's plan: the monthly contribution (the previous plan is kept as history)",
+            "details": "--monthly AMOUNT (extra to a loan for pay_off goals), --assumptions TEXT (what the plan assumes). "
+                       "Only after the user agrees to the plan.",
+            "flags": {"--monthly": "monthly_contribution", "--assumptions": "assumptions"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "goal_plan_get": {
+            "aliases": ["/goalplan"],
+            "description": "A goal's plans, the active one first, then the history",
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
         },
         # --- Balance ---
         "budget_status": {

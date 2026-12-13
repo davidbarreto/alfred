@@ -40,6 +40,18 @@ class TestHandleRecurringList:
         assert called_filters.active is None
         assert called_filters.account_id is None
 
+    @pytest.mark.parametrize("raw,expected", [("true", True), ("False", False), (True, True), ("no", False)])
+    async def test_parses_active_string_to_bool(self, mock_service, raw, expected):
+        await handle_recurring("list", {"active": raw}, mock_service)
+
+        called_filters = mock_service.list.call_args.args[0]
+        assert called_filters.active is expected
+
+    async def test_rejects_invalid_active(self, mock_service):
+        with pytest.raises(HTTPException) as exc_info:
+            await handle_recurring("list", {"active": "maybe"}, mock_service)
+        assert exc_info.value.status_code == 400
+
     async def test_casts_account_id_to_int(self, mock_service):
         await handle_recurring("list", {"account_id": "3"}, mock_service)
 

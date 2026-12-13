@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.assistant.commands.handlers._utils import parse_bool
 from app.features.finance.recurring_transactions.schemas import RecurringTransactionFilters
 from app.features.finance.recurring_transactions.service import RecurringTransactionService
 
@@ -13,7 +14,7 @@ async def handle_recurring(command: str, arguments: dict[str, Any], service: Rec
     logger.debug("handle_recurring: command=%s args_keys=%s", command, list(arguments.keys()))
     if command == "list":
         filters = RecurringTransactionFilters(
-            active=arguments.get("active"),
+            active=parse_bool(arguments["active"], "active") if arguments.get("active") not in (None, "") else None,
             type=arguments.get("type"),
             account_id=int(arguments["account_id"]) if arguments.get("account_id") else None,
         )

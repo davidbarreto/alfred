@@ -63,6 +63,10 @@ class MemoryRead(BaseModel):
     updated_at: datetime
 
 
+class MemorySearchResult(MemoryRead):
+    similarity: float
+
+
 class MemoryUpsertResult(BaseModel):
     memory: MemoryRead
     created: bool

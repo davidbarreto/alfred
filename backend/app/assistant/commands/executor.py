@@ -286,7 +286,10 @@ async def execute(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Memory service not available",
             )
-        return await handle_memory(command, arguments, memory_service)
+        return await handle_memory(
+            command, arguments, memory_service,
+            chat_settings=ChatSettingsService(session) if session is not None else None,
+        )
 
     if cmd_type == "working_memory":
         if working_memory_service is None:

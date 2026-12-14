@@ -211,6 +211,32 @@ class TestUpsert:
         assert service._repo.update.await_args.args[1].topic == "home"
 
 
+class TestSemanticSearch:
+    @staticmethod
+    def _store(service, *topics):
+        service._embedding_service.search.return_value = [
+            MagicMock(source_id=i, similarity=0.9 - i / 100) for i in range(1, len(topics) + 1)
+        ]
+        service._repo.get.side_effect = lambda memory_id: _make_memory_orm(id=memory_id, topic=topics[memory_id - 1])
+
+    async def test_searches_only_memories_and_keeps_the_similarity(self, service):
+        self._store(service, None, None)
+
+        results = await service.semantic_search("plants", MemoryFilters(), limit=5, threshold=0.4)
+
+        request = service._embedding_service.search.await_args.args[0]
+        assert (request.source_types, request.limit, request.threshold) == (["memory"], 5, 0.4)
+        assert [(r.id, r.similarity) for r in results] == [(1, 0.89), (2, 0.88)]
+
+    async def test_narrows_by_topic_before_applying_the_limit(self, service):
+        self._store(service, "work", "home", "home")
+
+        results = await service.semantic_search("plants", MemoryFilters(topic="home"), limit=1, threshold=0.4)
+
+        assert service._embedding_service.search.await_args.args[0].limit == 100
+        assert [r.id for r in results] == [2]
+
+
 class TestTopicNormalisation:
     def test_trimmed_and_lowercased(self):
         assert MemoryCreate(category="fact", content="x", topic="  Home ").topic == "home"

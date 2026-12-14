@@ -10,6 +10,7 @@ from app.features.core.memories.schemas import (
     MemoryCreate,
     MemoryFilters,
     MemoryRead,
+    MemorySearchResult,
     MemoryUpdate,
     MemoryUpsertResult,
 )
@@ -17,6 +18,7 @@ from app.features.core.memories.schemas import (
 logger = logging.getLogger(__name__)
 
 _SOURCE_TYPE = "memory"
+_MAX_SEARCH_LIMIT = 100  # the cap of EmbeddingSearchRequest.limit
 
 
 class MemoryService:
@@ -27,6 +29,35 @@ class MemoryService:
     async def get(self, memory_id: int) -> MemoryRead | None:
         obj = await self._repo.get(memory_id)
         return MemoryRead.model_validate(obj) if obj else None
+
+    async def semantic_search(
+        self, query: str, filters: MemoryFilters, limit: int, threshold: float
+    ) -> list[MemorySearchResult]:
+        """Active, unexpired memories closest in meaning to `query`, narrowed by category and topic."""
+        if not self._embedding_service:
+            return []
+        narrowed = filters.category is not None or filters.topic is not None
+        hits = await self._embedding_service.search(
+            EmbeddingSearchRequest(
+                query=query,
+                source_types=[_SOURCE_TYPE],
+                # The embedding search knows nothing of category or topic, so fetch all it allows and filter here.
+                limit=_MAX_SEARCH_LIMIT if narrowed else limit,
+                threshold=threshold,
+                feature="memory_search",
+            )
+        )
+        results: list[MemorySearchResult] = []
+        for hit in hits:
+            memory = await self.get(hit.source_id)
+            if memory is None:
+                continue
+            if filters.category is not None and memory.category != filters.category:
+                continue
+            if filters.topic is not None and memory.topic != filters.topic:
+                continue
+            results.append(MemorySearchResult(**memory.model_dump(), similarity=hit.similarity))
+        return results[:limit]
 
     async def list(self, filters: MemoryFilters) -> list[MemoryRead]:
         items = await self._repo.list(filters)

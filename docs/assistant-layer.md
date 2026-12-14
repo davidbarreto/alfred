@@ -41,6 +41,10 @@ Typed text and Telegram voice go through intent detection (`app/assistant/intent
 
 **Misrouted phrases are fixed by adding examples, not by changing resolver logic.** Sparse examples are the usual cause of misclassification.
 
+## Memory
+
+`memory` (`list`, `search`, `add`, `update`, `forget`; MCP `alfred_memory`) is how Claude and the advisor skills save facts about the user. `add` goes through `MemoryService.upsert`, so a near-duplicate is reinforced (the reply's `created` says which); `forget` sets `active=false` and never deletes. `list` and `search` show active memories unless `active=false`, filter by `topic`, and `search` takes `semantic=true`. The resolver leaves typed memory text as written (no date or priority extraction). Not in the Telegram menu: Telegram users just tell Alfred in chat. Handler: `handlers/memory.py`.
+
 ## Travel links
 
 The financial advisor's `alfred_finance` commands (`cash_flow`, `emergency_fund`, `loan_*`, `goal_*`, `goal_plan_*`, and the read-only trend commands) live in `handlers/finance_planning.py` and `handlers/finance_trends.py`; they are not in the Telegram menu, and the executor routes them straight from `execute` (they build their own services from the session). Writes are for the `alfred-financial-advisor` skill after the user agrees ([modules/finance-goals.md](modules/finance-goals.md)).

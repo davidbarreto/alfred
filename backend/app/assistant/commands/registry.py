@@ -437,6 +437,18 @@ VISIT_LIST_FLAGS = {
     "--to": "date_to", **FLAG_LIMIT, "--offset": "offset",
 }
 
+_MEMORY_EXPIRY_DETAILS = (
+    "For a temporary fact give expires_days (from now) or expires_at (ISO date or date-time, local; "
+    "a bare date lasts through that day), not both."
+)
+_MEMORY_ADD_DETAILS = (
+    "category: fact, preference, relationship, skill, episodic or goal. topic: one word for the domain "
+    "(home, planning, finance, health...). importance: 0 to 1, default 0.5. " + _MEMORY_EXPIRY_DETAILS + " "
+    "The reply says whether it was created; if not, an existing memory was reinforced and keeps its text "
+    "(update it when the fact changed)."
+)
+
+
 COMMAND_DEFINITIONS = {
     "task": {
         "add": {
@@ -1449,16 +1461,48 @@ COMMAND_DEFINITIONS = {
     },
     "memory": {
         "list": {
-            "description": "List stored memories, optionally filtered by category (fact, preference, relationship, skill, episodic, goal)",
+            "description": "List stored facts about the user, optionally filtered by category (fact, preference, relationship, skill, episodic, goal) or topic",
+            "details": "Only active memories unless active=false, which lists the forgotten ones.",
             "aliases": ["/memorylist", "/memories"],
-            "flags": {"--category": "category", "--active": "active"},
+            "flags": {"--category": "category", "--topic": "topic", "--active": "active"},
         },
         "search": {
-            "description": "Search stored memories by keyword",
+            "description": "Search stored memories by keyword, or by meaning with semantic=true",
+            "details": "Narrow with category or topic. semantic=true ranks by similarity: use it for a question or a theme rather than an exact word.",
             "aliases": ["/memorysearch"],
-            "flags": {"--category": "category"},
+            "flags": {"--category": "category", "--topic": "topic", "--semantic": "semantic"},
             "requires_args": True,
             "arg_keys": ["query"],
+        },
+        "add": {
+            "description": "Save a lasting fact about the user as a memory; a near-duplicate is reinforced instead",
+            "details": _MEMORY_ADD_DETAILS,
+            "aliases": ["/memoryadd"],
+            "flags": {
+                "--topic": "topic", "--importance": "importance",
+                "--expires_at": "expires_at", "--expires_days": "expires_days",
+            },
+            "requires_args": True,
+            "arg_keys": ["category", "content"],
+        },
+        "update": {
+            "description": "Change a memory's content, topic, importance, expiry or active state",
+            "details": "Only the fields given change. An empty topic clears it; expires_at=none clears the expiry. " + _MEMORY_EXPIRY_DETAILS,
+            "aliases": ["/memoryupdate"],
+            "flags": {
+                "--content": "content", "--topic": "topic", "--importance": "importance",
+                "--expires_at": "expires_at", "--expires_days": "expires_days", "--active": "active",
+            },
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "forget": {
+            "description": "Forget a memory: it is deactivated, not deleted",
+            "details": "Undo with update active=true.",
+            "aliases": ["/memoryforget"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
         },
     },
     "working_memory": {

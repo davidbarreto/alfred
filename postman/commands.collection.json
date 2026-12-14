@@ -1246,6 +1246,357 @@
       }
     },
     {
+      "name": "22a - Execute: memory add",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('memory is created with a normalised topic', () => {",
+              "    const result = pm.response.json().result;",
+              "    pm.expect(result.created).to.eql(true);",
+              "    pm.expect(result.memory.topic).to.eql('smoke-home');",
+              "    pm.collectionVariables.set('command_memory_id', result.memory.id);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"add\",\n  \"args\": {\n    \"category\": \"fact\",\n    \"content\": \"Keeps a synthetic smoke-test fern on the windowsill\",\n    \"topic\": \"Smoke-Home\",\n    \"expires_days\": \"1\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22b - Execute: memory add again reinforces",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('the same fact is reinforced, not duplicated', () => {",
+              "    const result = pm.response.json().result;",
+              "    pm.expect(result.created).to.eql(false);",
+              "    pm.expect(result.memory.id).to.eql(Number(pm.collectionVariables.get('command_memory_id')));",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"add\",\n  \"args\": {\n    \"category\": \"fact\",\n    \"content\": \"Keeps a synthetic smoke-test fern on the windowsill\",\n    \"topic\": \"Smoke-Home\",\n    \"expires_days\": \"1\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22c - Execute: memory search semantic",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('finds it by meaning, with a similarity', () => {",
+              "    const result = pm.response.json().result;",
+              "    pm.expect(result.map(m => m.id)).to.include(Number(pm.collectionVariables.get('command_memory_id')));",
+              "    pm.expect(result[0].similarity).to.be.a('number');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"search\",\n  \"args\": {\n    \"query\": \"Keeps a synthetic smoke-test fern on the windowsill\",\n    \"semantic\": \"true\",\n    \"topic\": \"smoke-home\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22d - Execute: memory update",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('importance changed', () => {",
+              "    const result = pm.response.json().result;",
+              "    pm.expect(result.importance).to.eql(0.9);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"update\",\n  \"args\": {\n    \"id\": \"{{command_memory_id}}\",\n    \"importance\": \"0.9\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22e - Execute: memory forget",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('deactivated, not deleted', () => {",
+              "    const result = pm.response.json().result;",
+              "    pm.expect(result.active).to.eql(false);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"forget\",\n  \"args\": {\n    \"id\": \"{{command_memory_id}}\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22f - Execute: memory list by topic hides forgotten",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('forgotten memory is not listed', () => {",
+              "    const result = pm.response.json().result;",
+              "    pm.expect(result.map(m => m.id)).to.not.include(Number(pm.collectionVariables.get('command_memory_id')));",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"list\",\n  \"args\": {\n    \"topic\": \"smoke-home\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22g - Execute: memory forget unknown id",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"memory\",\n  \"command\": \"forget\",\n  \"args\": {\n    \"id\": \"999999999\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22h - Delete the memory created by the command (cleanup)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/core/memories/{{command_memory_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            "{{command_memory_id}}"
+          ]
+        }
+      }
+    },
+    {
       "name": "23 - Execute: working_memory list",
       "event": [
         {

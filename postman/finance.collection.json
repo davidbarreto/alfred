@@ -8579,6 +8579,116 @@
               ]
             }
           }
+        },
+        {
+          "name": "32 - Upcoming Expenses Shape",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Shape is complete', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.include.keys(['as_of','months','items','monthly_totals','priced_total','unpriced_count','notes']);",
+                  "    pm.expect(json.months).to.eql(3);",
+                  "    json.items.forEach(i => pm.expect(i).to.include.keys(['kind','label','date','basis']));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/planning/upcoming?months=3",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "planning",
+                "upcoming"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "3"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "33 - Upcoming Expenses Rejects Months Out Of Range",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/planning/upcoming?months=13",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "planning",
+                "upcoming"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "13"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "34 - Wishlist Affordability Shape",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Every item has a verdict', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.include.keys(['items','notes']);",
+                  "    json.items.forEach(i => pm.expect(['fits','delays','unpriced','unknown']).to.include(i.verdict));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/planning/wishlist-affordability",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "planning",
+                "wishlist-affordability"
+              ]
+            }
+          }
         }
       ]
     },

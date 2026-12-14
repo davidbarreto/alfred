@@ -31,6 +31,7 @@ BUDGET_RESET_USED_SHARE = D("0.7")
 IDLE_CASH_MONTHS = D("2")
 PREPAY_MIN_RATE = D("4")
 LOW_CONFIDENCE_MISSING_MONTHS = 1
+UPCOMING_MONTHS = 3
 
 
 def money(value: Decimal) -> Decimal:
@@ -95,6 +96,8 @@ class HealthInputs:
     idle_cash: Decimal = D("0")
     missing_months: int = 0
     months_with_data: int = 0
+    upcoming_priced: Decimal = D("0")  # known priced spending in the next UPCOMING_MONTHS months
+    upcoming_labels: list[str] = field(default_factory=list)
 
 
 def _share(part: Decimal, income: Decimal | None) -> Decimal | None:
@@ -156,6 +159,7 @@ def warnings(inputs: HealthInputs) -> list[HealthWarning]:
     found += _goal_warnings(inputs)
     found += _flow_warnings(inputs)
     found += _budget_warnings(inputs)
+    found += _upcoming_warnings(inputs)
     if inputs.missing_months >= LOW_CONFIDENCE_MISSING_MONTHS or inputs.months_with_data < 3:
         found.append(HealthWarning(
             code="low_confidence", severity="info", title="Not enough clean data to trust every number",
@@ -165,6 +169,20 @@ def warnings(inputs: HealthInputs) -> list[HealthWarning]:
         ))
     order = {"critical": 0, "warning": 1, "info": 2}
     return sorted(found, key=lambda w: order[w.severity])
+
+
+def _upcoming_warnings(inputs: HealthInputs) -> list[HealthWarning]:
+    if inputs.upcoming_priced <= 0 or inputs.surplus_median is None:
+        return []
+    covered = max(inputs.surplus_median, D(0)) * UPCOMING_MONTHS
+    if inputs.upcoming_priced <= covered:
+        return []
+    return [HealthWarning(
+        code="upcoming_not_covered", severity="warning", title="Known upcoming spending is more than the surplus covers",
+        evidence=f"{_eur(inputs.upcoming_priced)} of estimated spending in the next {UPCOMING_MONTHS} months "
+                 f"({', '.join(inputs.upcoming_labels)}) against about {_eur(covered)} of surplus over the same months.",
+        suggestion="Set money aside for it now, move something in the plan, or lower the budget for it.",
+    )]
 
 
 def _buffer_warnings(inputs: HealthInputs) -> list[HealthWarning]:

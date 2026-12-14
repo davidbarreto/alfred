@@ -186,3 +186,20 @@ class TestTips:
     def test_budget_reset_sizes_the_yearly_gain(self):
         tip = scoring.tips(_inputs(under_budget=[("Clothes", D("40"))]), set())[0]
         assert tip.code == "budget_reset" and tip.estimated_gain == D("480.00")
+
+
+class TestUpcomingNotCovered:
+    def test_warns_when_the_known_spending_exceeds_three_months_of_surplus(self):
+        found = scoring.warnings(_inputs(upcoming_priced=D("1200"), upcoming_labels=["Lisbon trip"]))
+
+        warning = next(w for w in found if w.code == "upcoming_not_covered")
+        assert warning.severity == "warning" and "Lisbon trip" in warning.evidence
+
+    def test_quiet_when_the_surplus_covers_it_or_nothing_is_priced(self):
+        assert "upcoming_not_covered" not in _codes(scoring.warnings(_inputs(upcoming_priced=D("900"))))
+        assert "upcoming_not_covered" not in _codes(scoring.warnings(_inputs()))
+
+    def test_a_negative_surplus_covers_nothing(self):
+        found = scoring.warnings(_inputs(surplus_median=D("-100"), upcoming_priced=D("50")))
+
+        assert "upcoming_not_covered" in _codes(found)

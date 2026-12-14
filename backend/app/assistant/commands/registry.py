@@ -1311,6 +1311,22 @@ COMMAND_DEFINITIONS = {
                 "--prepay": "prepay", "--prepay-loan": "prepay_loan", "--months": "months", "--series": "series",
             },
         },
+        "upcoming": {
+            "aliases": ["/upcomingexpenses"],
+            "description": "Known spending ahead: planned trips (priced from past trips) and birthdays, by month",
+            "details": "--months N (1-12, default 6). Trips are priced at the typical daily cost of past trips times their days, minus "
+                       "what is already charged; no past trip spend means no price. Birthdays carry no amount. Each item says how "
+                       "it was priced (basis). Add priced totals to the forecast; never present an estimate as a fact. Read-only.",
+            "flags": {"--months": "months"},
+            "arg_keys": ["months"],
+        },
+        "wishlist_affordability": {
+            "aliases": ["/wishlistaffordability"],
+            "description": "Each priced wishlist item bought now: fits, or which goals and loans it delays and by how many months",
+            "details": "Runs the plan scenario once per item with its price as a one-off today and compares every milestone with the "
+                       "base run. Items are judged alone, not as a basket. Unpriced items are listed as unpriced. Read-only.",
+            "flags": {},
+        },
         "health": {
             "aliases": ["/financehealth"],
             "description": "Financial checkup now: score 0-100 with its parts, warnings (critical first), tips and the figures behind them",

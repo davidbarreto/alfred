@@ -24,6 +24,7 @@ from app.features.finance.planning.repository import CURRENCY
 from app.features.finance.planning.service import PlanningService, income_baseline, parse_account_ids
 from app.features.finance.settings.service import FinanceSettingsService
 from app.features.finance.transactions.schemas import NetWorthFilters
+from app.features.finance.upcoming.service import UpcomingService
 from app.features.finance.transactions.service import TransactionService
 from app.shared.utils.timezone import local_today
 
@@ -56,6 +57,7 @@ class HealthService:
         self._accounts = AccountRepository(session)
         self._settings = FinanceSettingsService(session)
         self._repo = HealthSnapshotRepository(session)
+        self._upcoming = UpcomingService(session)
         self._transactions = transactions
         self._budgets = budgets
 
@@ -80,6 +82,7 @@ class HealthService:
         goals = [self._goal_facts(g, today) for g in await self._goals.list("active")]
         loans = await self._loan_facts(max(statistics.median(surpluses), D(0)) if surpluses else D(0))
         missing = await self._missing_months(today)
+        upcoming = await self._upcoming.upcoming(scoring.UPCOMING_MONTHS)
 
         inputs = scoring.HealthInputs(
             income=income,
@@ -105,6 +108,8 @@ class HealthService:
             idle_cash=await self._idle_cash(flow.typical_monthly_expenses),
             missing_months=missing,
             months_with_data=len([m for m in months if m.expenses > 0]),
+            upcoming_priced=upcoming.priced_total,
+            upcoming_labels=[i.label for i in upcoming.items if i.amount],
         )
         total, components = scoring.score(inputs)
         found_warnings = scoring.warnings(inputs)

@@ -10,6 +10,7 @@ from app.features.finance.health.schemas import HealthSnapshotCreate
 from app.features.finance.health.service import HealthService, _growth
 from app.features.finance.planning.schemas import CashFlowResponse, EmergencyFundResponse, MonthFlow, UpcomingMonth
 from app.features.finance.settings.schemas import FinanceSettingsRead
+from app.features.finance.upcoming.schemas import KnownExpense, UpcomingResponse
 from app.features.finance.transactions.schemas import (
     NetWorthHistoryItem,
     NetWorthHistoryResponse,
@@ -59,6 +60,8 @@ def service():
     svc._repo = AsyncMock()
     svc._transactions = AsyncMock()
     svc._budgets = AsyncMock()
+    svc._upcoming = AsyncMock()
+    svc._upcoming.upcoming.return_value = UpcomingResponse(as_of=TODAY, months=3, items=[], monthly_totals=[], priced_total=D(0), unpriced_count=0)
     svc._planning.cash_flow.return_value = _flow()
     svc._planning.emergency_fund.return_value = _fund()
     svc._settings.get.return_value = FinanceSettingsRead(cycle_start_day=1)
@@ -211,3 +214,14 @@ class TestGrowth:
 
     def test_percent_growth(self):
         assert _growth([D("110")] * 6, [D("100")] * 6) == D("10.0")
+
+
+async def test_priced_upcoming_spending_beyond_the_surplus_raises_the_warning(service):
+    service._upcoming.upcoming.return_value = UpcomingResponse(
+        as_of=TODAY, months=3, priced_total=D("5000"), unpriced_count=0, monthly_totals=[],
+        items=[KnownExpense(kind="trip", label="Trip", date=date(2027, 1, 20), amount=D("5000"), basis="x")],
+    )
+
+    result = await service.checkup()
+
+    assert "upcoming_not_covered" in [w.code for w in result.warnings]

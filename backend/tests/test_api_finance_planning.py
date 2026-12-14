@@ -7,7 +7,9 @@ from fastapi.testclient import TestClient
 
 from app.features.finance.goals.schemas import GoalPlanRead, GoalProgress
 from app.features.finance.loans.schemas import LoanProjection, LoanSchedule, LoanSchedulePoint, LoanWhatIf
+from app.features.finance.affordability.schemas import WishlistAffordability
 from app.features.finance.planning.schemas import CashFlowResponse, EmergencyFundResponse
+from app.features.finance.upcoming.schemas import UpcomingResponse
 
 AUTH = {"Authorization": "Bearer test-api-token"}
 D = Decimal
@@ -84,8 +86,14 @@ def planning():
 
 @pytest.fixture
 def client(loans, goals, planning):
-    from app.dependencies import get_goal_service, get_loan_service, get_planning_service
+    from app.dependencies import get_affordability_service, get_goal_service, get_loan_service, get_planning_service, get_upcoming_service
     from app.main import app
+    upcoming = AsyncMock()
+    upcoming.upcoming.return_value = UpcomingResponse(as_of=date(2026, 12, 14), months=6, items=[], monthly_totals=[], priced_total=D("0"), unpriced_count=0)
+    affordability = AsyncMock()
+    affordability.wishlist.return_value = WishlistAffordability(items=[])
+    app.dependency_overrides[get_upcoming_service] = lambda: upcoming
+    app.dependency_overrides[get_affordability_service] = lambda: affordability
     app.dependency_overrides[get_loan_service] = lambda: loans
     app.dependency_overrides[get_goal_service] = lambda: goals
     app.dependency_overrides[get_planning_service] = lambda: planning
@@ -203,3 +211,19 @@ class TestPlanning:
 
     def test_requires_auth(self, client):
         assert client.get("/finance/planning/emergency-fund").status_code == 403
+
+
+class TestUpcomingAndWishlist:
+    def test_upcoming_requires_auth_and_bounds_months(self, client):
+        assert client.get("/finance/planning/upcoming").status_code == 403
+        assert client.get("/finance/planning/upcoming?months=13", headers=AUTH).status_code == 422
+
+    def test_upcoming(self, client):
+        response = client.get("/finance/planning/upcoming?months=3", headers=AUTH)
+
+        assert response.status_code == 200 and response.json()["priced_total"] == "0"
+
+    def test_wishlist_affordability(self, client):
+        response = client.get("/finance/planning/wishlist-affordability", headers=AUTH)
+
+        assert response.status_code == 200 and response.json() == {"items": [], "notes": []}

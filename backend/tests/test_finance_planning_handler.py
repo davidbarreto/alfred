@@ -203,3 +203,24 @@ class TestProjectionCommand:
         with pytest.raises(HTTPException) as exc:
             await handle_finance_planning("projection", arguments, MagicMock())
         assert exc.value.status_code == 400
+
+
+class TestUpcomingAndWishlist:
+    async def test_upcoming_defaults_to_six_months(self):
+        with patch(f"{MODULE}.UpcomingService") as cls:
+            cls.return_value.upcoming = AsyncMock(return_value=_model({"items": []}))
+
+            assert await handle_finance_planning("upcoming", {}, MagicMock()) == {"items": []}
+            cls.return_value.upcoming.assert_awaited_once_with(6)
+
+    @pytest.mark.parametrize("months", ["0", "13"])
+    async def test_upcoming_months_are_bounded(self, months):
+        with pytest.raises(HTTPException) as exc:
+            await handle_finance_planning("upcoming", {"months": months}, MagicMock())
+        assert exc.value.status_code == 400
+
+    async def test_wishlist_affordability(self):
+        with patch(f"{MODULE}.AffordabilityService") as cls:
+            cls.return_value.wishlist = AsyncMock(return_value=_model({"items": []}))
+
+            assert await handle_finance_planning("wishlist_affordability", {}, MagicMock()) == {"items": []}

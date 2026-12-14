@@ -136,3 +136,23 @@ class TestProject:
         service._planning.cash_flow.return_value = _flow(months=2)
 
         assert any("rough guess" in n for n in (await service.project()).notes)
+
+
+class TestComparePurchases:
+    async def test_a_big_purchase_delays_the_buffer_and_an_unpriced_item_is_reported(self, service):
+        effects, _ = await service.compare_purchases([("Cable", D("5")), ("Laptop", D("3000")), ("Mystery", None)])
+
+        by_name = {e.name: e for e in effects}
+        assert by_name["Mystery"].verdict == "unpriced" and by_name["Mystery"].delays == []
+        big = by_name["Laptop"]
+        assert big.verdict == "delays"
+        buffer_delay = next(d for d in big.delays if d.code == "buffer_target")
+        assert buffer_delay.months_later and buffer_delay.months_later > 0
+        assert buffer_delay.label.startswith("Emergency fund") and buffer_delay.was < buffer_delay.now
+
+    async def test_no_history_means_unknown_with_the_reason(self, service):
+        service._planning.cash_flow.return_value = _flow(months=0)
+
+        effects, notes = await service.compare_purchases([("Laptop", D("100"))])
+
+        assert effects[0].verdict == "unknown" and any("Not enough history" in n for n in notes)

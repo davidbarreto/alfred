@@ -1,6 +1,7 @@
 import logging
 import math
 import statistics
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -12,7 +13,13 @@ from app.features.finance.loans.amortization import add_months
 from app.features.finance.loans.service import LoanService
 from app.features.finance.planning.service import PlanningService, income_baseline
 from app.features.finance.projection import simulation
-from app.features.finance.projection.schemas import ProjectionMilestone, ProjectionPoint, ProjectionResponse
+from app.features.finance.projection.schemas import (
+    ProjectionMilestone,
+    ProjectionPoint,
+    ProjectionResponse,
+    PurchaseDelay,
+    PurchaseEffect,
+)
 from app.features.finance.settings.service import FinanceSettingsService
 from app.shared.utils.timezone import local_today
 
@@ -38,6 +45,23 @@ def _month_label(today: date, index: int | None) -> str | None:
     return add_months(today.replace(day=1), index).strftime("%Y-%m")
 
 
+@dataclass
+class _Setup:
+    """What a run needs, gathered once: the base inputs (no what-ifs), the three scenarios and the facts behind them."""
+
+    today: date
+    inputs: simulation.SimInputs
+    scenarios: dict[str, simulation.Scenario]
+    goals: list[GoalProgress]
+    buffer_target: Decimal | None
+    income: Decimal
+    income_source: str
+    variable: Decimal
+    inflation: Decimal
+    growth: Decimal
+    notes: list[str]
+
+
 class ProjectionService:
     """"When will I get there?": runs the simulation for the plan, current and cautious scenarios and reports the month
     each milestone is reached. The skill explains the dates; it never extrapolates by itself."""
@@ -58,6 +82,67 @@ class ProjectionService:
         months: int = simulation.HORIZON_MONTHS,
         with_series: bool = False,
     ) -> ProjectionResponse:
+        setup = await self._setup()
+        if isinstance(setup, ProjectionResponse):
+            return setup.model_copy(update={"horizon_months": months})
+        inputs = replace(
+            setup.inputs,
+            extra_monthly=extra_monthly,
+            one_offs=[(one_off_in_months, one_off_amount)] if one_off_amount else [],
+            prepay=(prepay_loan_id, prepay_amount) if prepay_loan_id and prepay_amount > 0 else None,
+        )
+        results = {name: simulation.run(inputs, scenario, months) for name, scenario in setup.scenarios.items()}
+
+        milestones = self._milestones(inputs, setup.goals, results, setup.today, setup.buffer_target)
+        return ProjectionResponse(
+            as_of=setup.today, horizon_months=months,
+            assumptions={
+                "income_monthly": str(setup.income), "income_source": setup.income_source,
+                "variable_spend_monthly": str(setup.variable.quantize(D("0.01"))),
+                "inflation_pct": str(setup.inflation), "income_growth_pct": str(setup.growth),
+                "cautious": f"lower-quartile income, upper-quartile variable spend, inflation +{_CAUTIOUS_INFLATION_EXTRA} points",
+                "plan": "each goal's planned monthly amount, in priority order", "current": "no plans: all surplus down the ladder",
+                "what_if": {"extra_monthly": str(extra_monthly), "one_off": str(one_off_amount), "prepay": str(prepay_amount)},
+                "left_out": "interest on savings and investment returns are not modelled",
+            },
+            milestones=milestones,
+            series=[
+                ProjectionPoint(month=_month_label(setup.today, m) or "", buffer=b.quantize(D("0.01")), loans=l.quantize(D("0.01")))
+                for m, b, l in results["plan"].series[:_MAX_SERIES_MONTHS]
+            ] if with_series else [],
+            notes=setup.notes,
+        )
+
+    async def compare_purchases(self, purchases: list[tuple[str, Decimal | None]], months: int = simulation.HORIZON_MONTHS) -> tuple[list[PurchaseEffect], list[str]]:
+        """What buying each item now does to every milestone of the plan scenario: how many months later each is
+        reached. An item with no price is reported as such, never guessed. Returns the effects and the notes."""
+        setup = await self._setup()
+        if isinstance(setup, ProjectionResponse):
+            return [PurchaseEffect(name=n, price=p, verdict="unknown", delays=[]) for n, p in purchases], setup.notes
+        plan = setup.scenarios["plan"]
+        base = simulation.run(setup.inputs, plan, months)
+        labels = {
+            m.code: m.label
+            for m in self._milestones(setup.inputs, setup.goals, {"plan": base, "current": base, "cautious": base}, setup.today, setup.buffer_target)
+        }
+        effects = []
+        for name, price in purchases:
+            if price is None or price <= 0:
+                effects.append(PurchaseEffect(name=name, price=price, verdict="unpriced", delays=[]))
+                continue
+            after = simulation.run(replace(setup.inputs, one_offs=[(1, price)]), plan, months)
+            delays = []
+            for code, was in base.reached.items():
+                now = after.reached[code]
+                if now == was:
+                    continue
+                later = None if now is None else now - (was or 0)
+                delays.append(PurchaseDelay(code=code, label=labels.get(code, code), months_later=later, was=_month_label(setup.today, was), now=_month_label(setup.today, now)))
+            effects.append(PurchaseEffect(name=name, price=price, verdict="delays" if delays else "fits", delays=delays))
+        return effects, setup.notes
+
+    async def _setup(self) -> "_Setup | ProjectionResponse":
+        """The base inputs and scenarios, or a response saying there is not enough history to project."""
         today = local_today()
         flow = await self._planning.cash_flow(12)
         fund = await self._planning.emergency_fund()
@@ -70,7 +155,7 @@ class ProjectionService:
         income, source = income_baseline(flow.planning_net_income, incomes)
         if income is None or not variables or fund.typical_monthly_expenses is None:
             return ProjectionResponse(
-                as_of=today, horizon_months=months, assumptions={}, milestones=[],
+                as_of=today, horizon_months=simulation.HORIZON_MONTHS, assumptions={}, milestones=[],
                 notes=["Not enough history to project: need income and spending from complete months. Import more statements first."],
             )
         if len(history) < _MIN_MONTHS:
@@ -79,7 +164,7 @@ class ProjectionService:
             notes.append(f"Income is the {source.replace('_', ' ')} figure, not a plain average.")
         variable = D(str(statistics.median(variables)))
 
-        series = await self._planning.committed_series(months)
+        series = await self._planning.committed_series(_MAX_SERIES_MONTHS)
         recurring, installments = [s.recurring for s in series], [s.installments for s in series]
         goals = await self._goals.list("active")
         loans = [loan for loan in await self._loans.list("active") if not loan.never_paid_off]
@@ -92,9 +177,6 @@ class ProjectionService:
             recurring=recurring, installments=installments,
             goals=[self._sim_goal(g, loans) for g in goals if self._usable(g, loans)],
             loans=[simulation.SimLoan(l.id, l.name, l.computed_balance_left, l.annual_rate, l.monthly_payment) for l in loans],
-            extra_monthly=extra_monthly,
-            one_offs=[(one_off_in_months, one_off_amount)] if one_off_amount else [],
-            prepay=(prepay_loan_id, prepay_amount) if prepay_loan_id and prepay_amount > 0 else None,
         )
         inflation, growth = D(str(settings.inflation_rate)), D(str(settings.income_growth_rate))
         scenarios = {
@@ -105,26 +187,7 @@ class ProjectionService:
                 inflation + _CAUTIOUS_INFLATION_EXTRA, growth, use_plans=True,
             ),
         }
-        results = {name: simulation.run(inputs, scenario, months) for name, scenario in scenarios.items()}
-
-        milestones = self._milestones(inputs, goals, results, today, fund.target)
-        return ProjectionResponse(
-            as_of=today, horizon_months=months,
-            assumptions={
-                "income_monthly": str(income), "income_source": source, "variable_spend_monthly": str(variable.quantize(D("0.01"))),
-                "inflation_pct": str(inflation), "income_growth_pct": str(growth),
-                "cautious": f"lower-quartile income, upper-quartile variable spend, inflation +{_CAUTIOUS_INFLATION_EXTRA} points",
-                "plan": "each goal's planned monthly amount, in priority order", "current": "no plans: all surplus down the ladder",
-                "what_if": {"extra_monthly": str(extra_monthly), "one_off": str(one_off_amount), "prepay": str(prepay_amount)},
-                "left_out": "interest on savings and investment returns are not modelled",
-            },
-            milestones=milestones,
-            series=[
-                ProjectionPoint(month=_month_label(today, m) or "", buffer=b.quantize(D("0.01")), loans=l.quantize(D("0.01")))
-                for m, b, l in results["plan"].series[:_MAX_SERIES_MONTHS]
-            ] if with_series else [],
-            notes=notes,
-        )
+        return _Setup(today, inputs, scenarios, goals, fund.target, income, source, variable, inflation, growth, notes)
 
     @staticmethod
     def _usable(goal: GoalProgress, loans) -> bool:

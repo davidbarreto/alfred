@@ -34,3 +34,22 @@ class ProjectionResponse(BaseModel):
     milestones: list[ProjectionMilestone]
     series: list[ProjectionPoint] = Field(default_factory=list)
     notes: list[str]
+
+
+class PurchaseDelay(BaseModel):
+    """One milestone a purchase moves: `months_later` is None when it is no longer reached within the horizon."""
+
+    code: str
+    label: str
+    months_later: int | None = None
+    was: str | None = None
+    now: str | None = None
+
+
+class PurchaseEffect(BaseModel):
+    """`fits` (no milestone moves), `delays`, `unpriced` (no price on the item) or `unknown` (not enough history)."""
+
+    name: str
+    price: Decimal | None = None
+    verdict: str
+    delays: list[PurchaseDelay]

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.commands.handlers._utils import require_int
+from app.features.finance.affordability.service import AffordabilityService
 from app.features.finance.goals.schemas import GoalCreate, GoalPlanSet, GoalUpdate
 from app.features.finance.goals.service import GoalService
 from app.features.finance.loans.schemas import LoanCreate, LoanUpdate
@@ -19,12 +20,14 @@ from app.features.finance.loans.service import LoanService
 from app.features.finance.planning.service import PlanningService
 from app.features.finance.projection.service import ProjectionService
 from app.features.finance.projection.simulation import HORIZON_MONTHS
+from app.features.finance.upcoming.service import UpcomingService
 
 logger = logging.getLogger(__name__)
 
 PLANNING_COMMANDS = frozenset({
     "cash_flow", "emergency_fund", "loan_add", "loan_list", "loan_update", "loan_projection",
     "goal_add", "goal_list", "goal_update", "goal_plan_set", "goal_plan_get", "projection",
+    "upcoming", "wishlist_affordability",
 })
 
 _LOAN_FIELDS = (
@@ -75,6 +78,15 @@ async def handle_finance_planning(command: str, arguments: dict[str, Any], sessi
 
     if command == "emergency_fund":
         return (await PlanningService(session).emergency_fund()).model_dump(mode="json")
+
+    if command == "upcoming":
+        months = require_int(arguments, "months") if arguments.get("months") not in (None, "") else 6
+        if not 1 <= months <= 12:
+            raise _bad_request("--months must be between 1 and 12")
+        return (await UpcomingService(session).upcoming(months)).model_dump(mode="json")
+
+    if command == "wishlist_affordability":
+        return (await AffordabilityService(session).wishlist()).model_dump(mode="json")
 
     if command == "projection":
         return await _handle_projection(arguments, ProjectionService(session))

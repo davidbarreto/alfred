@@ -13,7 +13,7 @@ This skill carries **method only, no personal data**. Names, institutions, amoun
 
 Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_recurring`, `alfred_task`, `alfred_memory` and `alfred_note`. Read a tool's description before its first use in a session.
 
-- Read: `health`, `health_history`, `projection`, `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
+- Read: `health`, `health_history`, `projection`, `upcoming`, `wishlist_affordability`, `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
 - Write (only after the user agrees): `health_snapshot`, `loan_add`, `loan_update`, `goal_add`, `goal_update`, `goal_plan_set`, `budget_set`, `alfred_task add`, `alfred_memory add` / `update` / `forget`, `alfred_note add`, and the planning settings in the portal's `/settings` (Finance, Planning).
 
 ## Ground rules
@@ -60,6 +60,13 @@ A tip that breaks the order of advice (prepaying a loan with no buffer) is never
 - **Purchase check**: run `projection` with `--one-off AMOUNT` (and `--one-off-in` for a later month) and compare each milestone's months with the base run: how many months the buffer or a goal moves. If a loan tip exists (from `health`), also show what the same money does as `--prepay AMOUNT --prepay-loan ID`, with the early-repayment fee "unknown" until stored. Present both and let the user decide.
 - **What-if** on the monthly budget: `--extra-monthly` (negative = more spending). Prepaying: `--prepay` with `--prepay-loan`. Compare against the base run, and say which scenario you compared.
 - Savings interest and investment returns are not in the model: say so when a date depends on money sitting in a savings account.
+
+## Upcoming spending and the wishlist
+
+- **Upcoming**: run `upcoming` before any forecast or goal plan and add its priced total to the months it names. Say how each trip was priced (`basis`: past trips' daily cost times days, minus what is charged) and that it is an estimate; an unpriced trip or a birthday is listed as "not priced", and you ask the user for a figure rather than invent one. A trip already charged in full needs no extra money. When `health` shows `upcoming_not_covered`, offer: set money aside monthly for it, shift a plan amount, or accept a lower trip budget; the user picks.
+- **Wishlist** ("what can I buy?"): run `wishlist_affordability`. Lead with the items that `fit`, then for each item that `delays` say which milestone moves and by how many months (and "no longer within 10 years" when `months_later` is null). Items are judged one at a time: two items together can delay more than the sum, so re-check with `projection --one-off` for a basket. Unpriced items need a price first (`alfred_wishlist`). Present it as information, never as a verdict on the purchase.
+- **Constraints**: when the user states one that should shape every plan ("travel is non-negotiable", "do not suggest cutting the gym"), save it with `alfred_memory add` (topic `finance`) after confirming, and read the finance memories at the start of the next session; a plan never proposes cutting what a memory protects.
+- **Plan actions**: a step that needs the user to act (cancel a subscription, move money on payday, ask the lender for the fee in writing) becomes `alfred_task add` with a due date, after the user agrees. Put the plan's reason in the goal plan's `assumptions` so the task and the plan can be tied together later.
 
 ## Setup (first session, or when data is missing)
 

@@ -598,6 +598,24 @@ class TestMemoriesPage:
         assert "offset=20" in resp.text
 
 
+    def test_shows_topics_and_filters_by_one(self, client, mock_api):
+        seen_params = []
+
+        async def fake_get(path, params=None):
+            seen_params.append(params)
+            return [{**_memory(id=1), "topic": "home"}, _memory(id=2)]
+
+        mock_api["get"].side_effect = fake_get
+
+        resp = client.get("/insights/memories?topic=home")
+
+        assert resp.status_code == 200
+        assert '<option value="home" selected>home</option>' in resp.text
+        assert 'mr-auto">home</span>' in resp.text
+        main_call_params = next(p for p in seen_params if p.get("limit") != 200)
+        assert main_call_params["topic"] == "home"
+
+
 class TestInsightsPageMessagesPreview:
     def test_limits_recent_messages_preview_to_five(self, client, mock_api):
         async def fake_get(path, params=None):

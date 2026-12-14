@@ -10,7 +10,7 @@ from app.db.session import async_session
 from app.features.core.chat_settings.schemas import ChatSettingsRead
 from app.features.core.chat_settings.service import ChatSettingsService
 from app.features.core.embeddings.service import EmbeddingService
-from app.features.core.memories.schemas import MemoryCategory, MemoryCreate
+from app.features.core.memories.schemas import TOPIC_MAX_LENGTH, MemoryCategory, MemoryCreate
 from app.features.core.memories.service import MemoryService
 from app.features.core.prompts import MEMORY_EXTRACTION_PROMPT
 from app.integrations.llm_calls.repository import create_llm_call
@@ -20,6 +20,14 @@ from app.shared.protocols.llm import LlmProvider
 logger = logging.getLogger(__name__)
 
 _VALID_CATEGORIES: frozenset[str] = frozenset(get_args(MemoryCategory))
+
+
+def _parse_topic(value: Any) -> str | None:
+    """The LLM's topic, or None unless it is a single word that fits the column."""
+    if not isinstance(value, str):
+        return None
+    words = value.split()
+    return words[0] if len(words) == 1 and len(words[0]) <= TOPIC_MAX_LENGTH else None
 
 
 class MemoryExtractionService:
@@ -111,6 +119,7 @@ class MemoryExtractionService:
             MemoryCreate(
                 category=category,
                 content=content,
+                topic=_parse_topic(candidate.get("topic")),
                 importance=importance,
                 confidence=confidence,
                 expires_at=expires_at,

@@ -17,6 +17,7 @@ class Memory(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     category: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    topic: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
     importance: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)

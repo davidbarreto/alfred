@@ -76,3 +76,11 @@ class TestList:
         sql = _compiled(session.execute.call_args[0][0])
         assert "category = 'fact'" in sql
         assert "active = true" in sql.lower()
+
+    async def test_topic_filter(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        await MemoryRepository(session).list(MemoryFilters(topic="Home"))
+
+        assert "core.memories.topic = 'home'" in _compiled(session.execute.call_args[0][0])

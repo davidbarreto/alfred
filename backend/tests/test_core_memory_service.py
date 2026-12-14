@@ -17,6 +17,7 @@ def _make_memory_orm(**kwargs):
     m.id = kwargs.get("id", 1)
     m.category = kwargs.get("category", "fact")
     m.content = kwargs.get("content", "Paris is the capital of France")
+    m.topic = kwargs.get("topic", None)
     m.importance = kwargs.get("importance", 0.8)
     m.confidence = kwargs.get("confidence", 1.0)
     m.active = kwargs.get("active", True)
@@ -199,3 +200,29 @@ class TestUpsert:
         await service.upsert(MemoryCreate(category="fact", content="x", expires_at=expires_at), 0.85, 0.1)
 
         assert service._repo.update.await_args.args[1].expires_at == expires_at
+
+    async def test_near_duplicate_takes_a_given_topic(self, service):
+        service._embedding_service.search.return_value = [_similar(5)]
+        service._repo.get.return_value = _make_memory_orm(id=5)
+        service._repo.update.return_value = _make_memory_orm(id=5, topic="home")
+
+        await service.upsert(MemoryCreate(category="fact", content="x", topic="home"), 0.85, 0.1)
+
+        assert service._repo.update.await_args.args[1].topic == "home"
+
+
+class TestTopicNormalisation:
+    def test_trimmed_and_lowercased(self):
+        assert MemoryCreate(category="fact", content="x", topic="  Home ").topic == "home"
+        assert MemoryUpdate(topic="PLANNING").topic == "planning"
+        assert MemoryFilters(topic=" Home ").topic == "home"
+
+    def test_blank_means_no_topic(self):
+        assert MemoryCreate(category="fact", content="x", topic="   ").topic is None
+
+    def test_explicit_null_clears_the_topic_on_update(self):
+        assert MemoryUpdate(topic=None).model_dump(exclude_unset=True) == {"topic": None}
+
+    def test_longer_than_the_column_is_rejected(self):
+        with pytest.raises(ValueError):
+            MemoryCreate(category="fact", content="x", topic="x" * 51)

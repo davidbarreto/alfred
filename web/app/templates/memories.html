@@ -28,6 +28,16 @@
       </select>
     </div>
     <div>
+      <label class="text-xs text-gray-500 mb-1 block">Topic</label>
+      <select name="topic" onchange="this.form.submit()"
+        class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+        <option value="">All topics</option>
+        {% for t in topics %}
+        <option value="{{ t }}" {% if t == topic %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
       <label class="text-xs text-gray-500 mb-1 block">Sort by</label>
       <select name="sort" onchange="this.form.submit()"
         class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
@@ -42,7 +52,7 @@
     </div>
     <div class="flex gap-2">
       <button type="submit" class="btn btn-sm btn-primary">Filter</button>
-      {% if category or q or sort != "importance" %}
+      {% if category or topic or q or sort != "importance" %}
       <a href="/insights/memories" class="btn btn-sm btn-ghost text-gray-500">Clear</a>
       {% endif %}
     </div>
@@ -56,6 +66,9 @@
         <span class="text-[10px] px-1.5 py-0.5 rounded font-medium {{ cat_styles.get(m.category, 'bg-gray-100 text-gray-500') }}">
           {{ m.category }}
         </span>
+        {% if m.topic %}
+        <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 mr-auto">{{ m.topic }}</span>
+        {% endif %}
         <div class="flex items-center gap-1.5">
           {% if not m.active %}
           <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-400">inactive</span>

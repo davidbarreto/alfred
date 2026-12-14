@@ -121,3 +121,14 @@ class TestMemoryExtractionService:
         memory_service, _ = await _extract(_candidates(expires_days=None))
 
         assert memory_service.upsert.await_args.args[0].expires_at is None
+
+    async def test_keeps_the_topic(self):
+        memory_service, _ = await _extract(_candidates(topic="Home"))
+
+        assert memory_service.upsert.await_args.args[0].topic == "home"
+
+    @pytest.mark.parametrize("topic", [None, "", "two words", "x" * 51, 7, ["home"]])
+    async def test_invalid_or_missing_topic_is_left_empty(self, topic):
+        memory_service, _ = await _extract(_candidates(topic=topic))
+
+        assert memory_service.upsert.await_args.args[0].topic is None

@@ -22,6 +22,8 @@ class MemoryRepository:
         )
         if filters.category is not None:
             query = query.where(Memory.category == filters.category)
+        if filters.topic:
+            query = query.where(Memory.topic == filters.topic)
         if filters.active is not None:
             query = query.where(Memory.active == filters.active)
         if filters.q:

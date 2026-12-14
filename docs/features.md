@@ -75,8 +75,8 @@ Frequent everyday places (home, work, school, the shops near them) with address,
 
 Alfred's long-term knowledge about you and the short-term context it carries.
 
-- **Memories** have a category (`fact`, `preference`, `relationship`, `skill`, `episodic`, `goal`) and an importance. They are created two ways: **automatically** (an LLM extracts them from your chats and de-duplicates by embedding similarity, bumping the importance of near-duplicates) and **manually** through the API. Each memory is embedded so it can be found by meaning.
-- **Manage:** list and delete in the portal at `/insights/memories`; create and edit (`POST`, `PATCH`) through `/core/memories`. Telegram/MCP can **list**, **search** (keyword) and **recall** (semantic search). There is no add command; tell Alfred in chat (extraction picks it up) or POST to the API.
+- **Memories** have a category (`fact`, `preference`, `relationship`, `skill`, `episodic`, `goal`), an importance and an optional one-word topic (`home`, `finance`, `guitar`, ...). They are created two ways: **automatically** (an LLM extracts them from your chats and de-duplicates by embedding similarity, bumping the importance of near-duplicates) and **manually** through the API. Each memory is embedded so it can be found by meaning.
+- **Manage:** list, filter (category, topic) and delete in the portal at `/insights/memories`; create and edit (`POST`, `PATCH`) through `/core/memories`. Telegram/MCP can **list**, **search** (keyword) and **recall** (semantic search). There is no add command; tell Alfred in chat (extraction picks it up) or POST to the API.
 - **Working memory** holds short-lived context items (a `key`, its content, an optional `expires_at`), for example the CS weak spots loaded for the next few hours. List and delete them at `/insights/working-memory`, via the `working_memory` list command, or `/core/working-memory`.
 - **Embeddings** (`/core/embeddings`) are a derived index of memories and other sources; `POST /core/embeddings/backfill` rebuilds missing ones. Inspect calls in the portal at `/insights/embeddings`.
 

@@ -25,7 +25,7 @@ Migrations, foreign keys, `created_at`/`updated_at`, boolean and timestamp namin
 ## Notable patterns
 
 - **Write-through cache.** Tasks and notes (Notion), calendar events (Google Calendar) and contacts (Google Contacts) are mirrored in Alfred's DB; Alfred-only columns never leave it. See [architecture.md](architecture.md#write-through-cache) and [integrations.md](integrations.md).
-- **Polymorphic memories.** `core.memories` has a `type` discriminator column.
+- **Polymorphic memories.** `core.memories` has a `category` discriminator column, and a nullable `topic` (migration 109: the area of life a fact belongs to, free text normalised like a tag).
 - **Embeddings.** Stored in a generic `core.embeddings` table with `source_id` foreign keys. Treat it as a derived index, not a source of truth; it can be rebuilt.
 - **Shared tags.** `organizer.tags` holds the M2M tag tables for tasks, notes and events. Interviews, metrics, finance transactions and activities have their own tag vocabularies. Beware the SQLAlchemy class-name collision (`Tag` vs the organizer tag) when importing.
 - **Derived, not stored.** Metric durations are `ended_at - started_at`; calendar occurrences are expanded from an RRULE at read time; routine steps are expanded, not stored per occurrence.

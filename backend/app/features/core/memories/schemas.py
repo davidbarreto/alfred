@@ -2,14 +2,32 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from app.shared.utils.tags import normalize_tag_name
 
 MemoryCategory = Literal["fact", "preference", "relationship", "skill", "episodic", "goal"]
+
+TOPIC_MAX_LENGTH = 50
+
+
+def _normalize_topic(value: Optional[str]) -> Optional[str]:
+    """Topics are stored like tags; a blank one means no topic."""
+    if value is None:
+        return None
+    topic = normalize_tag_name(value)
+    if len(topic) > TOPIC_MAX_LENGTH:
+        raise ValueError(f"topic must be at most {TOPIC_MAX_LENGTH} characters")
+    return topic or None
+
+
+MemoryTopic = Annotated[Optional[str], AfterValidator(_normalize_topic)]
 
 
 class MemoryCreate(BaseModel):
     category: MemoryCategory
     content: str
+    topic: MemoryTopic = None
     importance: float = Field(default=0.5, ge=0.0, le=1.0)
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     active: bool = True
@@ -20,6 +38,7 @@ class MemoryCreate(BaseModel):
 
 class MemoryUpdate(BaseModel):
     content: Optional[str] = None
+    topic: MemoryTopic = None
     importance: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     active: Optional[bool] = None
@@ -33,6 +52,7 @@ class MemoryRead(BaseModel):
     id: int
     category: str
     content: str
+    topic: Optional[str] = None
     importance: float
     confidence: float
     active: bool
@@ -60,8 +80,10 @@ class MemoryFilters:
         sort: Annotated[MemorySort, Query()] = "created_at",
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
+        topic: Annotated[Optional[str], Query()] = None,
     ) -> None:
         self.category = category
+        self.topic = normalize_tag_name(topic) if topic else None
         self.active = active
         self.q = q
         self.sort = sort
@@ -73,6 +95,6 @@ class MemoryFilters:
 
     def __repr__(self) -> str:
         return (
-            f"MemoryFilters(category={self.category!r}, active={self.active!r}, "
+            f"MemoryFilters(category={self.category!r}, topic={self.topic!r}, active={self.active!r}, "
             f"q={self.q!r}, sort={self.sort!r}, limit={self.limit}, offset={self.offset})"
         )

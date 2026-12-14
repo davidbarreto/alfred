@@ -73,6 +73,8 @@ tasks, to-dos, reminders, notes, calendar events, contacts, shopping items, \
 financial transactions, spending, purchases, budgets, and language learning sessions
 - content must be a complete, self-contained sentence stating the fact — never a bare name, \
 word, or value (e.g. write "user's son is named Kenai", not "Kenai")
+- topic: optional single lowercase word for the area of life the fact belongs to \
+(e.g. home, planning, guitar, finance, health, travel); null when none clearly fits
 - Confidence: lower if information is implied rather than stated directly
 - Importance: how useful this will be in future conversations
 - expires_days: for temporary states (e.g. user is currently travelling, staying somewhere \
@@ -81,7 +83,7 @@ information becomes stale. Omit or set to null for permanent facts.
 
 Return ONLY a valid JSON array with no explanation or markdown:
 [{{"category": "fact|preference|relationship|skill|goal|episodic", "content": "...", \
-"importance": 0.0-1.0, "confidence": 0.0-1.0, "expires_days": null}}]
+"topic": null, "importance": 0.0-1.0, "confidence": 0.0-1.0, "expires_days": null}}]
 
 Return [] if nothing is worth remembering.
 

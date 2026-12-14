@@ -1606,6 +1606,197 @@
       }
     },
     {
+      "name": "43 - Memories - Create With Topic",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Topic is trimmed and lowercased', () => pm.expect(pm.response.json().topic).to.eql('home'));",
+              "pm.environment.set('core_topic_memory_id', pm.response.json().id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/core/memories/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            ""
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category\": \"fact\",\n  \"content\": \"The spare key is in the hallway drawer\",\n  \"topic\": \"  Home \"\n}"
+        }
+      }
+    },
+    {
+      "name": "43a - Memories - Filter by Topic",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Only the topic is returned, including the new memory', () => {",
+              "    json.forEach(m => pm.expect(m.topic).to.eql('home'));",
+              "    pm.expect(json.map(m => String(m.id))).to.include(String(pm.environment.get('core_topic_memory_id')));",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/core/memories/?topic=HOME&limit=500",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            ""
+          ],
+          "query": [
+            {
+              "key": "topic",
+              "value": "HOME"
+            },
+            {
+              "key": "limit",
+              "value": "500"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "43b - Memories - Update Topic",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Topic updated', () => pm.expect(pm.response.json().topic).to.eql('planning'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/core/memories/{{core_topic_memory_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            "{{core_topic_memory_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topic\": \"Planning\"\n}"
+        }
+      }
+    },
+    {
+      "name": "43c - Memories - Topic Too Long",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Topic over 50 characters returns 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/core/memories/{{core_topic_memory_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            "{{core_topic_memory_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topic\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}"
+        }
+      }
+    },
+    {
+      "name": "43d - Memories - Delete Topic Memory",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));",
+              "pm.environment.unset('core_topic_memory_id');"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/core/memories/{{core_topic_memory_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            "{{core_topic_memory_id}}"
+          ]
+        }
+      }
+    },
+    {
       "name": "50 - Working Memory - Create",
       "event": [
         {

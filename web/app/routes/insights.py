@@ -282,25 +282,28 @@ async def working_memory_page(request: Request):
     })
 
 
-async def _memory_category_options() -> list[str]:
-    """Distinct categories for the filter dropdown, from a recent sample."""
+async def _memory_filter_options() -> tuple[list[str], list[str]]:
+    """Distinct categories and topics for the filter dropdowns, from a recent sample."""
     try:
         raw = await api.get("/core/memories", params={"limit": _FILTER_OPTIONS_SAMPLE_LIMIT})
     except httpx.HTTPError:
         raw = []
-    return sorted({m["category"] for m in raw})
+    return sorted({m["category"] for m in raw}), sorted({m["topic"] for m in raw if m.get("topic")})
 
 
 @router.get("/memories", response_class=HTMLResponse)
 async def memories_page(request: Request):
     offset = max(0, int(request.query_params.get("offset", "0")))
     category = request.query_params.get("category", "").strip()
+    topic = request.query_params.get("topic", "").strip()
     q = request.query_params.get("q", "").strip()
     sort = request.query_params.get("sort", "importance").strip() or "importance"
 
     params: dict = {"limit": _PAGE_SIZE + 1, "offset": offset, "sort": sort}
     if category:
         params["category"] = category
+    if topic:
+        params["topic"] = topic
     if q:
         params["q"] = q
 
@@ -310,8 +313,8 @@ async def memories_page(request: Request):
         raw = []
 
     items, has_next, has_prev = _pagination(raw, offset)
-    categories = await _memory_category_options()
-    filter_qs = urlencode({k: v for k, v in {"category": category, "q": q, "sort": sort}.items() if v})
+    categories, topics = await _memory_filter_options()
+    filter_qs = urlencode({k: v for k, v in {"category": category, "topic": topic, "q": q, "sort": sort}.items() if v})
 
     return templates.TemplateResponse(request, "memories.html", {
         "items": items,
@@ -322,6 +325,8 @@ async def memories_page(request: Request):
         "q": q,
         "sort": sort,
         "categories": categories,
+        "topic": topic,
+        "topics": topics,
         "filter_qs": filter_qs,
     })
 

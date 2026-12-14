@@ -64,6 +64,10 @@ class TestListMemories:
         filters = mock_service.list.call_args[0][0]
         assert filters.category == "fact"
 
+    def test_topic_filter_passed_to_service(self, client, mock_service):
+        client.get("/core/memories/?topic=Home", headers=AUTH)
+        assert mock_service.list.call_args[0][0].topic == "home"
+
     def test_active_filter_passed_to_service(self, client, mock_service):
         client.get("/core/memories/?active=true", headers=AUTH)
         filters = mock_service.list.call_args[0][0]

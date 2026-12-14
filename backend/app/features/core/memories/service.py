@@ -70,12 +70,14 @@ class MemoryService:
     async def upsert(self, data: MemoryCreate, dedup_threshold: float, importance_bump: float) -> MemoryUpsertResult:
         """Create a memory, or reinforce the active one that already says the same thing.
 
-        A near-duplicate gets its importance bumped and takes `expires_at` when given."""
+        A near-duplicate gets its importance bumped and takes `expires_at` and `topic` when given."""
         existing = await self._find_similar(data.content, dedup_threshold)
         if existing is not None:
-            changes: dict[str, float | datetime] = {"importance": min(1.0, existing.importance + importance_bump)}
+            changes: dict[str, float | datetime | str] = {"importance": min(1.0, existing.importance + importance_bump)}
             if data.expires_at is not None:
                 changes["expires_at"] = data.expires_at
+            if data.topic is not None:
+                changes["topic"] = data.topic
             updated = await self.update(existing.id, MemoryUpdate(**changes))
             if updated is not None:
                 return MemoryUpsertResult(memory=updated, created=False)

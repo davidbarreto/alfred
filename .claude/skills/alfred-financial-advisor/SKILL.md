@@ -11,10 +11,10 @@ This skill carries **method only, no personal data**. Names, institutions, amoun
 
 ## Tools
 
-Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_recurring`, `alfred_task` and `alfred_memory`. Read a tool's description before its first use in a session.
+Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_recurring`, `alfred_task`, `alfred_memory` and `alfred_note`. Read a tool's description before its first use in a session.
 
-- Read: `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory`.
-- Write (only after the user agrees): `loan_add`, `loan_update`, `goal_add`, `goal_update`, `goal_plan_set`, `budget_set`, `alfred_task add`, and the planning settings in the portal's `/settings` (Finance, Planning).
+- Read: `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
+- Write (only after the user agrees): `loan_add`, `loan_update`, `goal_add`, `goal_update`, `goal_plan_set`, `budget_set`, `alfred_task add`, `alfred_memory add` / `update` / `forget`, `alfred_note add`, and the planning settings in the portal's `/settings` (Finance, Planning).
 
 ## Ground rules
 
@@ -28,7 +28,7 @@ Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_r
 
 ## Session flow (emergency fund and debts)
 
-1. **Read** (in this order): the planning settings and `alfred_account list` (which accounts count, which are ignored); `loan_list`; `goal_list` and the last plan (`goal_plan_get`); `cash_flow`; `emergency_fund`; `installments`; `alfred_recurring list`; `alfred_memory` for what was decided before. Skip nothing: the plan depends on all of it.
+1. **Read** (in this order): the planning settings and `alfred_account list` (which accounts count, which are ignored); `loan_list`; `goal_list` and the last plan (`goal_plan_get`); `cash_flow`; `emergency_fund`; `installments`; `alfred_recurring list`; the last review note (`alfred_note search "Finance review"`, then `get` the newest) for what was decided before; `alfred_memory list` with `topic=finance` (and `search` with `semantic=true`) for what is known about the user. Skip nothing: the plan depends on all of it.
 2. **Cleanup if confidence is low.** Tell the user, with the portal page that fixes each item: income typed wrongly (refunds, small transfers and cash advances recorded as income, a salary with no category) on the transactions page with the bulk edit; one-off deposits tagged; accounts whose balance is not trustworthy added to the ignored accounts setting. You only report it; the user fixes it, then you read again.
 3. **Show** the picture: the income base, committed outgoings vs variable spending, what is left each month, what the next six months of committed outgoings look like (installment plans end, so the picture changes), and where the variable money goes (the biggest categories from `budget_averages` or `spending_over_time`). Numbers with periods, a few lines, no wall of figures.
 4. **Order of advice** (the ladder; start at the first step not yet done):
@@ -40,7 +40,9 @@ Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_r
 5. **Propose two or three paths** (for example: all surplus to the fund first; split between fund and loan; loan first after stage 1). For each: the monthly amount, the date each goal is reached (`goal_plan_set` projections are derived, or `loan_projection --extra` for a loan), and what it does to the other goals. Say which you recommend and why, in one or two sentences.
 6. **Write** what the user chooses: `goal_add` for the emergency fund (kind buffer) and for each loan to clear (kind pay_off with its loan), `goal_plan_set` with the monthly amount and the assumptions in one line, `budget_set` for category caps that make the plan fit. Check with `goal_list`.
 7. **Suggest tasks** for real-world actions (ask the lender to move the debit date, ask for the early-repayment fee in writing, cancel a subscription) and create them with `alfred_task` after the user says yes.
-8. **Remember.** Save what the user decided and why with `alfred_memory`, so the next session does not ask again.
+8. **Remember**, so the next session does not ask again:
+   - A lasting fact, preference or goal about the user ("prefers to keep the fund apart from daily spending"): `alfred_memory add` with `topic=finance`, confirmed with the user first. When one stops being true, `update` or `forget` it. Numbers Alfred already stores (loans, goals, settings) are not copied into memory.
+   - What was decided in this session and why: a review note (below).
 
 ## Setup (first session, or when data is missing)
 
@@ -50,4 +52,6 @@ Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_r
 
 ## Reviews
 
-A review is the same flow with the last note as the starting point: what was decided, what changed. Evaluate each goal with its numbers (progress, plan, projected date, on track), update the anchor of every loan the user has a new statement for, check whether a plan still fits the cash flow, adjust only what the user accepts, and save a short note with `alfred_memory`.
+A review is the same flow with the last review note as the starting point: what was decided, what changed. Evaluate each goal with its numbers (progress, plan, projected date, on track), update the anchor of every loan the user has a new statement for, check whether a plan still fits the cash flow, adjust only what the user accepts.
+
+End every session, the first one included, with a review note: `alfred_note add` with title "Finance review YYYY-MM-DD", tag `finance-review`, and content: period, key numbers, what was decided and why, and a short *Check next time* list. The next review starts from it.

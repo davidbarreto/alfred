@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% set active_page = "finance" %}
+{% block title %}{{ loan.name }}{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl">
+
+  <div class="page-head">
+    <div class="flex items-center gap-2 min-w-0">
+      <a href="/finance/loans" class="text-gray-400 hover:text-gray-600"><i class="ti ti-arrow-left text-sm"></i></a>
+      <h1 class="text-base font-semibold text-gray-900 truncate">{{ loan.name }}{% if loan.lender %} <span class="font-normal text-gray-400">· {{ loan.lender }}</span>{% endif %}</h1>
+    </div>
+    <div class="page-actions">
+      <button type="button" onclick="document.getElementById('loan-edit-dialog').showModal()" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-pencil text-sm"></i>Edit</button>
+    </div>
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+    <div class="flex justify-between text-xs">
+      <span class="text-gray-500">
+        {% if payments_link %}<a href="{{ payments_link }}" class="hover:text-[#378ADD] hover:underline">€{{ loan.principal_repaid | money }} repaid</a>{% else %}€{{ loan.principal_repaid | money }} repaid{% endif %}
+        of €{{ loan.principal | money }}
+      </span>
+      <span class="text-gray-400">{{ loan.annual_rate | float | round(2) }}% a year · {{ loan.progress_percent | float | round(0) | int }}%</span>
+    </div>
+    <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+      <div class="h-full bg-[#378ADD] rounded-full" style="width: {{ loan.progress_percent | float }}%"></div>
+    </div>
+    <div class="stat-row">
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Balance left</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">€{{ loan.computed_balance_left | money }}</div>
+        {% if loan.balance_as_of %}<div class="text-[11px] text-gray-400">statement of {{ loan.balance_as_of | short_date }}</div>{% endif %}
+      </div>
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Interest remaining</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">{% if loan.interest_remaining is not none %}€{{ loan.interest_remaining | money }}{% else %}—{% endif %}</div>
+      </div>
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Next payment</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">{% if loan.next_payment_date %}{{ loan.next_payment_date | short_date }}{% else %}—{% endif %}</div>
+        <div class="text-[11px] text-gray-400">€{{ loan.monthly_payment | money }}{% if loan.next_payment_interest is not none %} · €{{ loan.next_payment_interest | money }} interest{% endif %}</div>
+      </div>
+      <div class="border border-gray-100 rounded-lg p-3">
+        <div class="text-[10px] text-gray-400 uppercase tracking-wide">Paid off</div>
+        <div class="text-lg font-semibold text-gray-900 mt-0.5">{% if loan.payoff_date %}{{ loan.payoff_date | month_year }}{% else %}—{% endif %}</div>
+        {% if loan.payments_remaining is not none %}<div class="text-[11px] text-gray-400">{{ loan.payments_remaining }} payments left</div>{% endif %}
+      </div>
+    </div>
+    {% if loan.never_paid_off %}
+    <p class="text-xs text-[#BA7517]">The payment does not cover the interest, so this loan would never be paid off. Check the loan's terms.</p>
+    {% endif %}
+    {% if loan.status == 'closed' %}<p class="text-xs text-gray-400">This loan is closed.</p>{% endif %}
+  </div>
+
+  {% if chart %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+    <h2 class="text-sm font-semibold text-gray-900">Balance until it is paid off</h2>
+    <div class="chart-box chart-box-lg"><canvas id="loan-chart"></canvas></div>
+    <p id="loan-chart-note" class="text-[11px] text-gray-400">Each point is an installment still to come: the balance after it.</p>
+  </div>
+  {% endif %}
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+    <h2 class="text-sm font-semibold text-gray-900">What if I pay more?</h2>
+    <form id="what-if-form" class="flex flex-wrap items-end gap-3">
+      <label class="text-xs text-gray-500">Extra every month (€)
+        <input name="extra_monthly" type="number" min="0" step="0.01" placeholder="0" class="block mt-1 border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-36 focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+      </label>
+      <label class="text-xs text-gray-500">One-off lump today (€)
+        <input name="lump" type="number" min="0" step="0.01" placeholder="0" class="block mt-1 border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-36 focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+      </label>
+      <button type="submit" class="btn btn-sm bg-[#378ADD] text-white border-0 hover:bg-[#2a6fb8]">Compare</button>
+    </form>
+    <div id="what-if-result" class="hidden text-xs text-gray-600 space-y-1"></div>
+    <p id="what-if-error" class="hidden text-xs text-[#E24B4A]"></p>
+    {% if loan.early_repayment_fee_percent is none %}
+    <p class="text-[11px] text-gray-400">Early-repayment fee unknown: ask the lender before planning a prepayment. A lump shows no net saving until it is set.</p>
+    {% else %}
+    <p class="text-[11px] text-gray-400">Early-repayment fee on a lump: {{ loan.early_repayment_fee_percent | float | round(2) }}%.</p>
+    {% endif %}
+  </div>
+
+  {% if goals %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+    <h2 class="text-sm font-semibold text-gray-900">Goals for this loan</h2>
+    <ul class="text-xs space-y-1">
+      {% for goal in goals %}<li><a href="/finance/goals/{{ goal.id }}" class="text-[#378ADD] hover:underline">{{ goal.name }}</a> <span class="text-gray-400">· {{ goal.status }}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if loan.notes %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4"><p class="text-xs text-gray-500 whitespace-pre-line">{{ loan.notes }}</p></div>
+  {% endif %}
+</div>
+
+{% set dialog_id = "loan-edit-dialog" %}
+{% include "_finance_loan_form.html" %}
+<script src="/static/js/finance-planning.js" defer></script>
+{% if chart %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>{% endif %}
+<script>
+(function () {
+  const fmt = n => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const monthsText = n => n === 1 ? "1 month" : n + " months";
+  const base = {{ (chart or none) | tojson }};
+  let chart = null;
+  if (base) {
+    chart = new Chart(document.getElementById("loan-chart"), {
+      type: "line",
+      data: {
+        labels: base.labels,
+        datasets: [{ label: "Current plan", data: base.balance, borderColor: "#378ADD", backgroundColor: "#378ADD22", fill: true, pointRadius: 0, tension: 0.2 }],
+      },
+      options: {
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } },
+          tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: €${fmt(ctx.parsed.y)}` } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8, callback: function (v) { return this.getLabelForValue(v).slice(0, 7); } } },
+          y: { grid: { color: "#F3F4F6" }, ticks: { font: { size: 10 }, callback: v => "€" + v }, beginAtZero: true },
+        },
+      },
+    });
+  }
+
+  const form = document.getElementById("what-if-form");
+  const result = document.getElementById("what-if-result");
+  const error = document.getElementById("what-if-error");
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    error.classList.add("hidden");
+    const params = new URLSearchParams();
+    for (const [key, value] of new FormData(form)) if (value !== "") params.set(key, value);
+    try {
+      const response = await fetch("/finance/loans/{{ loan.id }}/scenario?" + params);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not run the what-if.");
+      const w = data.what_if;
+      const lines = [
+        `<div><strong>${monthsText(w.months_saved)}</strong> sooner${w.new_payoff_date ? ", paid off " + new Date(w.new_payoff_date + "T00:00:00").toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : ""}.</div>`,
+        `<div><strong>€${fmt(Number(w.interest_saved))}</strong> less interest.</div>`,
+      ];
+      if (Number(w.lump) > 0) {
+        lines.push(w.fee_known
+          ? `<div>Fee on the lump: €${fmt(Number(w.fee))}, so the net saving is <strong>€${fmt(Number(w.net_saving))}</strong>.</div>`
+          : `<div class="text-[#BA7517]">Fee unknown: the net saving cannot be worked out until the lender confirms it.</div>`);
+      }
+      result.innerHTML = lines.join("");
+      result.classList.remove("hidden");
+      if (chart) {
+        chart.data.datasets = chart.data.datasets.slice(0, 1);
+        chart.data.datasets.push({ label: "With the extra payment", data: data.chart.balance, borderColor: "#639922", fill: false, pointRadius: 0, tension: 0.2 });
+        chart.update();
+      }
+    } catch (exc) {
+      error.textContent = exc.message;
+      error.classList.remove("hidden");
+    }
+  });
+})();
+</script>
+{% endblock %}

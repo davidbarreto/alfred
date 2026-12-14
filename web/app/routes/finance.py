@@ -358,36 +358,6 @@ async def finance_page(request: Request):
     })
 
 
-@router.get("/goals", response_class=HTMLResponse)
-async def goals_page(request: Request):
-    """Every goal with its progress. Read-only in v0: goals and plans are entered through Claude."""
-    show_all = request.query_params.get("status") == "all"
-    goals = await _try_get("/finance/goals", {"status": "all"} if show_all else None)
-    return templates.TemplateResponse(request, "finance_goals.html", {
-        "goals": goals or [], "load_failed": goals is None, "show_all": show_all,
-    })
-
-
-def _loan_payments_link(loan: dict) -> str | None:
-    """The transactions that pay the loan, by its category link or its merchant text; None when it has neither."""
-    if loan.get("payment_category_id"):
-        return f"/finance/transactions?category_id={loan['payment_category_id']}"
-    if loan.get("payment_merchant_pattern"):
-        return "/finance/transactions?" + urlencode({"search": loan["payment_merchant_pattern"]})
-    return None
-
-
-@router.get("/loans", response_class=HTMLResponse)
-async def loans_page(request: Request):
-    """Every loan with its computed balance, interest remaining, next payment and payoff date (read-only)."""
-    show_closed = request.query_params.get("status") == "closed"
-    loans = await _try_get("/finance/loans", {"status": "closed"} if show_closed else {"status": "active"})
-    return templates.TemplateResponse(request, "finance_loans.html", {
-        "loans": loans or [], "load_failed": loans is None, "show_closed": show_closed,
-        "payment_links": {loan["id"]: _loan_payments_link(loan) for loan in loans or []},
-    })
-
-
 async def _tag_insights(request: Request, report_params: dict, group_by: str) -> dict:
     """Context for the "By tag" insights section: the tag picker plus, once tags are
     selected, the same spend breakdowns as the category charts scoped to those tags."""

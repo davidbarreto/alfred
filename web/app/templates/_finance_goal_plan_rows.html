@@ -1,0 +1,12 @@
+{# Plan rows, newest active first. Expects `plans`. #}
+<ul class="divide-y divide-gray-100">
+  {% for plan in plans %}
+  <li class="py-2 text-xs">
+    <div class="flex items-baseline justify-between gap-2">
+      <span class="font-medium text-gray-700">€{{ plan.monthly_contribution | money }} a month{% if plan.active %} <span class="text-[#639922] font-normal">· active</span>{% endif %}</span>
+      <span class="text-gray-400 shrink-0">{{ plan.created_at | local_date_time }}</span>
+    </div>
+    {% if plan.assumptions %}<p class="text-gray-500 whitespace-pre-line mt-0.5">{{ plan.assumptions }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>

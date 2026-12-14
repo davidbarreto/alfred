@@ -13,7 +13,7 @@ import app.client as api
 from app.config import get_settings
 from app.routes import (
     auth, briefing, contacts, dashboard, overload, pause, tasks, tasks_insights, shopping, shopping_insights,
-    calendar, notes, finance, chat, insights, language, watcher, cs, study, interviews, interview_prep, metrics,
+    calendar, notes, finance, finance_planning, chat, insights, language, watcher, cs, study, interviews, interview_prep, metrics,
     activities, routines, plan, travel, place_geo, place_map, places, settings,
 )
 
@@ -61,6 +61,7 @@ app.include_router(calendar.router)
 app.include_router(contacts.router)
 app.include_router(notes.router)
 app.include_router(finance.router)
+app.include_router(finance_planning.router)
 app.include_router(insights.router)
 app.include_router(briefing.router)
 app.include_router(chat.router)

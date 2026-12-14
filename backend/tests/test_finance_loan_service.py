@@ -115,3 +115,36 @@ class TestWhatIf:
     async def test_missing_loan(self, service):
         service._repo.get.return_value = None
         assert await service.what_if(1, D("0"), D("0")) is None
+
+
+class TestSchedule:
+    async def test_points_run_to_zero(self, service):
+        service._repo.get.return_value = _loan()
+
+        result = await service.schedule(1, D("0"), D("0"))
+
+        assert result.balance_now == D("9132.95")
+        assert len(result.points) == 9
+        assert result.points[-1].balance_after == D("0.00")
+        assert result.never_paid_off is False and result.as_of == TODAY
+
+    async def test_scenario_is_shorter(self, service):
+        service._repo.get.return_value = _loan()
+
+        base = await service.schedule(1, D("0"), D("0"))
+        faster = await service.schedule(1, D("300"), D("0"))
+
+        assert len(faster.points) < len(base.points)
+        assert faster.extra_monthly == D("300")
+
+    async def test_never_paid_off_has_no_points(self, service):
+        service._repo.get.return_value = _loan(monthly_payment=D("50"))
+
+        result = await service.schedule(1, D("0"), D("0"))
+
+        assert result.never_paid_off is True and result.points == []
+
+    async def test_missing_loan(self, service):
+        service._repo.get.return_value = None
+
+        assert await service.schedule(9, D("0"), D("0")) is None

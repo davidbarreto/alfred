@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% set active_page = "finance" %}
+{% block title %}{{ goal.name }}{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl">
+
+  <div class="page-head">
+    <div class="flex items-center gap-2 min-w-0">
+      <a href="/finance/goals" class="text-gray-400 hover:text-gray-600"><i class="ti ti-arrow-left text-sm"></i></a>
+      <h1 class="text-base font-semibold text-gray-900 truncate">{{ goal.name }}</h1>
+    </div>
+    <div class="page-actions">
+      <button type="button" onclick="document.getElementById('goal-plan-dialog').showModal()" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-calendar-dollar text-sm"></i>{{ 'New plan' if goal.plan else 'Set plan' }}</button>
+      <button type="button" onclick="document.getElementById('goal-edit-dialog').showModal()" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-pencil text-sm"></i>Edit</button>
+    </div>
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    {% set no_name_link = true %}
+    {% include "_finance_goal_progress.html" %}
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+    <h2 class="text-sm font-semibold text-gray-900">Details</h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+      <dt class="text-gray-400">Kind</dt>
+      <dd class="text-gray-700">{{ {'buffer': 'Emergency fund', 'pay_off': 'Pay off a loan', 'save': 'Save for something'}[goal.kind] }}</dd>
+      <dt class="text-gray-400">Status</dt><dd class="text-gray-700">{{ goal.status }}</dd>
+      <dt class="text-gray-400">Priority</dt><dd class="text-gray-700">{{ goal.priority }}</dd>
+      <dt class="text-gray-400">Target date</dt><dd class="text-gray-700">{% if goal.target_date %}{{ goal.target_date | short_date }}{% else %}—{% endif %}</dd>
+      {% if goal.kind == 'pay_off' and goal.loan_id %}
+      <dt class="text-gray-400">Loan</dt>
+      <dd><a href="/finance/loans/{{ goal.loan_id }}" class="text-[#378ADD] hover:underline">Open the loan</a>{% if goal.loan_balance_left is not none %} <span class="text-gray-400">· €{{ goal.loan_balance_left | money }} left</span>{% endif %}</dd>
+      {% endif %}
+      {% if goal.gap is not none %}
+      <dt class="text-gray-400">Still to go</dt><dd class="text-gray-700">€{{ goal.gap | money }}</dd>
+      {% endif %}
+    </dl>
+    {% if goal.notes %}<p class="text-xs text-gray-500 whitespace-pre-line pt-1">{{ goal.notes }}</p>{% endif %}
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+    <div class="flex items-baseline justify-between">
+      <h2 class="text-sm font-semibold text-gray-900">Plan history</h2>
+      {% if plan_count > plans | length %}<a href="/finance/goals/{{ goal.id }}/plans" class="text-xs text-[#378ADD] hover:underline">See all {{ plan_count }}</a>{% endif %}
+    </div>
+    {% if not plans %}
+    <p class="text-xs text-gray-500">No plan yet. A plan is the monthly amount you commit to this goal; the projected date comes from it.</p>
+    {% else %}
+    {% include "_finance_goal_plan_rows.html" %}
+    {% endif %}
+  </div>
+</div>
+
+{% set dialog_id = "goal-edit-dialog" %}
+{% include "_finance_goal_form.html" %}
+
+<dialog id="goal-plan-dialog" class="modal">
+  <div class="modal-box bg-white rounded-xl border border-gray-200 shadow-lg max-w-sm w-full p-4 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-sm font-semibold text-gray-900">{{ 'New plan' if goal.plan else 'Set plan' }}</h3>
+      <button type="button" onclick="document.getElementById('goal-plan-dialog').close()" class="text-gray-400 hover:text-gray-600"><i class="ti ti-x"></i></button>
+    </div>
+    <form data-plan-form action="/finance/goals/{{ goal.id }}/plan" data-method="PUT" data-mode="create" class="flex flex-col gap-3">
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">{{ 'Extra payment a month (€)' if goal.kind == 'pay_off' else 'Monthly contribution (€)' }} <span class="text-[#E24B4A]">*</span></label>
+        <input name="monthly_contribution" type="number" min="0" step="0.01" data-type="number" required value="{{ goal.plan.monthly_contribution if goal.plan else '' }}"
+               class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">Assumptions</label>
+        <textarea name="assumptions" rows="3" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">{{ goal.plan.assumptions if goal.plan and goal.plan.assumptions else '' }}</textarea>
+      </div>
+      <p class="text-[11px] text-gray-400">The current plan stays in the history; this one becomes the active plan.</p>
+      <p data-form-error class="hidden text-xs text-[#E24B4A]"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="document.getElementById('goal-plan-dialog').close()" class="btn btn-sm btn-ghost">Cancel</button>
+        <button type="submit" class="btn btn-sm bg-[#378ADD] text-white border-0 hover:bg-[#2a6fb8]">Save</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+<script src="/static/js/finance-planning.js" defer></script>
+{% endblock %}

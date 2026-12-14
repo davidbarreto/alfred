@@ -37,9 +37,17 @@ Progress is **derived** (`GoalProgress`): current amount, target, percent, gap, 
 
 `cash_flow`, `emergency_fund`, `loan_add`, `loan_list`, `loan_update`, `loan_projection`, `goal_add`, `goal_list`, `goal_update`, `goal_plan_set`, `goal_plan_get` (`handlers/finance_planning.py`), next to the read-only trend commands (`handlers/finance_trends.py`: `net_worth`, `spending_over_time`, `income_vs_expense`, `spending_by_account`, `income_report`, `coverage`, `budget_history`, `budget_averages`, `installments`). An empty value clears a field on update. Restart the MCP container after deploying: its catalog is fetched once.
 
-## Portal (read-only)
+## Portal
 
-The finance page has a **Goals** card (first 5 goals, "See all N" to `/finance/goals`) and links to `/finance/loans`. `/finance/goals` lists every goal (`?status=all` adds achieved and archived); `/finance/loans` shows each loan's balance left, interest remaining, next payment, payoff date and a progress bar (`?status=closed`). Numbers link to their source: the goal's account or loan, the loan's payment transactions. There are no add or edit forms in v0: data is entered through Claude and the commands.
+Routes in `web/app/routes/finance_planning.py`. The finance page has a **Goals** card (first 5 goals, "See all N" to `/finance/goals`) and links to `/finance/loans`.
+
+- `/finance/goals` lists every goal (`?status=all` adds achieved and archived) with a **New goal** dialog; each name opens `/finance/goals/{id}`: progress, details, the active plan and the 5 latest plans (a "See all N" link to `/finance/goals/{id}/plans` when there are more), an **Edit** dialog (name, target, date, account or loan, priority, status, notes; the kind is fixed after creation) and a **Set plan / New plan** dialog (a new plan becomes the active one, the old stays in the history).
+- `/finance/loans` lists the loans (`?status=closed`) with a **New loan** dialog; each name opens `/finance/loans/{id}`: the figures, a line chart of the balance after each installment still to come (`GET /finance/loans/{id}/schedule`), a **What if I pay more?** box (extra every month and/or a lump: months and interest saved, the fee and net saving, or "fee unknown"; the new balance line is drawn next to the current one) and an **Edit** dialog (terms, the statement anchor, the payment link by category or merchant text, status). `payment_recurring_id` is not on the form: ask Claude to link a recurring rule.
+- **Forms** (`static/js/finance-planning.js`): `<form data-plan-form data-method data-mode>` sends its named fields as JSON to a thin portal route that forwards to the backend, then reloads (a created goal or loan opens its own page). An empty field is left out when creating and sent as null when editing, which clears it. The statement balance and its date must be filled together.
+- `GET /finance/loans/{id}/schedule?extra_monthly=&lump=` returns the installments still to come (interest, principal, balance after each), with the same scenario as the what-if; empty with `never_paid_off` when the payment does not cover the interest.
+- Numbers link to their source: the goal's account or loan, the loan's payment transactions.
+
+Data can still be entered through Claude and the commands; the forms and the commands write the same tables.
 
 ## Privacy
 

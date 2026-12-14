@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from app.features.finance.loans.amortization import LoanTerms, add_months, build_schedule, loan_status, what_if
+from app.features.finance.loans.amortization import LoanTerms, add_months, build_schedule, loan_status, remaining_schedule, what_if
 
 D = Decimal
 
@@ -120,3 +120,40 @@ class TestWhatIf:
 
         assert result.new_payoff_date is None
         assert result.months_saved == 12
+
+
+TODAY = date(2026, 4, 20)
+
+
+class TestRemainingSchedule:
+    def test_matches_loan_status(self):
+        balance, installments = remaining_schedule(_terms(), TODAY)
+
+        status = loan_status(_terms(), TODAY)
+        assert balance == status.balance_left
+        assert len(installments) == status.payments_remaining
+        assert installments[-1].due == status.payoff_date
+        assert installments[-1].balance_after == D("0.00")
+
+    def test_extra_monthly_shortens_it_like_the_what_if(self):
+        _, base = remaining_schedule(_terms(), TODAY)
+        _, faster = remaining_schedule(_terms(), TODAY, extra_monthly=D("200"))
+
+        result = what_if(_terms(), TODAY, D("200"), D("0"), None)
+        assert len(base) - len(faster) == result.months_saved
+        assert faster[-1].due == result.new_payoff_date
+
+    def test_lump_lowers_the_starting_balance_and_is_capped(self):
+        balance, _ = remaining_schedule(_terms(), TODAY)
+
+        reduced, schedule = remaining_schedule(_terms(), TODAY, lump=D("1000"))
+        capped, empty = remaining_schedule(_terms(), TODAY, lump=D("999999"))
+
+        assert reduced == balance - D("1000")
+        assert schedule[0].balance_after < balance
+        assert capped == D("0.00") and empty == []
+
+    def test_payment_below_interest_is_left_alone(self):
+        _, installments = remaining_schedule(_terms(monthly_payment=D("50")), TODAY, extra_monthly=D("10"))
+
+        assert len(installments) == 1 and installments[0].principal <= 0

@@ -11,6 +11,7 @@
       <h1 class="text-base font-semibold text-gray-900">Goals</h1>
     </div>
     <div class="page-actions">
+      <button type="button" onclick="document.getElementById('goal-new-dialog').showModal()" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-plus text-sm"></i>New goal</button>
       <a href="/finance/loans" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-receipt text-sm"></i>Loans</a>
       {% if show_all %}
       <a href="/finance/goals" class="btn btn-sm btn-ghost text-gray-500">Active only</a>
@@ -24,7 +25,7 @@
   <div class="bg-white border border-gray-200 rounded-lg p-4 text-sm text-gray-500">Goals could not be loaded.</div>
   {% elif not goals %}
   <div class="bg-white border border-gray-200 rounded-lg p-4 text-sm text-gray-500">
-    No goals yet. Ask Claude to review your finances with the financial advisor skill; goals and plans are saved once you agree to them.
+    No goals yet. Add one here, or ask Claude to review your finances with the financial advisor skill; it saves goals and plans once you agree to them.
   </div>
   {% else %}
   <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-4">
@@ -34,4 +35,8 @@
   </div>
   {% endif %}
 </div>
+
+{% set dialog_id = "goal-new-dialog" %}
+{% include "_finance_goal_form.html" %}
+<script src="/static/js/finance-planning.js" defer></script>
 {% endblock %}

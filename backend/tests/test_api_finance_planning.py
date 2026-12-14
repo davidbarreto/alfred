@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.features.finance.goals.schemas import GoalPlanRead, GoalProgress
-from app.features.finance.loans.schemas import LoanProjection, LoanWhatIf
+from app.features.finance.loans.schemas import LoanProjection, LoanSchedule, LoanSchedulePoint, LoanWhatIf
 from app.features.finance.planning.schemas import CashFlowResponse, EmergencyFundResponse
 
 AUTH = {"Authorization": "Bearer test-api-token"}
@@ -46,6 +46,10 @@ def loans():
     svc.what_if.return_value = LoanWhatIf(
         loan_id=1, extra_monthly=D("0"), lump=D("100"), months_saved=1, interest_saved=D("5"), new_payoff_date=date(2026, 12, 1),
         fee=None, net_saving=None, fee_known=False,
+    )
+    svc.schedule.return_value = LoanSchedule(
+        loan_id=1, as_of=date(2026, 6, 1), extra_monthly=D("0"), lump=D("0"), balance_now=D("500"), never_paid_off=False,
+        points=[LoanSchedulePoint(due=date(2026, 7, 1), interest=D("4"), principal=D("86"), balance_after=D("414"))],
     )
     return svc
 
@@ -124,6 +128,19 @@ class TestLoans:
 
         assert response.status_code == 200 and response.json()["fee_known"] is False
         loans.what_if.assert_awaited_once_with(1, D("0"), D("100"))
+
+    def test_schedule(self, client, loans):
+        response = client.get("/finance/loans/1/schedule?extra_monthly=50", headers=AUTH)
+
+        assert response.status_code == 200 and response.json()["points"][0]["balance_after"] == "414"
+        loans.schedule.assert_awaited_once_with(1, D("50"), D("0"))
+
+    def test_schedule_404(self, client, loans):
+        loans.schedule.return_value = None
+        assert client.get("/finance/loans/1/schedule", headers=AUTH).status_code == 404
+
+    def test_schedule_rejects_a_negative_lump(self, client):
+        assert client.get("/finance/loans/1/schedule?lump=-1", headers=AUTH).status_code == 422
 
     def test_what_if_404(self, client, loans):
         loans.what_if.return_value = None

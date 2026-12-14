@@ -8124,6 +8124,149 @@
               ]
             }
           }
+        },
+        {
+          "name": "20 - Loan Schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Schedule ends at a zero balance', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.never_paid_off).to.eql(false);",
+                  "    pm.expect(json.points.length).to.be.above(0);",
+                  "    pm.expect(parseFloat(json.points[json.points.length - 1].balance_after)).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/{{loan_id}}/schedule",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "{{loan_id}}",
+                "schedule"
+              ]
+            }
+          }
+        },
+        {
+          "name": "21 - Loan Schedule With Extra Is Shorter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Extra payment echoed and schedule not empty', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(parseFloat(json.extra_monthly)).to.eql(200);",
+                  "    pm.expect(json.points.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/{{loan_id}}/schedule?extra_monthly=200",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "{{loan_id}}",
+                "schedule"
+              ],
+              "query": [
+                {
+                  "key": "extra_monthly",
+                  "value": "200"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "22 - Loan Schedule Rejects Negative Lump",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/{{loan_id}}/schedule?lump=-1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "{{loan_id}}",
+                "schedule"
+              ],
+              "query": [
+                {
+                  "key": "lump",
+                  "value": "-1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "23 - Loan Schedule Of Missing Loan Returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/loans/999999999/schedule",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "loans",
+                "999999999",
+                "schedule"
+              ]
+            }
+          }
         }
       ]
     },

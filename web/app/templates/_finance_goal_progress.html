@@ -3,7 +3,7 @@
 <div>
   <div class="flex items-baseline justify-between gap-2 text-xs mb-1">
     <span class="font-medium text-gray-700 min-w-0 truncate">
-      {{ goal.name }}
+      {% if no_name_link %}{{ goal.name }}{% else %}<a href="/finance/goals/{{ goal.id }}" class="hover:text-[#378ADD] hover:underline">{{ goal.name }}</a>{% endif %}
       {% if goal.status != 'active' %}<span class="text-gray-400 font-normal">· {{ goal.status }}</span>{% endif %}
     </span>
     <span class="text-gray-400 shrink-0">

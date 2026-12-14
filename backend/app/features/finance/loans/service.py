@@ -7,9 +7,17 @@ from decimal import Decimal
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.finance.loans.amortization import LoanTerms, loan_status, what_if
+from app.features.finance.loans.amortization import LoanTerms, loan_status, remaining_schedule, what_if
 from app.features.finance.loans.repository import LoanRepository
-from app.features.finance.loans.schemas import LoanCreate, LoanProjection, LoanRead, LoanUpdate, LoanWhatIf
+from app.features.finance.loans.schemas import (
+    LoanCreate,
+    LoanProjection,
+    LoanRead,
+    LoanSchedule,
+    LoanSchedulePoint,
+    LoanUpdate,
+    LoanWhatIf,
+)
 from app.features.finance.loans.tables import Loan
 from app.shared.utils.timezone import local_today
 
@@ -69,6 +77,21 @@ class LoanService:
             return None
         logger.info("Loan updated: id=%d fields=%s", loan_id, list(fields))
         return project(loan, local_today())
+
+    async def schedule(self, loan_id: int, extra_monthly: Decimal, lump: Decimal) -> LoanSchedule | None:
+        loan = await self._repo.get(loan_id)
+        if loan is None:
+            return None
+        today = local_today()
+        balance, installments = remaining_schedule(_terms(loan), today, extra_monthly, lump)
+        never = bool(installments) and installments[0].principal <= 0
+        return LoanSchedule(
+            loan_id=loan_id, as_of=today, extra_monthly=extra_monthly, lump=lump, balance_now=balance, never_paid_off=never,
+            points=[] if never else [
+                LoanSchedulePoint(due=i.due, interest=i.interest, principal=i.principal, balance_after=i.balance_after)
+                for i in installments
+            ],
+        )
 
     async def what_if(self, loan_id: int, extra_monthly: Decimal, lump: Decimal) -> LoanWhatIf | None:
         loan = await self._repo.get(loan_id)

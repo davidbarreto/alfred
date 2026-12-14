@@ -92,6 +92,25 @@ class LoanProjection(LoanRead):
     never_paid_off: bool
 
 
+class LoanSchedulePoint(BaseModel):
+    due: date
+    interest: Decimal
+    principal: Decimal
+    balance_after: Decimal
+
+
+class LoanSchedule(BaseModel):
+    """The installments still to come, for the balance chart; ``balance_now`` is the balance before the first one."""
+
+    loan_id: int
+    as_of: date
+    extra_monthly: Decimal
+    lump: Decimal
+    balance_now: Decimal
+    never_paid_off: bool
+    points: list[LoanSchedulePoint]
+
+
 class LoanWhatIf(BaseModel):
     loan_id: int
     extra_monthly: Decimal

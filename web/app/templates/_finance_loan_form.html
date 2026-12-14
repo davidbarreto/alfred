@@ -1,0 +1,107 @@
+{# A loan dialog. Expects `dialog_id`, `categories`; `loan` when editing. #}
+{% set editing = loan is defined and loan %}
+<dialog id="{{ dialog_id }}" class="modal">
+  <div class="modal-box bg-white rounded-xl border border-gray-200 shadow-lg max-w-lg w-full p-4 sm:p-6 max-h-[85vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-sm font-semibold text-gray-900">{{ 'Edit loan' if editing else 'New loan' }}</h3>
+      <button type="button" onclick="document.getElementById('{{ dialog_id }}').close()" class="text-gray-400 hover:text-gray-600"><i class="ti ti-x"></i></button>
+    </div>
+    <form data-plan-form action="{{ '/finance/loans/' ~ loan.id if editing else '/finance/loans' }}" data-method="{{ 'PATCH' if editing else 'POST' }}"
+          data-mode="{{ 'edit' if editing else 'create' }}" {% if not editing %}data-redirect="result" data-redirect-base="/finance/loans/"{% endif %} class="flex flex-col gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Name <span class="text-[#E24B4A]">*</span></label>
+          <input name="name" type="text"  maxlength="255" value="{{ loan.name if editing and loan.name is not none else '' }}" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Lender</label>
+          <input name="lender" type="text"   value="{{ loan.lender if editing and loan.lender is not none else '' }}"  class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Principal (€) <span class="text-[#E24B4A]">*</span></label>
+          <input name="principal" type="number" min="0.01" step="0.01" data-type="number" value="{{ loan.principal if editing and loan.principal is not none else '' }}" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Annual rate (%) <span class="text-[#E24B4A]">*</span></label>
+          <input name="annual_rate" type="number" min="0" max="100" step="0.001" data-type="number" value="{{ loan.annual_rate if editing and loan.annual_rate is not none else '' }}" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Start date <span class="text-[#E24B4A]">*</span></label>
+          <input name="start_date" type="date"   value="{{ loan.start_date if editing and loan.start_date is not none else '' }}" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          <p class="text-[11px] text-gray-400 mt-0.5">The loan start date: payment k falls k months after it.</p>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Term (months) <span class="text-[#E24B4A]">*</span></label>
+          <input name="term_months" type="number" min="1" max="600" data-type="int" value="{{ loan.term_months if editing and loan.term_months is not none else '' }}" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Monthly payment (€) <span class="text-[#E24B4A]">*</span></label>
+          <input name="monthly_payment" type="number" min="0.01" step="0.01" data-type="number" value="{{ loan.monthly_payment if editing and loan.monthly_payment is not none else '' }}" required class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Early-repayment fee (%)</label>
+          <input name="early_repayment_fee_percent" type="number" min="0" max="100" step="0.01" data-type="number" value="{{ loan.early_repayment_fee_percent if editing and loan.early_repayment_fee_percent is not none else '' }}"  class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          <p class="text-[11px] text-gray-400 mt-0.5">Leave blank while the lender has not confirmed it.</p>
+        </div>
+      </div>
+      <fieldset class="border border-gray-100 rounded-lg p-3">
+        <legend class="text-xs text-gray-500 px-1">Lender statement (keeps the balance exact)</legend>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Balance left (€)</label>
+          <input name="balance_left" type="number" min="0" step="0.01" data-type="number" value="{{ loan.balance_left if editing and loan.balance_left is not none else '' }}"  class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">As of</label>
+          <input name="balance_as_of" type="date"   value="{{ loan.balance_as_of if editing and loan.balance_as_of is not none else '' }}"  class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        </div>
+      </fieldset>
+      <fieldset class="border border-gray-100 rounded-lg p-3">
+        <legend class="text-xs text-gray-500 px-1">How the payments show in transactions</legend>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-gray-500 mb-1 block">Category</label>
+            <select name="payment_category_id" data-type="int" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+              <option value="">None</option>
+              {% for category in categories %}<option value="{{ category.id }}" {% if editing and loan.payment_category_id == category.id %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+            </select>
+          </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Merchant text</label>
+          <input name="payment_merchant_pattern" type="text"   value="{{ loan.payment_merchant_pattern if editing and loan.payment_merchant_pattern is not none else '' }}"  class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+          
+        </div>
+        </div>
+      </fieldset>
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">Notes</label>
+        <textarea name="notes" rows="2" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">{{ loan.notes if editing and loan.notes else '' }}</textarea>
+      </div>
+      {% if editing %}
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">Status</label>
+        <select name="status" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+          {% for value in ['active', 'closed'] %}<option value="{{ value }}" {% if loan.status == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <p data-form-error class="hidden text-xs text-[#E24B4A]"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="document.getElementById('{{ dialog_id }}').close()" class="btn btn-sm btn-ghost">Cancel</button>
+        <button type="submit" class="btn btn-sm bg-[#378ADD] text-white border-0 hover:bg-[#2a6fb8]">Save</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

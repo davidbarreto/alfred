@@ -1,0 +1,76 @@
+{# A goal dialog. Expects `dialog_id`, `accounts`, `loans`; `goal` when editing. #}
+{% set editing = goal is defined and goal %}
+<dialog id="{{ dialog_id }}" class="modal">
+  <div class="modal-box bg-white rounded-xl border border-gray-200 shadow-lg max-w-md w-full p-4 sm:p-6 max-h-[85vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-sm font-semibold text-gray-900">{{ 'Edit goal' if editing else 'New goal' }}</h3>
+      <button type="button" onclick="document.getElementById('{{ dialog_id }}').close()" class="text-gray-400 hover:text-gray-600"><i class="ti ti-x"></i></button>
+    </div>
+    <form data-plan-form action="{{ '/finance/goals/' ~ goal.id if editing else '/finance/goals' }}" data-method="{{ 'PATCH' if editing else 'POST' }}"
+          data-mode="{{ 'edit' if editing else 'create' }}" {% if not editing %}data-redirect="result" data-redirect-base="/finance/goals/"{% endif %} class="flex flex-col gap-3">
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">Name <span class="text-[#E24B4A]">*</span></label>
+        <input name="name" required maxlength="255" value="{{ goal.name if editing else '' }}" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">Kind</label>
+        {% if editing %}
+        <input type="hidden" data-kind-select value="{{ goal.kind }}" />
+        <div class="text-sm text-gray-700">{{ {'buffer': 'Emergency fund', 'pay_off': 'Pay off a loan', 'save': 'Save for something'}[goal.kind] }}</div>
+        {% else %}
+        <select name="kind" data-kind-select class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+          <option value="buffer">Emergency fund</option>
+          <option value="pay_off">Pay off a loan</option>
+          <option value="save">Save for something</option>
+        </select>
+        {% endif %}
+      </div>
+      <div data-kind-field="pay_off">
+        <label class="text-xs text-gray-500 mb-1 block">Loan <span class="text-[#E24B4A]">*</span></label>
+        <select name="loan_id" data-type="int" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+          {% for loan in loans %}<option value="{{ loan.id }}" {% if editing and goal.loan_id == loan.id %}selected{% endif %}>{{ loan.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div data-kind-field="save">
+        <label class="text-xs text-gray-500 mb-1 block">Account that holds it <span class="text-[#E24B4A]">*</span></label>
+        <select name="account_id" data-type="int" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+          {% for account in accounts %}<option value="{{ account.id }}" {% if editing and goal.account_id == account.id %}selected{% endif %}>{{ account.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div data-kind-field="save buffer pay_off">
+          <label class="text-xs text-gray-500 mb-1 block">Target amount (€){% if not editing %} <span class="text-gray-400">save: required</span>{% endif %}</label>
+          <input name="target_amount" type="number" min="0.01" step="0.01" data-type="number" value="{{ goal.target_amount if editing and goal.target_amount else '' }}" placeholder="{{ 'blank = months of expenses' }}" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Target date</label>
+          <input name="target_date" type="date" value="{{ goal.target_date if editing and goal.target_date else '' }}" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Priority (1 first)</label>
+          <input name="priority" type="number" min="1" max="1000" data-type="int" value="{{ goal.priority if editing else 100 }}" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]"/>
+        </div>
+        {% if editing %}
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block">Status</label>
+          <select name="status" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
+            {% for value in ['active', 'achieved', 'archived'] %}<option value="{{ value }}" {% if goal.status == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block">Notes</label>
+        <textarea name="notes" rows="2" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">{{ goal.notes if editing and goal.notes else '' }}</textarea>
+      </div>
+      <p data-form-error class="hidden text-xs text-[#E24B4A]"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="document.getElementById('{{ dialog_id }}').close()" class="btn btn-sm btn-ghost">Cancel</button>
+        <button type="submit" class="btn btn-sm bg-[#378ADD] text-white border-0 hover:bg-[#2a6fb8]">Save</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

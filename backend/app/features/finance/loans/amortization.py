@@ -126,6 +126,19 @@ def loan_status(terms: "LoanTerms", today: date) -> LoanStatus:
     )
 
 
+def remaining_schedule(
+    terms: "LoanTerms", today: date, extra_monthly: Decimal = Decimal("0"), lump: Decimal = Decimal("0"),
+) -> tuple[Decimal, list[Installment]]:
+    """The balance today and the installments still to come, optionally with ``extra_monthly`` on every installment
+    and one ``lump`` paid today (the same scenario ``what_if`` compares). Empty when the loan never pays off."""
+    balance, future = _remaining_from(terms, today)
+    if not future or future[0].principal <= 0 or (extra_monthly == 0 and lump == 0):
+        return balance, future
+    reduced = balance - min(lump, balance)
+    schedule = build_schedule(reduced, terms.annual_rate, terms.monthly_payment + extra_monthly, future[0].due, terms.start_date)
+    return reduced, schedule
+
+
 @dataclass(frozen=True)
 class WhatIf:
     months_saved: int

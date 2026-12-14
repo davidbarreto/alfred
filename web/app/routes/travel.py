@@ -634,6 +634,9 @@ _WARNING_LABELS = {
     "broken_leg_chain": "Legs that do not connect", "overlapping_stays": "Overlapping stays", "stay_not_paid": "Stays not paid yet",
     "no_booking_reference": "Missing booking references", "visits_overlap": "Visits that overlap",
     "checklist_not_generated": "Checklist not generated",
+    "visit_age_restricted": "Too young for a visit", "visit_not_step_free": "Visits that are not step-free",
+    "visit_no_stroller": "Visits with no strollers", "visit_high_effort": "Visits that are a lot of effort",
+    "visit_weather_exposed": "Outdoor visits in bad weather", "day_effort_high": "Days that ask too much",
 }
 
 

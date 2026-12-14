@@ -75,6 +75,8 @@ def trips():
     svc._city_repo.get_city.return_value = None
     svc._tag_repo = AsyncMock()
     svc._leg_repo = AsyncMock()
+    svc._weather_repo = AsyncMock()
+    svc._weather_repo.get_weather.return_value = []
     svc._traveler_repo = AsyncMock()
     svc._traveler_repo.get_travelers.return_value = []
     svc._stay_repo = AsyncMock()
@@ -199,6 +201,32 @@ class TestTripService:
         assert [i.kind for i in detail.timeline] == ["leave_home", "leg", "arrival", "check_in", "check_out"]
         assert detail.leave_home_at == datetime(2026, 12, 17, 3, tzinfo=timezone.utc)
         assert detail.status in ("upcoming", "ongoing", "past")
+
+    @freeze_time("2026-12-10 10:00:00")
+    async def test_detail_includes_suitability_warnings_from_travellers_and_saved_weather(self, trips):
+        from travel_city_helpers import city_ref
+        from app.features.travel.visits.schemas import VisitPlace, VisitRead
+
+        city = city_ref("Beta")
+        place = VisitPlace(id=1, kind="museum", name="Museum Example", city=city, maps_url=None, latitude=None, longitude=None,
+                           min_age=18, exposure="outdoor")
+        visit = VisitRead(
+            id=5, place_id=1, place=place, trip_id=1, trip_name="T", status="planned", visit_date=date(2026, 12, 18),
+            visit_time=None, notes=None, grade=None, created_at=NOW, updated_at=NOW,
+        )
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        trips._repo.get_trip.return_value = _trip()
+        trips._visit_repo.get_trip_visits.return_value = [visit]
+        trips._traveler_repo.get_travelers.return_value = [
+            SimpleNamespace(id=1, trip_id=1, label="child", age=9, birth_year=None, needs=[], created_at=now, updated_at=now),
+        ]
+        trips._weather_repo.get_weather.return_value = [
+            SimpleNamespace(city_id=city.id, day=date(2026, 12, 18), min_c=8, max_c=12, precip_mm=6.0),
+        ]
+        detail = await trips.get_trip_detail(1)
+        found = {w.kind: w for w in detail.warnings if w.visit_id == 5}
+        assert found["visit_age_restricted"].severity == "blocker"
+        assert "visit_weather_exposed" in found
 
     async def test_detail_uses_the_trips_own_home_values_over_the_settings(self, trips):
         trips._repo.get_trip.return_value = _trip(home_city_id=4, home_address="Rua Antiga 2", airport_buffer_min=60, home_to_airport_min=0)

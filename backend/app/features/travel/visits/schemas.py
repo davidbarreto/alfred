@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, computed_field, model_validator
 
 from app.features.location.cities.schemas import CityRef
 from app.features.location.places.constants import PlaceKind
+from app.features.location.places.schemas import PlaceDemands
 from app.features.travel.constants import VisitStatus
 from app.shared.utils.links import place_maps_url
 
@@ -42,8 +43,8 @@ class VisitUpdate(BaseModel):
     calendar_event_id: int | None = None
 
 
-class VisitPlace(BaseModel):
-    """The slice of a place a visit row needs."""
+class VisitPlace(PlaceDemands):
+    """The slice of a place a visit row needs, with what it demands of visitors (unknown stays null)."""
 
     id: int
     kind: PlaceKind

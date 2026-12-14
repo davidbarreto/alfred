@@ -1,5 +1,5 @@
 """Pure functions: a trip's chronological timeline and its gap warnings. No DB or IO."""
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from typing import Literal
 
@@ -23,6 +23,7 @@ WarningKind = Literal[
     "visit_before_arrival", "visit_after_departure", "visit_overlaps_leg", "visit_without_stay", "too_many_visits",
     "no_calendar_event", "linked_event_mismatch", "linked_event_not_updated", "leg_not_paid", "outside_trip_dates",
     "broken_leg_chain", "overlapping_stays", "stay_not_paid", "no_booking_reference", "visits_overlap", "checklist_not_generated",
+    "visit_age_restricted", "visit_not_step_free", "visit_no_stroller", "visit_high_effort", "visit_weather_exposed", "day_effort_high",
 ]
 
 
@@ -51,6 +52,10 @@ class TripWarning(BaseModel):
     leg_id: int | None = None
     stay_id: int | None = None
     visit_id: int | None = None
+    # "blocker": the visit cannot work for someone going; "warning": worth a look.
+    severity: Literal["blocker", "warning"] = "warning"
+    # Day-level warnings (day_effort_high) point at a date instead of a visit.
+    day: date | None = None
 
 
 def _same_place(name: str | None, city: str | None) -> bool:

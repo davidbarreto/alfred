@@ -5153,7 +5153,7 @@
               "const s = pm.response.json();",
               "pm.environment.set('travel_rain_original', s.rain_mm);",
               "pm.environment.set('travel_check_in_original', s.check_in_opens_hours);",
-              "pm.test('Fields are present', () => ['leave_home_lead_min', 'check_in_opens_hours', 'checklist_nudge_days', 'tight_connection_min', 'long_wait_hours', 'rain_mm', 'charge_link_lead_days', 'charge_link_tail_days'].forEach(f => pm.expect(s).to.have.property(f)));"
+              "pm.test('Fields are present', () => ['leave_home_lead_min', 'check_in_opens_hours', 'checklist_nudge_days', 'tight_connection_min', 'long_wait_hours', 'rain_mm', 'hot_c', 'cold_c', 'senior_age', 'day_effort_limit', 'charge_link_lead_days', 'charge_link_tail_days'].forEach(f => pm.expect(s).to.have.property(f)));"
             ],
             "type": "text/javascript"
           }

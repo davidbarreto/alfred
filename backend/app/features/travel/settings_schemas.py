@@ -10,6 +10,10 @@ DEFAULT_CHECKLIST_NUDGE_DAYS = 60
 DEFAULT_TIGHT_CONNECTION_MIN = 90
 DEFAULT_LONG_WAIT_HOURS = 4
 DEFAULT_RAIN_MM = 2.0
+DEFAULT_HOT_C = 32.0
+DEFAULT_COLD_C = 5.0
+DEFAULT_SENIOR_AGE = 75
+DEFAULT_DAY_EFFORT_LIMIT = 6
 DEFAULT_CHARGE_LINK_LEAD_DAYS = 90
 DEFAULT_CHARGE_LINK_TAIL_DAYS = 30
 
@@ -37,6 +41,10 @@ class TravelSettingsRead(BaseModel):
     tight_connection_min: int = DEFAULT_TIGHT_CONNECTION_MIN
     long_wait_hours: int = DEFAULT_LONG_WAIT_HOURS
     rain_mm: float = DEFAULT_RAIN_MM
+    hot_c: float = DEFAULT_HOT_C
+    cold_c: float = DEFAULT_COLD_C
+    senior_age: int = DEFAULT_SENIOR_AGE
+    day_effort_limit: int = DEFAULT_DAY_EFFORT_LIMIT
     charge_link_lead_days: int = DEFAULT_CHARGE_LINK_LEAD_DAYS
     charge_link_tail_days: int = DEFAULT_CHARGE_LINK_TAIL_DAYS
 
@@ -89,6 +97,23 @@ class TravelSettingsUpdate(BaseModel):
     rain_mm: float | None = setting(
         "Rain day from", "A trip day with at least this much precipitation counts as rainy.",
         unit="mm", group="Weather", step=0.1, ge=0, le=100,
+    )
+    hot_c: float | None = setting(
+        "Hot day from", "A trip day with a high of at least this warns heat-sensitive travellers, young children and seniors about outdoor visits.",
+        unit="°C", group="Weather", step=0.5, ge=-50, le=60,
+    )
+    cold_c: float | None = setting(
+        "Cold day under", "A trip day with a high below this warns young children and seniors about outdoor visits.",
+        unit="°C", group="Weather", step=0.5, ge=-50, le=60,
+    )
+    senior_age: int | None = setting(
+        "Senior from age", "Travellers this age or older count as seniors in the suitability warnings (effort, heat, cold).",
+        unit="years", group="Trip warnings", ge=30, le=120,
+    )
+    day_effort_limit: int | None = setting(
+        "Effort points per day at most", "Visits count low 1, medium 2, high 3; more than this on one day is a warning. "
+        "Two points less when someone has limited walking or is under 6.",
+        unit="points", group="Trip warnings", ge=1, le=50,
     )
     charge_link_lead_days: int | None = setting(
         "Tagged charges from", "Charges with the trip's tags count from this long before the trip (prepaid bookings).",

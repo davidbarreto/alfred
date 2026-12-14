@@ -192,9 +192,10 @@ class TestTripItineraryHiding:
     @pytest.fixture
     def trips(self):
         svc = TripService(AsyncMock())
-        for name in ("_repo", "_tag_repo", "_leg_repo", "_traveler_repo", "_stay_repo", "_visit_repo", "settings_service", "_city_repo"):
+        for name in ("_repo", "_tag_repo", "_leg_repo", "_traveler_repo", "_weather_repo", "_stay_repo", "_visit_repo", "settings_service", "_city_repo"):
             setattr(svc, name, AsyncMock())
         svc._traveler_repo.get_travelers.return_value = []
+        svc._weather_repo.get_weather.return_value = []
         svc._city_repo.get_city.return_value = None
         svc.settings_service.get.return_value = TravelSettingsRead(airport_buffer_min=120, home_to_airport_min=60)
         svc._leg_repo.get_legs.return_value = []

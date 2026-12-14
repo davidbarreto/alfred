@@ -4,38 +4,45 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from app.features.organizer.contacts.schemas import ContactFilters
-from app.features.organizer.contacts.service import ContactService
+from app.features.organizer.contacts.service import BIRTHDAY_PERIODS, ContactService, to_card
+from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
+
+_RELATIONSHIPS = ("family", "relative", "friend", "other")
+_PLURALS = {"relatives": "relative", "friends": "friend"}
 
 
 async def handle_contact(command: str, arguments: dict[str, Any], service: ContactService) -> Any:
     logger.debug("handle_contact: command=%s args_keys=%s", command, list(arguments.keys()))
     if command == "list":
         filters = ContactFilters(
-            limit=int(arguments.get("limit", 100)),
+            limit=int(arguments.get("limit", 1000)),
             offset=int(arguments.get("offset", 0)),
             name=None,
             email=None,
             letter=None,
             has_birthday=None,
-            relationship=arguments.get("relationship"),
+            relationship=_relationship(arguments),
         )
-        results = await service.get_contacts(filters)
-        return [r.model_dump(mode="json") for r in results]
+        today = local_today()
+        return [to_card(c, today).model_dump(mode="json") for c in await service.get_contacts(filters)]
 
-    if command == "search":
-        filters = ContactFilters(
-            limit=int(arguments.get("limit", 100)),
-            offset=int(arguments.get("offset", 0)),
-            name=arguments.get("query"),
-            email=None,
-            letter=None,
-            has_birthday=None,
-            relationship=None,
-        )
-        results = await service.get_contacts(filters)
-        return [r.model_dump(mode="json") for r in results]
+    if command in ("search", "birthday"):
+        name = str(arguments.get("query") or "").strip()
+        if not name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Which contact? Give a name.")
+        return [c.model_dump(mode="json") for c in await service.find_by_name(name, local_today())]
+
+    if command == "birthdays":
+        period = str(arguments.get("period") or "week").strip().lower()
+        if period not in BIRTHDAY_PERIODS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unknown period: {period}. Use one of: {', '.join(BIRTHDAY_PERIODS)}",
+            )
+        results = await service.get_birthdays(local_today(), period, _relationship(arguments))
+        return [c.model_dump(mode="json") for c in results]
 
     if command == "get":
         contact_id = int(arguments["id"])
@@ -45,3 +52,16 @@ async def handle_contact(command: str, arguments: dict[str, Any], service: Conta
         return result.model_dump(mode="json")
 
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown contact command: {command}")
+
+
+def _relationship(arguments: dict[str, Any]) -> str | None:
+    value = str(arguments.get("relationship") or "").strip().lower()
+    if not value:
+        return None
+    value = _PLURALS.get(value, value)
+    if value not in _RELATIONSHIPS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unknown relationship: {value}. Use one of: {', '.join(_RELATIONSHIPS)}",
+        )
+    return value

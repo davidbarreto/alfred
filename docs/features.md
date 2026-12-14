@@ -48,7 +48,9 @@ Write-through cache of Google Contacts with full CRUD. When the Google link expi
 
 - List, search, get, create, update, delete; relationship filter (family, relative, friend, other).
 - **Birthdays:** notifications and the morning briefing use contact birthdays; timing is set in `/organizer/contact-birthday-settings` (edited on `/settings#organizer`).
-- **Portal:** `/contacts`. **Commands:** `contact` list / search / get. **API:** `/organizer/contacts`; sync with `POST /integration/google-contacts/sync`.
+- **Name search:** Latin and Cyrillic spellings match each other, accents are ignored and a close spelling is tried when nothing else matches. Applies to the portal, API and commands. Nicknames and diminutives are not linked.
+- **Questions:** by text or voice, "when is X's birthday", "who has a birthday today / this week", "what is X's number", "list my friends / family / relatives". Friends, family and relatives come from the Google Contacts labels.
+- **Portal:** `/contacts`. **Commands:** `contact` list / search / get / birthday / birthdays (`/birthday`, `/birthdays`, `/friends`, `/family`, `/relatives`). **API:** `/organizer/contacts`; sync with `POST /integration/google-contacts/sync`.
 
 ## Shopping and wishlist
 

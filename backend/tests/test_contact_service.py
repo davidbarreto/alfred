@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from datetime import date
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -12,6 +12,7 @@ from app.features.organizer.contacts.service import (
     _parse_birthday_text,
     _relationship_from_memberships,
     _to_row,
+    to_card,
 )
 from app.features.organizer.contacts.schemas import ContactCreate, ContactFilters, ContactRead, ContactUpdate
 
@@ -533,7 +534,9 @@ class TestContactService:
             "app.features.organizer.contacts.service.ContactRepository"
         ) as MockRepo:
             MockRepo.return_value.get_contacts = AsyncMock(return_value=[orm])
-            filters = ContactFilters()
+            filters = ContactFilters(
+                limit=100, offset=0, name=None, email=None, letter=None, has_birthday=None, relationship=None
+            )
             result = await service.get_contacts(filters)
         assert len(result) == 1
         assert result[0].name == "Alice"
@@ -628,3 +631,77 @@ class TestContactService:
 
         mock_provider.delete.assert_called_once()
         assert mock_provider.delete.call_args[0][0] == "people/c1"
+
+
+def _person(id=1, name="Никита", birthday=date(1990, 3, 10), relationship="other", phone="+10000000001"):
+    return SimpleNamespace(
+        id=id, provider_id=f"people/c{id}", name=name, email=None, phone=phone, birthday=birthday,
+        is_self=False, relationship=relationship, website=None,
+    )
+
+
+class TestToCard:
+    def test_next_birthday_and_age(self):
+        card = to_card(_person(), date(2026, 3, 1))
+        assert (card.next_birthday, card.days_left, card.turning) == (date(2026, 3, 10), 9, 36)
+
+    def test_year_end_rolls_over(self):
+        card = to_card(_person(birthday=date(1990, 1, 2)), date(2026, 12, 30))
+        assert (card.next_birthday, card.days_left, card.turning) == (date(2027, 1, 2), 3, 37)
+
+    def test_leap_day_falls_on_first_of_march(self):
+        card = to_card(_person(birthday=date(1992, 2, 29)), date(2027, 2, 1))
+        assert card.next_birthday == date(2027, 3, 1)
+
+    def test_placeholder_year_gives_no_age(self):
+        card = to_card(_person(birthday=date(2000, 3, 10)), date(2026, 3, 1))
+        assert card.birth_year is None and card.turning is None
+
+    def test_without_birthday(self):
+        card = to_card(_person(birthday=None), date(2026, 3, 1))
+        assert card.phone == "+10000000001"
+        assert card.next_birthday is None and card.days_left is None
+
+
+class TestNameLookups:
+    def _repo(self, people):
+        repo = AsyncMock()
+        repo.get_contacts = AsyncMock(return_value=people)
+        repo.get_all_with_birthday = AsyncMock(return_value=[p for p in people if p.birthday])
+        return patch("app.features.organizer.contacts.service.ContactRepository", return_value=repo), repo
+
+    async def test_name_filter_matches_other_alphabet_and_pages_after_matching(self):
+        people = [_person(1, "Ольга"), _person(2, "Никита Example"), _person(3, "Никита Sample")]
+        patcher, repo = self._repo(people)
+        filters = ContactFilters(
+            limit=1, offset=1, name="nikita", email=None, letter=None, has_birthday=None, relationship="friend"
+        )
+        with patcher:
+            result = await ContactService(MagicMock()).get_contacts(filters)
+
+        assert [c.id for c in result] == [3]
+        fetched = repo.get_contacts.call_args.args[0]
+        assert (fetched.name, fetched.limit, fetched.offset, fetched.relationship) == (None, None, 0, "friend")
+
+    async def test_find_by_name_keeps_only_the_best_hits(self):
+        patcher, _ = self._repo([_person(1, "Anastasia"), _person(2, "Ana")])
+        with patcher:
+            result = await ContactService(MagicMock()).find_by_name("Ana", date(2026, 3, 1))
+        assert [c.id for c in result] == [2]
+
+    @pytest.mark.parametrize(
+        "period, expected", [("today", [1]), ("tomorrow", [2]), ("week", [1, 2, 3]), ("month", [1, 2, 3, 4])]
+    )
+    async def test_birthday_periods(self, period, expected):
+        days = {1: date(1990, 3, 1), 2: date(1990, 3, 2), 3: date(1990, 3, 7), 4: date(1990, 3, 31), 5: date(1990, 4, 1)}
+        people = [_person(i, f"Person {i}", born) for i, born in days.items()]
+        patcher, _ = self._repo(people)
+        with patcher:
+            result = await ContactService(MagicMock()).get_birthdays(date(2026, 3, 1), period)
+        assert [c.id for c in result] == expected
+
+    async def test_birthdays_by_relationship(self):
+        patcher, _ = self._repo([_person(1, relationship="friend"), _person(2, relationship="family")])
+        with patcher:
+            result = await ContactService(MagicMock()).get_birthdays(date(2026, 3, 10), "today", "friend")
+        assert [c.id for c in result] == [1]

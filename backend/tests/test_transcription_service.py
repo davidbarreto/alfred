@@ -80,4 +80,17 @@ class TestTranscribe:
             await service.transcribe(b"raw-audio", "audio/ogg")
 
         context = provider.transcribe.call_args.kwargs["context"]
-        assert "Family member names" not in context
+        assert "Names of family" not in context
+
+    @pytest.mark.asyncio
+    async def test_hints_family_relatives_and_friends_once_each(self):
+        service, session, provider = _make_service()
+
+        with _patch_family_contacts(["Maria"]) as repo_cls, patch(
+            "app.features.core.transcription.service.create_llm_call", AsyncMock()
+        ):
+            await service.transcribe(b"raw-audio", "audio/ogg")
+
+        asked = [c.args[0].relationship for c in repo_cls.return_value.get_contacts.call_args_list]
+        assert asked == ["family", "relative", "friend"]
+        assert provider.transcribe.call_args.kwargs["context"].count("Maria") == 1

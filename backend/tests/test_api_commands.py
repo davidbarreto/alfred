@@ -328,6 +328,14 @@ class TestRespondToCommands:
             app.dependency_overrides[get_extraction_llm_provider] = original_llm_override
             del app.dependency_overrides[get_command_execution_service]
 
+    def test_contact_results_are_answered_without_the_llm(self, client):
+        execution = SimpleNamespace(
+            status="success", command_name="contact.birthday", entities={"query": "Nikita"}, error=None,
+            result=[{"name": "Никита", "phone": "+10000000001", "next_birthday": None}],
+        )
+        response = self._respond(client, llm_text="must not be used", executions=[execution])
+        assert response.json()["response"] == "Никита: no birthday saved · +10000000001"
+
     def test_escapes_html_special_chars_from_llm_response(self, client):
         execution = SimpleNamespace(status="success", command_name="help.help", result={"a": 1}, error=None)
         response = self._respond(

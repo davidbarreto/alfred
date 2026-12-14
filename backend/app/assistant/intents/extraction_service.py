@@ -228,6 +228,28 @@ class SpendingTagsArgs(BaseModel):
     )
 
 
+_NAME_AS_SAID = "The person's name exactly as said, without 's and without translating or changing alphabet"
+
+
+class ContactNameArgs(BaseModel):
+    query: str = Field(description=_NAME_AS_SAID)
+
+
+class ContactBirthdaysArgs(BaseModel):
+    period: Literal["today", "tomorrow", "week", "month"] | None = Field(
+        default=None, description="'week' for this or next few days, 'month' for this month. Omit if not said."
+    )
+    relationship: Literal["family", "relative", "friend"] | None = Field(
+        default=None, description="Only when the user limits it to family, relatives or friends. Omit otherwise."
+    )
+
+
+class ContactListArgs(BaseModel):
+    relationship: Literal["family", "relative", "friend"] | None = Field(
+        default=None, description="family, relative or friend, if the user names one. Omit otherwise."
+    )
+
+
 _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "task.add": CreateTaskArgs,
     "task.list": GetTasksArgs,
@@ -253,6 +275,10 @@ _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "place.add": PlaceAddArgs,
     "place.grade": PlaceGradeArgs,
     "finance.spending_tags": SpendingTagsArgs,
+    "contact.birthday": ContactNameArgs,
+    "contact.birthdays": ContactBirthdaysArgs,
+    "contact.search": ContactNameArgs,
+    "contact.list": ContactListArgs,
 }
 
 _INTENTS_WITH_DATES = {"task.add", "event.add", "event.list", "finance.transaction_add", "weather.current", "reminder.set", "place.grade"}

@@ -6,9 +6,11 @@ from datetime import date, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.organizer.contacts.name_match import best_matches, search_matches
 from app.features.organizer.contacts.notification_settings.service import ContactBirthdaySettingsService
 from app.features.organizer.contacts.repository import ContactRepository
 from app.features.organizer.contacts.schemas import (
+    ContactCard,
     ContactCreate,
     ContactFilters,
     ContactRead,
@@ -30,6 +32,8 @@ _RELATIONSHIP_LABEL_MAP = {
     "friends": "friend",
 }
 _PLACEHOLDER_YEAR = 2000
+# Days ahead of today, first and last, each birthday period covers.
+BIRTHDAY_PERIODS = {"today": (0, 0), "tomorrow": (1, 1), "week": (0, 6), "month": (0, 30)}
 _NO_WRITE_ACCESS_DETAIL = (
     "Google Contacts write access not authorized. "
     "Re-authorize via GET /integration/google-contacts/oauth/url (full contacts scope required)."
@@ -80,8 +84,44 @@ class ContactService:
 
     async def get_contacts(self, filters: ContactFilters) -> list[ContactRead]:
         repo = ContactRepository(self._session)
-        contacts = await repo.get_contacts(filters)
+        if filters.name is None:
+            contacts = await repo.get_contacts(filters)
+        else:
+            # Names are matched in Python (other alphabet, accents), so paging happens after matching.
+            candidates = await repo.get_contacts(
+                ContactFilters(
+                    limit=None,
+                    offset=0,
+                    name=None,
+                    email=filters.email,
+                    letter=filters.letter,
+                    has_birthday=filters.has_birthday,
+                    relationship=filters.relationship,
+                )
+            )
+            matches = search_matches(filters.name, candidates, key=lambda c: c.name)
+            contacts = matches[filters.offset:][: filters.limit]
         return [ContactRead.model_validate(c) for c in contacts]
+
+    async def find_by_name(self, name: str, today: date) -> list[ContactCard]:
+        """The contacts a spoken or typed name most likely means."""
+        repo = ContactRepository(self._session)
+        contacts = await repo.get_contacts(
+            ContactFilters(
+                limit=None, offset=0, name=None, email=None, letter=None, has_birthday=None, relationship=None
+            )
+        )
+        return [to_card(c, today) for c in best_matches(name, contacts, key=lambda c: c.name)]
+
+    async def get_birthdays(self, today: date, period: str, relationship: str | None = None) -> list[ContactCard]:
+        first, last = BIRTHDAY_PERIODS[period]
+        repo = ContactRepository(self._session)
+        cards = [
+            to_card(contact, today)
+            for contact in await repo.get_all_with_birthday()
+            if relationship is None or contact.relationship == relationship
+        ]
+        return sorted((c for c in cards if first <= c.days_left <= last), key=lambda c: (c.days_left, c.name))
 
     async def create_contact(self, contact_create: ContactCreate) -> ContactRead:
         if self._provider is None:
@@ -148,6 +188,18 @@ class ContactService:
                 })
         result.sort(key=lambda x: x["days_until"])
         return result
+
+
+def to_card(contact, today: date) -> ContactCard:
+    card = ContactCard(id=contact.id, name=contact.name, phone=contact.phone, relationship=contact.relationship)
+    if contact.birthday is None:
+        return card
+    card.next_birthday = _next_birthday(contact.birthday, today)
+    card.days_left = (card.next_birthday - today).days
+    if contact.birthday.year != _PLACEHOLDER_YEAR:
+        card.birth_year = contact.birthday.year
+        card.turning = card.next_birthday.year - card.birth_year or None
+    return card
 
 
 def _has_useful_data(raw: dict) -> bool:

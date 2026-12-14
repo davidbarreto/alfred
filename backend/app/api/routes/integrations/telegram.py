@@ -30,6 +30,7 @@ _MENU_COMMANDS = frozenset(
         "mstart", "mstop", "mlog", "mopen",
         "studyplans", "csmentor", "recall", "weather", "focus", "remind",
         "trips", "trip", "visited",
+        "birthdays",
         "pause", "resume", "help",
     }
 )  # fmt: skip

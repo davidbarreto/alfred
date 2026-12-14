@@ -3397,6 +3397,119 @@
           "raw": "{\n  \"type\": \"place\",\n  \"command\": \"delete\",\n  \"args\": {\n    \"place\": \"{{travel_cmd_link_place_id}}\"\n  },\n  \"source\": \"mcp\"\n}"
         }
       }
+    },
+    {
+      "name": "53 - Execute: contact birthdays this month",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Result is a list', () => pm.expect(pm.response.json().result).to.be.an('array'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"contact\",\n  \"command\": \"birthdays\",\n  \"args\": {\n    \"period\": \"month\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "54 - Execute: contact birthday of an unknown name",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('No match is an empty list', () => pm.expect(pm.response.json().result).to.eql([]));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"contact\",\n  \"command\": \"birthday\",\n  \"args\": {\n    \"query\": \"Nobody Zzyzx\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "55 - Execute: contact birthdays with an unknown period",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"contact\",\n  \"command\": \"birthdays\",\n  \"args\": {\n    \"period\": \"decade\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
     }
   ]
 }

@@ -1,4 +1,5 @@
 import pytest
+from app.assistant.commands.resolver import detect_commands
 from app.assistant.commands.registry import (
     COMMAND_REGISTRY,
     COMMAND_DEFINITIONS,
@@ -277,3 +278,21 @@ class TestSpendingTagsCommand:
         assert {flags["--period"], flags["--top"], flags["--tags"], flags["--tags-mode"], flags["--currency"]} == {
             "period", "top_n", "tags", "tags_mode", "currency",
         }
+
+
+class TestContactCommands:
+    @pytest.mark.parametrize(
+        "alias, relationship", [("/friends", "friend"), ("/family", "family"), ("/relatives", "relative")]
+    )
+    def test_group_aliases_list_that_relationship(self, alias, relationship):
+        meta = COMMAND_REGISTRY[alias]
+        assert (meta.type, meta.action, meta.implicit_flags) == ("contact", "list", {"relationship": relationship})
+
+    async def test_birthday_takes_a_multi_word_name(self):
+        [detail] = await detect_commands("/birthday Ольга Example")
+        assert (detail.command, detail.args) == ("birthday", {"query": "Ольга Example"})
+
+    async def test_birthdays_takes_an_optional_period(self):
+        [bare] = await detect_commands("/birthdays")
+        [today] = await detect_commands("/birthdays today")
+        assert (bare.args, today.args) == ({}, {"period": "today"})

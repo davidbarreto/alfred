@@ -23,8 +23,6 @@ class ContactRepository:
 
     async def get_contacts(self, filters: ContactFilters) -> list[Contact]:
         stmt = select(Contact)
-        if filters.name is not None:
-            stmt = stmt.where(Contact.name.ilike(f"%{filters.name}%"))
         if filters.email is not None:
             stmt = stmt.where(Contact.email.ilike(f"%{filters.email}%"))
         if filters.letter is not None:

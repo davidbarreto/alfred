@@ -37,6 +37,19 @@ class ContactRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ContactCard(BaseModel):
+    """What the contact commands answer with: the phone and the next birthday, if one is saved."""
+
+    id: int
+    name: str
+    phone: str | None
+    relationship: str | None = None
+    birth_year: int | None = None
+    next_birthday: date | None = None
+    days_left: int | None = None
+    turning: int | None = None
+
+
 class ContactFilters:
     def __init__(
         self,

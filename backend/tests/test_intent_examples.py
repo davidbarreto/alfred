@@ -53,6 +53,10 @@ _KNOWN_INTENTS = {
     "place.add",
     "place.list",
     "place.grade",
+    "contact.birthday",
+    "contact.birthdays",
+    "contact.search",
+    "contact.list",
     "unknown",
 }
 

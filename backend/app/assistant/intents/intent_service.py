@@ -40,6 +40,10 @@ _READ_INTENTS: frozenset[str] = frozenset({
     "travel_trip.list",
     "travel_trip.get",
     "place.list",
+    "contact.birthday",
+    "contact.birthdays",
+    "contact.search",
+    "contact.list",
 })
 
 

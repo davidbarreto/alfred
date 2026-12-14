@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 logger = logging.getLogger(__name__)
 
+from app.assistant.commands.contact_reply import format_contact_reply, is_contact_reply
 from app.assistant.commands.executor import execute
 from app.assistant.commands.registry import COMMAND_DEFINITIONS
 from app.assistant.commands.resolver import detect_commands
@@ -357,6 +358,8 @@ async def respond_to_commands(
     if not executions:
         logger.warning("No executions found for message_id=%d", request.message_id)
         return CommandRespondResponse(response="")
+    if is_contact_reply(executions):
+        return CommandRespondResponse(response=format_contact_reply(executions))
 
     lines = []
     for ex in executions:

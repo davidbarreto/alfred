@@ -2,7 +2,7 @@
   "info": {
     "name": "Alfred - Contacts API",
     "_postman_id": "alfred-contacts-v1",
-    "description": "CRUD for contacts with Google write-through cache. Run in order: List \u2192 Create \u2192 Get \u2192 Filter by name \u2192 Filter by email \u2192 Filter by birthday \u2192 Filter by letter \u2192 Paginate \u2192 Update \u2192 Mark as Self \u2192 Get Not Found \u2192 Delete. Requires Google Contacts re-authorized with full contacts scope (not readonly).",
+    "description": "CRUD for contacts with Google write-through cache. Run in order: List → Create → Get → Filter by name → Filter by email → Filter by birthday → Filter by letter → Paginate → Update → Mark as Self → Get Not Found → Delete. Requires Google Contacts re-authorized with full contacts scope (not readonly).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -171,6 +171,48 @@
             {
               "key": "name",
               "value": "Jane"
+            },
+            {
+              "key": "limit",
+              "value": "50"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "04a - List Contacts (Name ignores accents)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('An accented query finds the unaccented name', () => {",
+              "    pm.expect(pm.response.json().map(c => c.name)).to.include('Jane Doe');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/contacts/?name=Jáne&limit=50",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "contacts",
+            ""
+          ],
+          "query": [
+            {
+              "key": "name",
+              "value": "Jáne"
             },
             {
               "key": "limit",

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% set active_page = "finance" %}
+{% block title %}Saved checkups{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl">
+  <div class="page-head">
+    <div class="flex items-center gap-2">
+      <a href="/finance/health" class="text-gray-400 hover:text-gray-600"><i class="ti ti-arrow-left text-sm"></i></a>
+      <h1 class="text-base font-semibold text-gray-900">Saved checkups</h1>
+    </div>
+  </div>
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    {% if load_failed %}<p class="text-sm text-gray-500">The checkups could not be loaded.</p>
+    {% elif snapshots %}{% include "_finance_health_snapshot_rows.html" %}
+    {% else %}<p class="text-xs text-gray-500">None yet.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

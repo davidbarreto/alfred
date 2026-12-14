@@ -40,6 +40,7 @@ from app.features.finance.imports.registry import all_parsers
 from app.features.finance.goals.service import GoalService
 from app.features.finance.installment_plans.service import InstallmentPlanService
 from app.features.finance.loans.service import LoanService
+from app.features.finance.health.service import HealthService
 from app.features.finance.planning.service import PlanningService
 from app.features.finance.budgets.service import BudgetTargetService
 from app.features.finance.settings.service import FinanceSettingsService
@@ -414,6 +415,10 @@ def get_goal_service(session: AsyncSession = Depends(get_session)) -> GoalServic
 
 def get_planning_service(session: AsyncSession = Depends(get_session)) -> PlanningService:
     return PlanningService(session)
+
+
+def get_health_service(session: AsyncSession = Depends(get_session)) -> HealthService:
+    return HealthService(session, get_transaction_service(session), get_budget_target_service(session))
 
 
 def get_installment_plan_service(session: AsyncSession = Depends(get_session)) -> InstallmentPlanService:
@@ -986,6 +991,7 @@ ImportServiceDep = Annotated[ImportService, Depends(get_import_service)]
 LoanServiceDep = Annotated[LoanService, Depends(get_loan_service)]
 GoalServiceDep = Annotated[GoalService, Depends(get_goal_service)]
 PlanningServiceDep = Annotated[PlanningService, Depends(get_planning_service)]
+HealthServiceDep = Annotated[HealthService, Depends(get_health_service)]
 InstallmentPlanServiceDep = Annotated[InstallmentPlanService, Depends(get_installment_plan_service)]
 BudgetTargetServiceDep = Annotated[BudgetTargetService, Depends(get_budget_target_service)]
 FinanceSettingsServiceDep = Annotated[FinanceSettingsService, Depends(get_finance_settings_service)]

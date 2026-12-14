@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% set active_page = "finance" %}
+{% block title %}Financial health{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl">
+  <div class="page-head">
+    <div class="flex items-center gap-2">
+      <a href="/finance/" class="text-gray-400 hover:text-gray-600"><i class="ti ti-arrow-left text-sm"></i></a>
+      <h1 class="text-base font-semibold text-gray-900">Financial health</h1>
+    </div>
+  </div>
+
+  {% if load_failed %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 text-sm text-gray-500">The checkup could not be computed.</div>
+  {% else %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+    <div class="flex items-baseline gap-3">
+      {% if health.score is not none %}
+      <span class="text-4xl font-semibold text-gray-900">{{ health.score }}</span><span class="text-xs text-gray-400">of 100</span>
+      {% else %}<span class="text-sm text-gray-500">No score yet: not enough data.</span>{% endif %}
+      <span class="text-xs {{ 'text-[#BA7517]' if health.confidence == 'low' else 'text-gray-400' }}">{{ health.confidence }} confidence</span>
+    </div>
+    <div class="space-y-2">
+      {% for c in health.components %}
+      <div>
+        <div class="flex items-baseline justify-between gap-2 text-xs mb-1">
+          <span class="text-gray-700">{{ c.label }} <span class="text-gray-300">({{ c.weight }}%)</span></span>
+          <span class="text-gray-400">{{ c.value }}</span>
+        </div>
+        <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-full rounded-full {{ 'bg-[#639922]' if c.sub_score >= 70 else ('bg-[#BA7517]' if c.sub_score >= 40 else 'bg-[#E24B4A]') }}" style="width: {{ c.sub_score }}%"></div></div>
+      </div>
+      {% endfor %}
+    </div>
+    <form data-plan-form data-method="POST" data-mode="create" action="/finance/health/snapshots" class="flex flex-wrap items-center gap-2 pt-1">
+      <input name="notes" maxlength="2000" placeholder="Note (optional)" class="input input-sm input-bordered flex-1 min-w-[10rem]">
+      <button type="submit" class="btn btn-sm btn-ghost gap-1 text-gray-500"><i class="ti ti-device-floppy text-sm"></i>Save this checkup</button>
+      <p data-form-error class="hidden text-xs text-[#E24B4A] w-full"></p>
+    </form>
+  </div>
+
+  {% if health.warnings %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+    <h2 class="text-sm font-medium text-gray-900">Warnings</h2>
+    {% include "_finance_health_items.html" %}
+  </div>
+  {% endif %}
+
+  {% if health.tips %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+    <h2 class="text-sm font-medium text-gray-900">Tips</h2>
+    {% for t in health.tips %}
+    <div class="text-xs">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="font-medium text-gray-900">{{ t.title }}</span>
+        {% if t.estimated_gain is not none %}<span class="text-[#639922] shrink-0">€{{ t.estimated_gain | money }}</span>{% endif %}
+      </div>
+      <p class="text-gray-700 mt-0.5">{{ t.evidence }}</p>
+      <p class="text-gray-500 mt-0.5">{{ t.suggestion }}{% if t.gain_note %} <span class="text-gray-400">({{ t.gain_note }})</span>{% endif %}
+        {% if t.loan_id %}<a href="/finance/loans/{{ t.loan_id }}" class="text-[#378ADD] hover:underline ml-1">Loan</a>{% endif %}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if health.notes %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    <h2 class="text-sm font-medium text-gray-900 mb-2">About these numbers</h2>
+    <ul class="text-xs text-gray-500 space-y-1 list-disc pl-4">{% for n in health.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-sm font-medium text-gray-900">Saved checkups</h2>
+      {% if more_snapshots %}<a href="/finance/health/history" class="text-xs text-[#378ADD] hover:underline">See all</a>{% endif %}
+    </div>
+    {% if snapshots %}{% include "_finance_health_snapshot_rows.html" %}{% else %}<p class="text-xs text-gray-500">None yet. Save one to compare the next checkup against it.</p>{% endif %}
+  </div>
+</div>
+<script src="/static/js/finance-planning.js" defer></script>
+{% endblock %}

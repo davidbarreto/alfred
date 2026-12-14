@@ -1,0 +1,13 @@
+{# Rows of stored checkups. Expects `snapshots`. #}
+<div class="divide-y divide-gray-100">
+  {% for s in snapshots %}
+  <div class="py-2 text-xs">
+    <div class="flex items-baseline justify-between gap-2">
+      <span class="text-gray-700">{{ s.taken_at | local_dt }}</span>
+      <span class="text-gray-900 font-medium">{{ s.score if s.score is not none else 'n/a' }}</span>
+    </div>
+    <div class="text-gray-400">{{ s.warnings | length }} warning{{ 's' if s.warnings | length != 1 }}, {{ s.tips | length }} tip{{ 's' if s.tips | length != 1 }}{% if s.confidence == 'low' %} · low confidence{% endif %}</div>
+    {% if s.notes %}<div class="text-gray-500 mt-0.5">{{ s.notes }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>

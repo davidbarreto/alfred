@@ -1298,6 +1298,28 @@ COMMAND_DEFINITIONS = {
                        "median of the last 12 complete months. next_stage_* is the next target to work toward. Read-only.",
             "flags": {},
         },
+        "health": {
+            "aliases": ["/financehealth"],
+            "description": "Financial checkup now: score 0-100 with its parts, warnings (critical first), tips and the figures behind them",
+            "details": "Computed from cash flow, the emergency fund, budgets, goals, loans and net worth; nothing is stored. "
+                       "Open any advice with the critical warnings. Read confidence and notes first: low confidence means "
+                       "missing months or little history. Tips are opportunities sized with the user's own numbers. Read-only.",
+            "flags": {},
+        },
+        "health_snapshot": {
+            "aliases": ["/healthsnapshot"],
+            "description": "Store the current checkup as a snapshot (score, warnings, tips) with optional notes on what was suggested",
+            "details": "--notes TEXT (what you suggested; the next checkup reads it). Only after the user confirms a checkup. Writes one row.",
+            "flags": {"--notes": "notes"},
+            "arg_keys": ["notes"],
+        },
+        "health_history": {
+            "aliases": ["/healthhistory"],
+            "description": "Past checkup snapshots, newest first: score, warnings, tips and the notes left then",
+            "details": "--limit N (default 12, max 100). Compare with the current health to say what changed since last time. Read-only.",
+            "flags": {"--limit": "limit"},
+            "arg_keys": ["limit"],
+        },
         "loan_add": {
             "aliases": ["/loanadd"],
             "description": "Add a loan: name, principal, annual rate %, start date, term in months, monthly payment",

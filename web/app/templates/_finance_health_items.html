@@ -1,0 +1,16 @@
+{# Warnings and tips of a checkup. Expects `health`. #}
+{% macro severity_classes(severity) -%}
+{%- if severity == 'critical' %}border-[#E24B4A] bg-[#FCEBEB]{% elif severity == 'warning' %}border-[#BA7517] bg-[#FAEEDA]{% else %}border-gray-200 bg-gray-50{% endif -%}
+{%- endmacro %}
+{% for w in health.warnings %}
+<div class="border-l-4 rounded p-3 text-xs {{ severity_classes(w.severity) }}">
+  <div class="flex items-baseline justify-between gap-2">
+    <span class="font-medium text-gray-900">{{ w.title }}</span>
+    <span class="text-[10px] uppercase tracking-wide text-gray-500 shrink-0">{{ w.severity }}</span>
+  </div>
+  <p class="text-gray-700 mt-1">{{ w.evidence }}</p>
+  <p class="text-gray-500 mt-0.5">{{ w.suggestion }}
+    {% if w.goal_id %}<a href="/finance/goals/{{ w.goal_id }}" class="text-[#378ADD] hover:underline ml-1">Goal</a>{% endif %}
+  </p>
+</div>
+{% endfor %}

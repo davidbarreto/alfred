@@ -13,11 +13,12 @@ This skill carries **method only, no personal data**. Names, institutions, amoun
 
 Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_recurring`, `alfred_task`, `alfred_memory` and `alfred_note`. Read a tool's description before its first use in a session.
 
-- Read: `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
-- Write (only after the user agrees): `loan_add`, `loan_update`, `goal_add`, `goal_update`, `goal_plan_set`, `budget_set`, `alfred_task add`, `alfred_memory add` / `update` / `forget`, `alfred_note add`, and the planning settings in the portal's `/settings` (Finance, Planning).
+- Read: `health`, `health_history`, `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
+- Write (only after the user agrees): `health_snapshot`, `loan_add`, `loan_update`, `goal_add`, `goal_update`, `goal_plan_set`, `budget_set`, `alfred_task add`, `alfred_memory add` / `update` / `forget`, `alfred_note add`, and the planning settings in the portal's `/settings` (Finance, Planning).
 
 ## Ground rules
 
+- **Open with the critical warnings.** In every session, whatever was asked, run `health` first and say any `critical` warning in one or two lines (what it is, the evidence Alfred gives), then answer the question. Never skip one because it is unwelcome; never repeat it more than once per session.
 - **Confirm before writing.** Show the proposal (a plan, a goal, a budget cap, a task) and write only what the user accepts.
 - **Cite the numbers.** "Committed outgoings average X over the last 6 complete months" beats "you spend a lot". Name the period and the command it came from. Never invent a figure; when a number is missing, say so and ask.
 - **Trust before advice.** If `confidence` is `low`, a note says data is missing, or `coverage` shows months with far fewer transactions than their neighbours, stop and run the cleanup first (below). A plan built on wrong income is worse than no plan.
@@ -44,6 +45,15 @@ Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_r
    - A lasting fact, preference or goal about the user ("prefers to keep the fund apart from daily spending"): `alfred_memory add` with `topic=finance`, confirmed with the user first. When one stops being true, `update` or `forget` it. Numbers Alfred already stores (loans, goals, settings) are not copied into memory.
    - What was decided in this session and why: a review note (below).
 
+## Checkup (the user asks "how am I doing?", or at a review)
+
+1. `health`: the score (0-100) with its parts, the warnings (critical first), the tips and the notes. If `confidence` is `low`, or a warning says months are missing, say the score is weak and run the cleanup first.
+2. `health_history`: compare with the last snapshot. Say what changed in plain words (the score, a warning that cleared or is still there, a part that moved), and whether what was suggested last time (its `notes`) happened. A warning that survives a third checkup is said once, plainly, with the cost of leaving it.
+3. Pick **two or three** things: the biggest warning, one tip with its sized gain, one win. The backend finds and sizes tips; you choose which fit the user's situation and phrase them in context. Anything else you add from the profile (habits, drift, seasonality) is an observation built only from numbers a tool returned, labelled as an observation, not a rule.
+4. Ask whether to store it. On yes, `health_snapshot` with notes: what you suggested and what you asked the user to do, so the next checkup can check it.
+
+A tip that breaks the order of advice (prepaying a loan with no buffer) is never offered: Alfred does not return it, and you do not make it up. When a tip names a loan prepayment, the early-repayment fee is "unknown" until it is stored: say so and suggest asking the lender before acting.
+
 ## Setup (first session, or when data is missing)
 
 - **Loans**: ask the user for the lender's statement figures (principal, annual rate as the contract states it, start date, term, monthly payment, the balance and its date, the early-repayment fee if the contract says). Enter them with `loan_add` (use the balance and its date as the statement anchor so the computed balance matches the statement). Link how its payments are recognised (`--recurring-id`, `--payment-category-id` or `--payment-merchant`), so committed outgoings count them. When the user later has a newer statement, `loan_update` the anchor.
@@ -52,6 +62,6 @@ Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_r
 
 ## Reviews
 
-A review is the same flow with the last review note as the starting point: what was decided, what changed. Evaluate each goal with its numbers (progress, plan, projected date, on track), update the anchor of every loan the user has a new statement for, check whether a plan still fits the cash flow, adjust only what the user accepts.
+A review is the same flow with the last review note as the starting point: what was decided, what changed. Run the checkup first. Evaluate each goal with its numbers (progress, plan, projected date, on track), update the anchor of every loan the user has a new statement for, check whether a plan still fits the cash flow, adjust only what the user accepts.
 
 End every session, the first one included, with a review note: `alfred_note add` with title "Finance review YYYY-MM-DD", tag `finance-review`, and content: period, key numbers, what was decided and why, and a short *Check next time* list. The next review starts from it.

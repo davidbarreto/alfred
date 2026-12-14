@@ -16,6 +16,7 @@ from app.assistant.commands.handlers.study import StudyServices, handle_study
 from app.assistant.commands.handlers.day_plan import handle_day_plan
 from app.assistant.commands.handlers.event import handle_event
 from app.assistant.commands.handlers.finance import handle_finance
+from app.assistant.commands.handlers.finance_health import HEALTH_COMMANDS, handle_finance_health
 from app.assistant.commands.handlers.finance_planning import PLANNING_COMMANDS, handle_finance_planning
 from app.assistant.commands.handlers.grammar_scope import handle_grammar_scope
 from app.assistant.commands.handlers.help import handle_help
@@ -42,6 +43,7 @@ from app.assistant.commands.handlers.watcher import handle_alert, handle_watcher
 from app.assistant.commands.handlers.weather import handle_weather
 from app.assistant.commands.handlers.working_memory import handle_working_memory
 from app.features.briefing.history_service import BriefingHistoryService
+from app.features.finance.health.service import HealthService
 from app.features.finance.installment_plans.service import InstallmentPlanService
 from app.features.finance.transactions.bulk_edit_service import TransactionBulkEditService
 from app.features.core.embeddings.service import EmbeddingService
@@ -140,6 +142,11 @@ async def execute(
 
     if cmd_type == "event":
         return await handle_event(command, arguments, event_service)
+
+    if cmd_type == "finance" and command in HEALTH_COMMANDS:
+        if session is None or transaction_service is None or budget_service is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Health commands need a database session")
+        return await handle_finance_health(command, arguments, HealthService(session, transaction_service, budget_service))
 
     if cmd_type == "finance" and command in PLANNING_COMMANDS:
         if session is None:

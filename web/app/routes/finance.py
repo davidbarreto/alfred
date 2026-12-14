@@ -288,7 +288,7 @@ async def finance_page(request: Request):
 
     (
         accounts, categories, tags, currencies, spending, income, by_category, transactions, budgets, recurring,
-        tag_budgets, by_tag, goals,
+        tag_budgets, by_tag, goals, health,
     ) = await asyncio.gather(
         _try_get("/finance/accounts", {"is_active": "true"}),
         _try_get("/finance/categories"),
@@ -303,6 +303,7 @@ async def finance_page(request: Request):
         _try_get("/finance/budgets/tag-status") if currency == "EUR" else _none(),
         _try_get("/finance/transactions/by-tag", report_params),
         _try_get("/finance/goals"),
+        _try_get("/finance/health"),
     )
     errors = [
         name
@@ -355,6 +356,7 @@ async def finance_page(request: Request):
         "accounts_by_id": {a["id"]: a["name"] for a in accounts},
         "categories_by_id": {c["id"]: c["name"] for c in categories},
         "goals": goals or [],
+        "health": health,
     })
 
 

@@ -1,0 +1,27 @@
+{# Critical warnings banner and the checkup card on the finance page. Expects `health` (None when unavailable). #}
+{% if health %}
+{% set criticals = health.warnings | selectattr('severity', 'equalto', 'critical') | list %}
+{% if criticals %}
+<div class="border-l-4 border-[#E24B4A] bg-[#FCEBEB] rounded p-3 text-xs space-y-1">
+  {% for w in criticals[:3] %}<div><span class="font-medium text-gray-900">{{ w.title }}.</span> <span class="text-gray-700">{{ w.evidence }}</span></div>{% endfor %}
+  <a href="/finance/health" class="text-[#378ADD] hover:underline">{% if criticals | length > 3 %}See all {{ criticals | length }} critical warnings{% else %}Details{% endif %}</a>
+</div>
+{% endif %}
+<div class="bg-white border border-gray-200 rounded-lg p-4">
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="text-sm font-medium text-gray-900">Financial health</h2>
+    <a href="/finance/health" class="text-xs text-[#378ADD] hover:underline">Details</a>
+  </div>
+  <div class="flex items-baseline gap-3">
+    {% if health.score is not none %}
+    <span class="text-3xl font-semibold text-gray-900">{{ health.score }}</span><span class="text-xs text-gray-400">of 100</span>
+    {% else %}
+    <span class="text-sm text-gray-500">No score yet: not enough data.</span>
+    {% endif %}
+    {% if health.confidence == 'low' %}<span class="text-xs text-[#BA7517]">low confidence</span>{% endif %}
+  </div>
+  <p class="text-xs text-gray-400 mt-2">
+    <a href="/finance/health" class="hover:text-[#378ADD] hover:underline">{{ health.warnings | length }} warning{{ 's' if health.warnings | length != 1 }}, {{ health.tips | length }} tip{{ 's' if health.tips | length != 1 }}</a>
+  </p>
+</div>
+{% endif %}

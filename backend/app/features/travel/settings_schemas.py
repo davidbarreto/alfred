@@ -12,6 +12,9 @@ DEFAULT_LONG_WAIT_HOURS = 4
 DEFAULT_RAIN_MM = 2.0
 DEFAULT_HOT_C = 32.0
 DEFAULT_COLD_C = 5.0
+DEFAULT_WET_PROB = 60
+DEFAULT_MIXED_PROB = 30
+DEFAULT_WINDY_KMH = 40.0
 DEFAULT_SENIOR_AGE = 75
 DEFAULT_DAY_EFFORT_LIMIT = 6
 DEFAULT_CHARGE_LINK_LEAD_DAYS = 90
@@ -43,6 +46,9 @@ class TravelSettingsRead(BaseModel):
     rain_mm: float = DEFAULT_RAIN_MM
     hot_c: float = DEFAULT_HOT_C
     cold_c: float = DEFAULT_COLD_C
+    wet_prob: int = DEFAULT_WET_PROB
+    mixed_prob: int = DEFAULT_MIXED_PROB
+    windy_kmh: float = DEFAULT_WINDY_KMH
     senior_age: int = DEFAULT_SENIOR_AGE
     day_effort_limit: int = DEFAULT_DAY_EFFORT_LIMIT
     charge_link_lead_days: int = DEFAULT_CHARGE_LINK_LEAD_DAYS
@@ -98,12 +104,24 @@ class TravelSettingsUpdate(BaseModel):
         "Rain day from", "A trip day with at least this much precipitation counts as rainy.",
         unit="mm", group="Weather", step=0.1, ge=0, le=100,
     )
+    wet_prob: int | None = setting(
+        "Wet day from", "A forecast day whose rain probability is above this is labelled wet.",
+        unit="%", group="Weather", ge=0, le=100,
+    )
+    mixed_prob: int | None = setting(
+        "Mixed day from", "A forecast day whose rain probability is above this (and not wet) is labelled mixed.",
+        unit="%", group="Weather", ge=0, le=100,
+    )
+    windy_kmh: float | None = setting(
+        "Windy day from", "A trip day with a top wind speed above this is marked windy.",
+        unit="km/h", group="Weather", step=1, ge=0, le=200,
+    )
     hot_c: float | None = setting(
         "Hot day from", "A trip day with a high of at least this warns heat-sensitive travellers, young children and seniors about outdoor visits.",
         unit="°C", group="Weather", step=0.5, ge=-50, le=60,
     )
     cold_c: float | None = setting(
-        "Cold day under", "A trip day with a high below this warns young children and seniors about outdoor visits.",
+        "Cold day under", "A trip day whose feels-like high (the high when unknown) is below this warns young children and seniors about outdoor visits.",
         unit="°C", group="Weather", step=0.5, ge=-50, le=60,
     )
     senior_age: int | None = setting(

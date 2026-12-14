@@ -276,9 +276,11 @@ class TestRecapAndFilters:
         )
         result = await run("travel_trip", "forecast", {"trip": "1"}, services)
         assert result["mode"] == "climate"
-        assert result["cities"][0]["days"][0] == {
+        day = result["cities"][0]["days"][0]
+        assert {k: day[k] for k in ("date", "min_c", "max_c", "precip_mm", "rain", "status")} == {
             "date": "2031-12-18", "min_c": 8.0, "max_c": 15.0, "precip_mm": 2.5, "rain": True, "status": "ok",
         }
+        assert {"label", "windy", "precip_prob_max", "part_labels", "sunrise"} <= set(day)
         services.forecast.get_forecast.assert_awaited_once_with(1)
 
     async def test_forecast_by_name(self, services):

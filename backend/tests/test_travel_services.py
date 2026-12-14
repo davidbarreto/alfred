@@ -221,7 +221,9 @@ class TestTripService:
             SimpleNamespace(id=1, trip_id=1, label="child", age=9, birth_year=None, needs=[], created_at=now, updated_at=now),
         ]
         trips._weather_repo.get_weather.return_value = [
-            SimpleNamespace(city_id=city.id, day=date(2026, 12, 18), min_c=8, max_c=12, precip_mm=6.0),
+            SimpleNamespace(city_id=city.id, day=date(2026, 12, 18), min_c=8, max_c=12, precip_mm=6.0, feels_min_c=None,
+                            feels_max_c=None, precip_prob_max=None, precip_prob_am=None, precip_prob_pm=None,
+                            precip_prob_eve=None, wind_max_kmh=None, sunrise=None, sunset=None),
         ]
         detail = await trips.get_trip_detail(1)
         found = {w.kind: w for w in detail.warnings if w.visit_id == 5}

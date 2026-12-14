@@ -35,7 +35,7 @@ from app.features.travel.trips.coverage_warnings import (
     find_outside_dates_warnings, find_stay_overlap_warnings, find_unpaid_leg_warnings, find_unpaid_stay_warnings,
     find_visit_overlap_warnings, find_visit_warnings,
 )
-from app.features.travel.trips.forecast import ForecastDay
+from app.features.travel.trips.forecast import ForecastDay, WeatherLimits, forecast_day
 from app.features.travel.trips.home import effective_home
 from app.features.travel.trips.suitability_warnings import SuitabilityLimits, find_suitability_warnings
 from app.features.travel.trips.weather_repository import TripWeatherRepository
@@ -126,8 +126,8 @@ class TripService:
             *find_visit_overlap_warnings(all_visits, settings.visit_duration_min),
             *find_event_warnings(all_visits, await self._linked_events(all_visits), today, local_timezone()),
             *find_suitability_warnings(
-                all_visits, people, await self._stored_weather(trip_id, settings.rain_mm),
-                SuitabilityLimits(settings.senior_age, settings.day_effort_limit, settings.hot_c, settings.cold_c),
+                all_visits, people, await self._stored_weather(trip_id, WeatherLimits.from_settings(settings)),
+                SuitabilityLimits(settings.senior_age, settings.day_effort_limit),
             ),
         ]
         if 0 <= (trip.start_date - today).days <= settings.checklist_nudge_days and await self._checklist.is_pending(trip.name):
@@ -163,14 +163,9 @@ class TripService:
         city = await self._city_repo.get_city(city_id) if city_id is not None else None
         return CityRef.model_validate(city) if city else None
 
-    async def _stored_weather(self, trip_id: int, rain_mm: float) -> dict[tuple[int, date], ForecastDay]:
+    async def _stored_weather(self, trip_id: int, limits: WeatherLimits) -> dict[tuple[int, date], ForecastDay]:
         """The weather already saved for the trip, by (city id, day). Warnings never call the weather service."""
-        return {
-            (row.city_id, row.day): ForecastDay(
-                date=row.day, min_c=row.min_c, max_c=row.max_c, precip_mm=row.precip_mm, rain=(row.precip_mm or 0) >= rain_mm,
-            )
-            for row in await self._weather_repo.get_weather(trip_id)
-        }
+        return {(row.city_id, row.day): forecast_day(row, limits) for row in await self._weather_repo.get_weather(trip_id)}
 
     async def _linked_events(self, visits: list[VisitRead]) -> dict:
         events = {}

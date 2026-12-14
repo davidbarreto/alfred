@@ -10,7 +10,12 @@ from app.integrations.http.retry import request_with_retry
 _BASE_URL = "https://api.open-meteo.com/v1/forecast"
 _GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 _ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
-_RANGE_DAILY = "temperature_2m_max,temperature_2m_min,precipitation_sum"
+_RANGE_DAILY = (
+    "temperature_2m_max,temperature_2m_min,precipitation_sum,apparent_temperature_max,apparent_temperature_min,"
+    "windspeed_10m_max,sunrise,sunset"
+)
+# Only the forecast endpoint has probabilities, the archive does not.
+_FORECAST_DAILY = _RANGE_DAILY + ",precipitation_probability_max"
 
 
 class OpenMeteoClient:
@@ -64,11 +69,21 @@ class OpenMeteoClient:
         return response.json()["current"]
 
     async def fetch_range(self, lat: float, lon: float, start: date, end: date, archive: bool = False) -> dict[str, Any]:
-        """Daily min/max temperature and precipitation for a date range: the forecast, or past days from the archive."""
+        """Daily weather for a date range, column-wise: the forecast, or past days from the archive.
+
+        The forecast also carries the hourly rain probability under `hourly` (times are local to the place); the
+        archive has no probabilities, so its result has no `hourly`.
+        """
         params = {
-            "latitude": lat, "longitude": lon, "daily": _RANGE_DAILY, "timezone": "auto",
+            "latitude": lat, "longitude": lon, "daily": _RANGE_DAILY if archive else _FORECAST_DAILY, "timezone": "auto",
             "start_date": start.isoformat(), "end_date": end.isoformat(),
         }
+        if not archive:
+            params["hourly"] = "precipitation_probability"
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await request_with_retry(client, "GET", _ARCHIVE_URL if archive else _BASE_URL, params=params)
-        return response.json()["daily"]
+        payload = response.json()
+        daily = payload["daily"]
+        if payload.get("hourly"):
+            daily = {**daily, "hourly": payload["hourly"]}
+        return daily

@@ -1,13 +1,14 @@
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 from travel_city_helpers import city_ref
 from app.features.travel.travelers.schemas import TravelerRead
-from app.features.travel.trips.forecast import ForecastDay
+from app.features.travel.trips.forecast import WeatherLimits, forecast_day
 from app.features.travel.trips.suitability_warnings import SuitabilityLimits, find_suitability_warnings
 from app.features.travel.visits.schemas import VisitPlace, VisitRead
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
-LIMITS = SuitabilityLimits(senior_age=75, day_effort_limit=6, hot_c=32.0, cold_c=5.0)
+LIMITS = SuitabilityLimits(senior_age=75, day_effort_limit=6)
 CITY = city_ref("Beta")
 
 
@@ -29,8 +30,14 @@ def _visit(id=1, day=10, status="planned", **demands):
     )
 
 
-def _day(day=10, rain=False, max_c=20.0):
-    return {(CITY.id, date(2026, 3, day)): ForecastDay(date=date(2026, 3, day), min_c=10, max_c=max_c, precip_mm=5 if rain else 0, rain=rain)}
+def _day(day=10, rain=False, max_c=20.0, windy=False):
+    """A stored day labelled the way the service labels it, with the default limits."""
+    row = SimpleNamespace(
+        day=date(2026, 3, day), min_c=10, max_c=max_c, precip_mm=5 if rain else 0, feels_min_c=None, feels_max_c=None,
+        precip_prob_max=None, precip_prob_am=None, precip_prob_pm=None, precip_prob_eve=None,
+        wind_max_kmh=50 if windy else 10, sunrise=None, sunset=None,
+    )
+    return {(CITY.id, date(2026, 3, day)): forecast_day(row, WeatherLimits())}
 
 
 def _run(visits, people, weather=None):
@@ -96,6 +103,10 @@ class TestWeatherExposed:
     def test_outdoor_on_a_rainy_day_fires(self):
         [w] = _run([_visit(exposure="outdoor")], [_person("adult", 35)], _day(rain=True))
         assert w.kind == "visit_weather_exposed" and "rain" in w.message
+
+    def test_outdoor_on_a_windy_day_fires(self):
+        [w] = _run([_visit(exposure="outdoor")], [], _day(windy=True))
+        assert "wind" in w.message and "rain" not in w.message
 
     def test_indoor_covered_or_dry_does_not_fire(self):
         assert _run([_visit(exposure="indoor")], [], _day(rain=True)) == []

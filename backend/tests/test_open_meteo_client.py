@@ -49,6 +49,41 @@ class TestFetchDaily:
         assert params["end_date"] == "2026-06-23"
 
 
+class TestFetchRange:
+    @staticmethod
+    def _response(payload):
+        response = MagicMock()
+        response.status_code = 200
+        response.raise_for_status = MagicMock()
+        response.json.return_value = payload
+        return response
+
+    async def _call(self, payload, archive):
+        client = OpenMeteoClient()
+        with patch("app.integrations.open_meteo.client.httpx.AsyncClient") as mock_http:
+            request_mock = AsyncMock(return_value=self._response(payload))
+            mock_http.return_value.__aenter__.return_value.request = request_mock
+            result = await client.fetch_range(1.0, 2.0, date(2026, 12, 14), date(2026, 12, 15), archive=archive)
+        return result, request_mock.call_args
+
+    @pytest.mark.asyncio
+    async def test_the_forecast_asks_for_probabilities_and_returns_the_hourly_block_with_the_daily_one(self):
+        payload = {"daily": {"time": ["2026-12-14"]}, "hourly": {"time": ["2026-12-14T08:00"], "precipitation_probability": [20]}}
+        result, call = await self._call(payload, archive=False)
+        params = call[1]["params"]
+        assert "precipitation_probability_max" in params["daily"] and "windspeed_10m_max" in params["daily"]
+        assert "apparent_temperature_max" in params["daily"] and "sunrise" in params["daily"]
+        assert params["hourly"] == "precipitation_probability" and params["timezone"] == "auto"
+        assert result["time"] == ["2026-12-14"] and result["hourly"]["precipitation_probability"] == [20]
+
+    @pytest.mark.asyncio
+    async def test_the_archive_has_no_probabilities_and_no_hourly_block(self):
+        result, call = await self._call({"daily": {"time": ["2026-12-14"]}}, archive=True)
+        params = call[1]["params"]
+        assert "precipitation_probability" not in params["daily"] and "hourly" not in params
+        assert "hourly" not in result and "archive" in call[0][1]
+
+
 class TestGeocode:
     @pytest.mark.asyncio
     async def test_returns_first_result(self):

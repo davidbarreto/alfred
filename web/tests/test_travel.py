@@ -1304,6 +1304,24 @@ class TestForecast:
         html = client.get("/travel/1").text
         assert 'data-weather-day="2026-12-18"' in html and "4.2 mm" in html and "6°" in html
 
+    def test_a_day_shows_its_label_probability_wind_and_day_parts(self, client, mock_api):
+        day = {"date": "2026-12-17", "min_c": 1.0, "max_c": 9.0, "precip_mm": 0.0, "rain": False, "status": "ok",
+               "feels_max_c": 6.4, "precip_prob_max": 70, "precip_prob_am": 20, "precip_prob_pm": None, "precip_prob_eve": 70,
+               "wind_max_kmh": 52.0, "sunrise": "07:52:00", "sunset": "17:01:00", "label": "wet", "label_basis": "probability",
+               "windy": True, "part_labels": {"am": "good", "eve": "wet"}}
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
+                          "/travel/trips/1/forecast": self._forecast(cities=[{"city": "Beta", "days": [day]}])})
+        html = client.get("/travel/1").text
+        assert 'data-weather-label="wet"' in html and "70%" in html and "52 km/h" in html
+        assert "Evening 70% (wet)" in html and "Morning 20% (good)" in html and "Afternoon" not in html
+
+    def test_a_climate_day_explains_that_it_has_no_probability(self, client, mock_api):
+        day = {"date": "2026-12-17", "min_c": 1.0, "max_c": 9.0, "precip_mm": 3.0, "rain": True, "status": "ok",
+               "precip_prob_max": None, "label": "wet", "label_basis": "precip_mm", "windy": False, "part_labels": {}}
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
+                          "/travel/trips/1/forecast": self._forecast(mode="climate", cities=[{"city": "Beta", "days": [day]}])})
+        assert "no rain probability for last year" in client.get("/travel/1").text
+
     def test_days_without_data_or_out_of_range_are_labelled_with_a_legend(self, client, mock_api):
         days = [{"date": "2026-12-17", "min_c": 1.2, "max_c": 5.6, "precip_mm": 0.0, "rain": False, "status": "ok"},
                 {"date": "2026-12-18", "min_c": None, "max_c": None, "precip_mm": None, "rain": False, "status": "no_data"},

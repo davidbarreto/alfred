@@ -1765,7 +1765,12 @@ COMMAND_DEFINITIONS = {
             "year's same dates, not a prediction, so call it typical weather), actual or mixed (a finished trip), none (nothing "
             "to show, see message). Each day's status is ok, "
             "no_data (the weather service had no values yet) or out_of_range (too far ahead for the forecast, not asked yet). "
-            "rain is true from the travel rain setting in mm (precip_mm). There is no rain probability or wind.",
+            "rain is true from the travel rain setting in mm (precip_mm). Each ok day also has feels_min_c/feels_max_c, wind_max_kmh, "
+            "sunrise/sunset (local), precip_prob_max and precip_prob_am/pm/eve (rain probability % for the day and for 06-12, 12-18 and "
+            "18-23; null for climate and actual days) and Alfred's own label: good, mixed, wet, hot or cold (first match wins: wet, hot, "
+            "cold, mixed, good), windy (true above the user's wind limit) and part_labels (good/mixed/wet per day-part that has a probability). "
+            "label_basis says where the label comes from: probability, or precip_mm for climate and actual days, which have no probability "
+            "and so no mixed. Use the labels as they are: the limits are the user's travel settings. Days without values have no label.",
             "aliases": ["/tripweather"],
             "flags": {},
             "requires_args": True,

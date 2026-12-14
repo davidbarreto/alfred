@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.travel.legs.repository import LegRepository
 from app.features.travel.stays.repository import StayRepository
 from app.features.travel.trips.forecast import (
-    CityForecast, ForecastDay, ForecastMode, TripForecast, a_year_earlier, days_from_daily, pick_mode,
+    CityForecast, ForecastDay, ForecastMode, TripForecast, WeatherLimits, a_year_earlier, forecast_day, pick_mode,
+    rows_from_daily,
 )
 from app.features.travel.settings_service import TravelSettingsService
 from app.features.travel.trips.repository import TripRepository
@@ -111,13 +112,13 @@ class TripForecastService:
                 failed = True
                 logger.warning("Trip weather backfill failed: trip_id=%d error=%s", trip_id, exc)
 
-        rain_mm = (await self._settings.get()).rain_mm
+        limits = WeatherLimits.from_settings(await self._settings.get())
         rows: list[TripWeather] = []
         per_city: list[tuple[str, list[ForecastDay]]] = []
         for key, (place, days) in wanted.items():
             city_rows = [saved[key, d] for d in sorted(days) if d <= shown_until and (key, d) in saved]
             rows.extend(city_rows)
-            city_days = [_to_day(r, rain_mm) for r in city_rows]
+            city_days = [forecast_day(r, limits) for r in city_rows]
             if not finished:  # days past the forecast's reach are listed, so a missing city is never a mystery
                 city_days += [_out_of_range(d) for d in sorted(days) if d > shown_until]
             per_city.append((place.city.name, city_days))
@@ -156,9 +157,7 @@ class TripForecastService:
             # A day Open-Meteo has no values for yet is saved with null values: it marks the day as asked today (no more
             # calls until tomorrow) and the card shows it as "no data".
             await self._weather.upsert_weather(trip_id, [
-                {"city_id": key, "day": d.date, "min_c": d.min_c, "max_c": d.max_c,
-                 "precip_mm": d.precip_mm, "source": mode, "fetched_on": today}
-                for d in loaded if d.date in stale])
+                {"city_id": key, **row, "source": mode, "fetched_on": today} for row in loaded if row["day"] in stale])
             logger.info("Trip weather saved: trip_id=%d city_id=%d days=%d source=%s", trip_id, key, len(stale), mode)
             changed = True
         return changed
@@ -182,15 +181,14 @@ class TripForecastService:
                     continue
                 dates = [group[0] + timedelta(days=i) for i in range((group[-1] - group[0]).days + 1)]
                 loaded = await self._load(*coords, group[0], group[-1], dates, archive=archive)
-                found = [d for d in loaded if d.date in group and d.max_c is not None]
+                found = [r for r in loaded if r["day"] in group and r["max_c"] is not None]
                 if not archive and len(found) < len(group):
                     # The normal endpoint answers with nulls for days it no longer holds: ask the archive for those.
-                    left = sorted(set(group) - {d.date for d in found})
+                    left = sorted(set(group) - {r["day"] for r in found})
                     left_dates = [left[0] + timedelta(days=i) for i in range((left[-1] - left[0]).days + 1)]
                     again = await self._load(*coords, left[0], left[-1], left_dates, archive=True)
-                    found += [d for d in again if d.date in left and d.max_c is not None]
-                rows = [{"city_id": key, "day": d.date, "min_c": d.min_c, "max_c": d.max_c,
-                         "precip_mm": d.precip_mm, "source": "actual", "fetched_on": today} for d in found]
+                    found += [r for r in again if r["day"] in left and r["max_c"] is not None]
+                rows = [{"city_id": key, **r, "source": "actual", "fetched_on": today} for r in found]
                 if rows:
                     await self._weather.upsert_weather(trip_id, rows)
                     logger.info("Trip weather backfilled: trip_id=%d city_id=%d days=%d", trip_id, key, len(rows))
@@ -199,12 +197,7 @@ class TripForecastService:
 
     async def _load(self, lat, lng, start, end, dates, archive):
         daily = await self._client.fetch_range(lat, lng, start, end, archive=archive)
-        return days_from_daily(daily, dates)
-
-
-def _to_day(row: TripWeather, rain_mm: float) -> ForecastDay:
-    return ForecastDay(date=row.day, min_c=row.min_c, max_c=row.max_c, precip_mm=row.precip_mm,
-                       rain=(row.precip_mm or 0) >= rain_mm, status="ok" if row.max_c is not None else "no_data")
+        return rows_from_daily(daily, dates)
 
 
 def _out_of_range(day: date) -> ForecastDay:

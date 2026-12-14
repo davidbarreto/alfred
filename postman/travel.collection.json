@@ -3255,6 +3255,7 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "pm.test('Degrades instead of failing', () => { const j = pm.response.json(); pm.expect(['forecast','climate','none']).to.include(j.mode); pm.expect(j.cities).to.be.an('array'); pm.expect(j.finished).to.be.a('boolean'); });",
+              "pm.test('Every day with values has a label and the detail fields', () => { const labels = ['good','mixed','wet','hot','cold']; const j_days = (pm.response.json().cities || []).flatMap(c => c.days).filter(d => d.status === 'ok'); j_days.forEach(d => { pm.expect(labels).to.include(d.label); pm.expect(d.windy).to.be.a('boolean'); ['feels_max_c','precip_prob_max','precip_prob_am','wind_max_kmh','sunrise','sunset','part_labels','label_basis'].forEach(f => pm.expect(d).to.have.property(f)); }); });",
               "pm.test('Every day has a status', () => { const j = pm.response.json(); j.cities.forEach(c => c.days.forEach(d => pm.expect(['ok','no_data','out_of_range']).to.include(d.status))); });"
             ],
             "type": "text/javascript"
@@ -5153,7 +5154,7 @@
               "const s = pm.response.json();",
               "pm.environment.set('travel_rain_original', s.rain_mm);",
               "pm.environment.set('travel_check_in_original', s.check_in_opens_hours);",
-              "pm.test('Fields are present', () => ['leave_home_lead_min', 'check_in_opens_hours', 'checklist_nudge_days', 'tight_connection_min', 'long_wait_hours', 'rain_mm', 'hot_c', 'cold_c', 'senior_age', 'day_effort_limit', 'charge_link_lead_days', 'charge_link_tail_days'].forEach(f => pm.expect(s).to.have.property(f)));"
+              "pm.test('Fields are present', () => ['leave_home_lead_min', 'check_in_opens_hours', 'checklist_nudge_days', 'tight_connection_min', 'long_wait_hours', 'rain_mm', 'wet_prob', 'mixed_prob', 'windy_kmh', 'hot_c', 'cold_c', 'senior_age', 'day_effort_limit', 'charge_link_lead_days', 'charge_link_tail_days'].forEach(f => pm.expect(s).to.have.property(f)));"
             ],
             "type": "text/javascript"
           }

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,7 +8,9 @@ from freezegun import freeze_time
 from travel_city_helpers import city_ref
 from app.features.travel.settings_schemas import TravelSettingsRead
 from app.features.travel.trips import forecast as fc
-from app.features.travel.trips.forecast import a_year_earlier, days_from_daily, pick_mode
+from app.features.travel.trips.forecast import (
+    WeatherLimits, a_year_earlier, day_part_probabilities, label_day, pick_mode, probability_label, rows_from_daily,
+)
 from app.features.travel.trips.forecast_service import TripForecastService
 
 TODAY = date(2026, 12, 10)
@@ -30,21 +32,69 @@ def test_a_year_earlier_handles_leap_day():
     assert a_year_earlier(date(2027, 3, 1)) == date(2026, 3, 1)
 
 
-class TestDaysFromDaily:
-    def test_rows_are_labelled_with_the_trips_dates_and_rain_has_a_threshold(self):
-        daily = {"temperature_2m_min": [1.0, 2.0], "temperature_2m_max": [5.0, 6.0], "precipitation_sum": [0.4, 3.0]}
-        days = days_from_daily(daily, [date(2027, 3, 1), date(2027, 3, 2)])
-        assert [(d.date, d.min_c, d.max_c, d.rain) for d in days] == [
-            (date(2027, 3, 1), 1.0, 5.0, False), (date(2027, 3, 2), 2.0, 6.0, True)]
-
-    def test_rain_threshold_is_a_parameter(self):
-        daily = {"precipitation_sum": [0.4, 3.0]}
-        days = days_from_daily(daily, [date(2027, 3, 1), date(2027, 3, 2)], rain_mm=0.3)
-        assert [d.rain for d in days] == [True, True]
+class TestRowsFromDaily:
+    def test_rows_take_the_trips_dates_and_every_column(self):
+        daily = {
+            "time": ["2026-12-14", "2026-12-15"],
+            "temperature_2m_min": [1.0, 2.0], "temperature_2m_max": [5.0, 6.0], "precipitation_sum": [0.4, 3.0],
+            "apparent_temperature_min": [-2.0, 0.0], "apparent_temperature_max": [3.0, 4.0],
+            "precipitation_probability_max": [20, 80], "windspeed_10m_max": [12.0, 45.0],
+            "sunrise": ["2026-12-14T07:52", "2026-12-15T07:53"], "sunset": ["2026-12-14T17:01", "2026-12-15T17:01"],
+        }
+        rows = rows_from_daily(daily, [date(2027, 3, 1), date(2027, 3, 2)])
+        assert rows[1] == {
+            "day": date(2027, 3, 2), "min_c": 2.0, "max_c": 6.0, "precip_mm": 3.0, "feels_min_c": 0.0, "feels_max_c": 4.0,
+            "precip_prob_max": 80, "precip_prob_am": None, "precip_prob_pm": None, "precip_prob_eve": None,
+            "wind_max_kmh": 45.0, "sunrise": time(7, 53), "sunset": time(17, 1),
+        }
 
     def test_missing_columns_become_none(self):
-        days = days_from_daily({}, [date(2027, 3, 1)])
-        assert days[0].min_c is None and days[0].rain is False
+        [row] = rows_from_daily({}, [date(2027, 3, 1)])
+        assert row["min_c"] is None and row["precip_prob_max"] is None and row["sunrise"] is None
+
+    def test_hourly_probabilities_fold_into_day_parts_by_the_day_answered(self):
+        hourly = {"time": [f"2026-12-14T{h:02d}:00" for h in (5, 6, 11, 12, 17, 18, 22, 23)],
+                  "precipitation_probability": [99, 10, 40, 5, 30, 70, 20, 99]}
+        # The hours belong to 2026-12-14 (what Open-Meteo answered), shown on the trip's own date.
+        [row] = rows_from_daily({"time": ["2026-12-14"], "hourly": hourly}, [date(2027, 3, 1)])
+        assert (row["precip_prob_am"], row["precip_prob_pm"], row["precip_prob_eve"]) == (40, 30, 70)
+
+    def test_hours_without_a_value_are_skipped(self):
+        parts = day_part_probabilities({"time": ["2026-12-14T08:00", "2026-12-14T09:00"], "precipitation_probability": [None, 15]})
+        assert parts == {date(2026, 12, 14): {"am": 15}}
+        assert day_part_probabilities(None) == {}
+
+
+class TestLabelDay:
+    L = WeatherLimits()
+
+    def test_a_probability_over_the_wet_limit_is_wet_and_mixed_sits_between(self):
+        assert label_day(15, 15, 0, 61, 5, self.L)[0] == "wet"
+        assert label_day(15, 15, 0, 60, 5, self.L)[0] == "mixed"
+        assert label_day(15, 15, 0, 31, 5, self.L)[0] == "mixed"
+        assert label_day(15, 15, 0, 30, 5, self.L) == ("good", "probability", False)
+
+    def test_without_a_probability_wet_comes_from_precipitation_and_the_basis_says_so(self):
+        assert label_day(15, None, 2.0, None, None, self.L) == ("wet", "precip_mm", False)
+        assert label_day(15, None, 1.9, None, None, self.L) == ("good", "precip_mm", False)
+
+    def test_hot_uses_the_high_and_cold_the_feels_like_high(self):
+        assert label_day(32, 33, 0, 0, 5, self.L)[0] == "hot"
+        assert label_day(31.9, 40, 0, 0, 5, self.L)[0] == "good"
+        assert label_day(8, 3, 0, 0, 5, self.L)[0] == "cold"
+        assert label_day(4, None, 0, 0, 5, self.L)[0] == "cold"
+
+    def test_wet_wins_over_hot_and_wind_is_a_modifier(self):
+        assert label_day(35, 35, 0, 90, 41, self.L) == ("wet", "probability", True)
+        assert label_day(20, 20, 0, 0, 40, self.L)[2] is False
+
+    def test_a_day_without_values_has_no_label(self):
+        assert label_day(None, None, None, None, None, self.L) == (None, None, False)
+
+
+def test_a_part_label_follows_the_same_limits():
+    assert probability_label(61, WeatherLimits()) == "wet" and probability_label(0, WeatherLimits()) == "good"
+    assert probability_label(None, WeatherLimits()) is None
 
 
 def _stay(city="Beta", lat=None, lng=None, check_in=datetime(2026, 12, 17, 14), check_out=datetime(2026, 12, 19, 10)):
@@ -75,6 +125,13 @@ class FakeWeatherRepo:
     async def upsert_weather(self, trip_id, rows):
         for row in rows:
             self.rows[row["city_id"], row["day"]] = SimpleNamespace(**row)
+
+
+def _saved_row(**values):
+    """A `trip_weather` row as the table holds it: every weather column null unless given."""
+    columns = dict.fromkeys(("min_c", "max_c", "precip_mm", "feels_min_c", "feels_max_c", "precip_prob_max", "precip_prob_am",
+                             "precip_prob_pm", "precip_prob_eve", "wind_max_kmh", "sunrise", "sunset"))
+    return SimpleNamespace(**(columns | values))
 
 
 @pytest.fixture
@@ -322,9 +379,8 @@ class TestService:
         assert [d.status for d in result.cities[0].days] == ["ok", "ok", "ok"]
 
     async def test_a_null_row_saved_earlier_is_shown_as_no_data(self, service):
-        service._weather.rows[city_ref("Beta").id, date(2026, 12, 18)] = SimpleNamespace(
-            city_id=city_ref("Beta").id, day=date(2026, 12, 18), min_c=None, max_c=None, precip_mm=None,
-            source="forecast", fetched_on=TODAY)
+        service._weather.rows[city_ref("Beta").id, date(2026, 12, 18)] = _saved_row(
+            city_id=city_ref("Beta").id, day=date(2026, 12, 18), source="forecast", fetched_on=TODAY)
         result = await service.get_forecast(1)
         assert {d.date.day: d.status for d in result.cities[0].days}[18] == "no_data"
 
@@ -356,9 +412,8 @@ class TestService:
         assert result.available is False and result.message == "The weather service is not available"
 
     async def test_a_finished_trip_fills_the_saved_null_days_from_the_archive(self, service):
-        service._weather.rows[city_ref("Beta").id, date(2026, 12, 18)] = SimpleNamespace(
-            city_id=city_ref("Beta").id, day=date(2026, 12, 18), min_c=None, max_c=None, precip_mm=None,
-            source="forecast", fetched_on=TODAY)
+        service._weather.rows[city_ref("Beta").id, date(2026, 12, 18)] = _saved_row(
+            city_id=city_ref("Beta").id, day=date(2026, 12, 18), source="forecast", fetched_on=TODAY)
         service._client.fetch_range.return_value = {"temperature_2m_min": [2], "temperature_2m_max": [6], "precipitation_sum": [0]}
         with freeze_time("2026-12-30 12:00:00"):
             result = await service.get_forecast(1)
@@ -380,3 +435,33 @@ class TestService:
     async def test_unknown_trip(self, service):
         service._trips.get_trip.return_value = None
         assert await service.get_forecast(9) is None
+
+    async def test_a_forecast_day_carries_probabilities_day_parts_and_its_label(self, service):
+        service._client.fetch_range.return_value = {
+            "time": ["2026-12-17", "2026-12-18", "2026-12-19"],
+            "temperature_2m_min": [1, 1, 1], "temperature_2m_max": [15, 15, 15], "precipitation_sum": [0, 0, 0],
+            "precipitation_probability_max": [10, 70, 40], "windspeed_10m_max": [10, 50, 10],
+            "hourly": {"time": ["2026-12-18T08:00", "2026-12-18T20:00"], "precipitation_probability": [10, 70]},
+        }
+        result = await service.get_forecast(1)
+        first, second, third = result.cities[0].days
+        assert (first.label, first.windy, first.label_basis) == ("good", False, "probability")
+        assert (second.label, second.windy, second.part_labels) == ("wet", True, {"am": "good", "eve": "wet"})
+        assert third.label == "mixed" and third.part_labels == {}
+
+    async def test_a_climate_day_is_labelled_from_precipitation_and_says_so(self, service):
+        service._trips.get_trip.return_value = SimpleNamespace(start_date=date(2027, 3, 1), end_date=date(2027, 3, 1))
+        service._stays.get_stays.return_value = [_stay(lat=1.0, lng=2.0, check_in=datetime(2027, 3, 1, 14), check_out=datetime(2027, 3, 1, 22))]
+        service._client.fetch_range.return_value = {
+            "temperature_2m_min": [1], "temperature_2m_max": [15], "precipitation_sum": [6]}
+        [day] = (await service.get_forecast(1)).cities[0].days
+        assert (day.label, day.label_basis, day.precip_prob_max) == ("wet", "precip_mm", None)
+
+    async def test_the_label_limits_follow_the_settings(self, service):
+        service._settings.get.return_value = TravelSettingsRead(
+            airport_buffer_min=120, home_to_airport_min=45, wet_prob=90, mixed_prob=50, windy_kmh=60)
+        service._client.fetch_range.return_value = {
+            "time": ["2026-12-17"], "temperature_2m_min": [1], "temperature_2m_max": [15], "precipitation_sum": [0],
+            "precipitation_probability_max": [70], "windspeed_10m_max": [50]}
+        [day, *_] = (await service.get_forecast(1)).cities[0].days
+        assert (day.label, day.windy) == ("mixed", False)

@@ -74,7 +74,7 @@ A plan that suits one traveller can be impossible for another: an 18+ bar with a
 | `visit_not_step_free` | the place is not `step_free` and someone needs a `wheelchair` | **blocker** |
 | `visit_no_stroller` | `stroller_ok` is false and someone needs a `stroller` | warning |
 | `visit_high_effort` | `effort` is high and someone has `limited_walking` / `no_stairs`, is under 6 or a senior | warning |
-| `visit_weather_exposed` | an `outdoor` visit on a rainy day, or on a hot or cold day with someone heat-sensitive, under 3 or a senior | warning |
+| `visit_weather_exposed` | an `outdoor` visit on a `wet` or `windy` day, or on a `hot` or `cold` day with someone heat-sensitive, under 3 or a senior | warning |
 | `day_effort_high` | the day's effort points (low 1, medium 2, high 3) pass the limit, lower with `limited_walking` or a child under 6 | warning |
 
 Alfred only warns about what it knows: a place with a null field is not a problem, it is **unknown**. Your research goes there.
@@ -89,26 +89,28 @@ Alfred only warns about what it knows: a place with a null field is not a proble
 
 The weather changes what is worth doing, so treat it as an input to the plan, not a line in the report.
 
-**Reading it.** Call `alfred_travel_trip forecast` with the trip **once per run**: it returns every day of every city (stay cities and the two trip ends) with `min_c`, `max_c`, `precip_mm`, `rain` (precipitation at or above the user's `travel.rain_mm` setting) and a `status`. `mode` says what it is: `forecast` (within about 14 days), `climate` (last year's same dates: say the plan uses typical weather), `actual` or `mixed` (a finished trip). A day with `status` `no_data` or `out_of_range` has no values: don't retry and don't guess, plan it without weather. On a multi-city trip use each day's city. For rain probability or wind on a day within 15 days (when it decides a swap), `alfred_weather current` with `location` and `date` still gives them; it answers 400 beyond its range.
+**Reading it.** Call `alfred_travel_trip forecast` with the trip **once per run**: it returns every day of every city (stay cities and the two trip ends). `mode` says what it is: `forecast` (within about 14 days), `climate` (last year's same dates: say the plan uses typical weather), `actual` or `mixed` (a finished trip). A day with `status` `no_data` or `out_of_range` has no values and no label: don't retry and don't guess, plan it without weather. On a multi-city trip use each day's city. Don't call `alfred_weather` per day: the forecast already has everything below.
 
-**Reading each day**, from those values, so the plan can act on it:
+**Use Alfred's labels, don't recompute them.** Each day has a `label`: `wet` (high rain probability, or enough rain for the user's `rain_mm` when there is no probability), `hot`, `cold` (by feels-like), `mixed` (some chance of rain) or `good`, checked in that order, and `windy` as a separate flag. The limits are the user's travel settings, so a day Alfred calls `wet` is wet for this user. Besides the label a day has `precip_prob_max`, `precip_prob_am` / `pm` / `eve` (morning 06-12, afternoon 12-18, evening 18-23) and `part_labels` (`good`, `mixed` or `wet` per part), `feels_min_c` / `feels_max_c`, `wind_max_kmh` and `sunrise` / `sunset`.
 
-| Day | When | What it means |
-| --- | --- | --- |
-| good | `rain` false and comfortable | the outdoor highlights go here: viewpoints, walking tours, parks, boat trips, beaches |
-| wet | `rain` true | indoor day: museums, covered markets, food halls, churches, thermal baths, cooking classes, shopping streets with arcades, a long lunch |
-| hot | `max_c` at or above the user's hot limit (32 °C by default) | outdoor things early morning and after 18:00, indoor or shade at midday, water and beach in the late afternoon |
-| cold | `max_c` under the user's cold limit (5 °C by default) | shorter outdoor blocks, warm breaks (a cafe, a market), indoor evenings |
+| Label | What it means for the plan |
+| --- | --- |
+| `good` | the outdoor highlights go here: viewpoints, walking tours, parks, boat trips, beaches |
+| `mixed` | outdoor things in the dry part of the day (see `part_labels`), something indoor as the backup |
+| `wet` | indoor day: museums, covered markets, food halls, churches, thermal baths, cooking classes, shopping streets with arcades, a long lunch; if a part is `good`, put the one outdoor thing there |
+| `hot` | outdoor things early morning and after 18:00, indoor or shade at midday, water and beach in the late afternoon |
+| `cold` | shorter outdoor blocks, warm breaks (a cafe, a market), indoor evenings |
+| `windy` (flag) | not a good day for a viewpoint, a boat trip or a hilltop; keep those for a calm day |
 
-The values are per day, not per hour, so a rainy day may be a wet morning and a dry afternoon: don't promise which half. Look up sunset only when it matters (a viewpoint at golden hour, short winter days that end outdoor plans by 17:00).
+Day-parts are what to plan with: a `wet` day with a `good` morning has a dry morning, and `sunrise` / `sunset` end outdoor plans in short winter days or time a viewpoint at golden hour. **Climate days** (`mode` `climate`, or `label_basis` `precip_mm`) have no probabilities, day-parts or `mixed`: their label comes from last year's precipitation only, so say "typically" and keep a backup for outdoor plans.
 
-**Alfred warns too.** `visit_weather_exposed` in `warnings` flags an `outdoor` visit on a rainy day, or on a hot or cold one for someone who suffers from it, using the saved forecast. It only works when the place has `exposure` set, so set it (see *Who is going*). It does not know about wind or rain probability.
+**Alfred warns too.** `visit_weather_exposed` in `warnings` flags an `outdoor` visit on a `wet` or `windy` day, or on a `hot` or `cold` one for someone who suffers from it, using the saved forecast. It only works when the place has `exposure` set, so set it (see *Who is going*). It does not look at day-parts: a `wet` day with a dry morning still warns, so say when the visit fits the dry part.
 
 **Suggesting things because of the weather.** Don't only shuffle the plan: the weather can bring new ideas. A wet day is a good time for the cooking class, the long museum, the thermal baths or a food tour the user would otherwise skip. A clear warm evening suits a rooftop bar, a sunset viewpoint or an open-air concert. A hot day suits a beach, a lake or a river trip. Propose one or two such additions per affected day, matching the user's interests, and say they come from the weather.
 
 **Weather check** (a run of this skill some days before the trip, or each morning during it):
 1. `alfred_travel_trip get` (its `warnings` already list the exposed visits), then `alfred_travel_trip forecast`.
-2. Compare: an `outdoor` visit on a day now rainy, hot or cold; a day that turned dry with only indoor plans; a booked visit (`booked` in its notes) exposed to the weather.
+2. Compare: an `outdoor` visit on a day now `wet`, `windy`, `hot` or `cold`; a day that turned dry with only indoor plans; a booked visit (`booked` in its notes) exposed to the weather.
 3. Propose the smallest fix: swap two days, move the outdoor visit to the best day left, or replace it with its backup or a weather idea. Never move a booked visit; say what is at risk instead (and whether the booking can be changed).
 4. Show only the days that change, before and after, and save with `alfred_travel_visit update` after the OK. When nothing needs to change, say so in one line.
 

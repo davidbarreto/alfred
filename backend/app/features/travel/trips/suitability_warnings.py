@@ -23,8 +23,6 @@ _SLOW_GROUP_REDUCTION = 2
 class SuitabilityLimits:
     senior_age: int
     day_effort_limit: int
-    hot_c: float
-    cold_c: float
 
 
 def _under(person: TravelerRead, age: int) -> bool:
@@ -39,17 +37,6 @@ def _when(visit: VisitRead) -> str:
     return f"{visit.visit_date:%d %b}" + (f" {visit.visit_time:%H:%M}" if visit.visit_time else "")
 
 
-def _weather_flags(day: ForecastDay | None, limits: SuitabilityLimits) -> tuple[bool, bool, bool]:
-    """(wet, hot, cold) for a day; all false without a forecast, so unknown weather never warns."""
-    if day is None:
-        return False, False, False
-    return (
-        day.rain,
-        day.max_c is not None and day.max_c >= limits.hot_c,
-        day.max_c is not None and day.max_c < limits.cold_c,
-    )
-
-
 def find_suitability_warnings(
     visits: list[VisitRead],
     people: list[TravelerRead],
@@ -59,7 +46,7 @@ def find_suitability_warnings(
     """Visits (planned and visited, missed ones ignored, undated ones skipped for the weather and day checks) that
     clash with who is going: age limits, access, effort, exposure to the day's weather, and a day that asks too much.
 
-    `weather` maps (city id, day) to the stored forecast day."""
+    `weather` maps (city id, day) to the stored forecast day, whose label and `windy` flag come from the travel settings."""
     active = [v for v in visits if v.status != "missed"]
     warnings: list[TripWarning] = []
     senior = [p for p in people if p.age_on_trip is not None and p.age_on_trip >= limits.senior_age]
@@ -98,13 +85,16 @@ def find_suitability_warnings(
                     message=f"{label} is a lot of walking, stairs or hills for {_names(tired)}",
                 ))
         if place.exposure == "outdoor" and visit.visit_date is not None:
-            wet, hot, cold = _weather_flags(weather.get((place.city.id, visit.visit_date)), limits)
+            day = weather.get((place.city.id, visit.visit_date))
+            label = day.label if day else None  # no forecast, no label: unknown weather never warns
             fragile = [p for p in people if "heat_sensitive" in p.needs or _under(p, TODDLER_AGE)]
             fragile += [p for p in senior if p not in fragile]
-            reasons = ["rain"] if wet else []
-            if fragile and hot:
+            reasons = ["rain"] if label == "wet" else []
+            if day and day.windy:
+                reasons.append("wind")
+            if fragile and label == "hot":
                 reasons.append(f"heat, hard on {_names(fragile)}")
-            if fragile and cold:
+            if fragile and label == "cold":
                 reasons.append(f"cold, hard on {_names(fragile)}")
             if reasons:
                 warnings.append(TripWarning(

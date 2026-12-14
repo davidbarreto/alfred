@@ -1,7 +1,7 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import List, Optional
 
-from sqlalchemy import CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, Time, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -65,6 +65,17 @@ class TripWeather(Base):
     min_c: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     max_c: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     precip_mm: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    feels_min_c: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    feels_max_c: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Highest rain probability (%) of the day and of 06-12, 12-18 and 18-23 local. Only forecasts have them.
+    precip_prob_max: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    precip_prob_am: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    precip_prob_pm: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    precip_prob_eve: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    wind_max_kmh: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Local times at the city.
+    sunrise: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    sunset: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
     source: Mapped[str] = mapped_column(String(16), nullable=False)
     # Local calendar date of the fetch: a row fetched today is reused all day, tomorrow's first request refreshes it.
     fetched_on: Mapped[date] = mapped_column(Date, nullable=False)

@@ -7,6 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.travel.trips.tables import TripWeather
 
 
+_UPDATED = (
+    "min_c", "max_c", "precip_mm", "feels_min_c", "feels_max_c", "precip_prob_max", "precip_prob_am", "precip_prob_pm",
+    "precip_prob_eve", "wind_max_kmh", "sunrise", "sunset", "source", "fetched_on",
+)
+
+
 class TripWeatherRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -22,7 +28,7 @@ class TripWeatherRepository:
         stmt = insert(TripWeather).values([{"trip_id": trip_id, **row} for row in rows])
         stmt = stmt.on_conflict_do_update(
             constraint="uq_travel_trip_weather_day",
-            set_={col: getattr(stmt.excluded, col) for col in ("min_c", "max_c", "precip_mm", "source", "fetched_on")}
+            set_={col: getattr(stmt.excluded, col) for col in _UPDATED}
             | {"updated_at": func.now()},
         )
         await self._session.execute(stmt)

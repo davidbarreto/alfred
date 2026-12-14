@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, computed_field, field_validator, model_va
 from app.features.location.cities.schemas import CityRef
 from app.features.travel.constants import TripStatusFilter
 from app.features.travel.legs.schemas import LegRead
+from app.features.travel.travelers.schemas import TravelerRead
 from app.features.travel.stays.schemas import StayRead
 from app.features.travel.tags.schemas import normalize_tags
 from app.features.travel.visits.schemas import VisitRead
@@ -196,6 +197,8 @@ class TripHome(BaseModel):
 class TripDetail(TripRead):
     legs: list[LegRead]
     stays: list[StayRead]
+    # Who is going (the structured list; `travelers` above is the free text).
+    people: list[TravelerRead] = []
     timeline: list[TimelineItem]
     leave_home_at: datetime | None = None
     visits: list[VisitRead] = []

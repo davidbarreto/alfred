@@ -25,6 +25,7 @@ _GROUP_LABELS = {
     "travel_trip": "Travel: trips",
     "travel_leg": "Travel: legs",
     "travel_stay": "Travel: stays",
+    "travel_traveler": "Travel: travellers",
     "travel_visit": "Travel: visits",
     "travel_link": "Travel: links",
 }

@@ -472,6 +472,7 @@ class TestLegFormCities:
 
 class TestWrites:
     @pytest.mark.parametrize("path,api_path", [("/travel/trips", "/travel/trips"), ("/travel/legs", "/travel/legs"),
+                                               ("/travel/travelers", "/travel/travelers"),
                                                ("/travel/stays", "/travel/stays"), ("/travel/places", "/travel/places")])
     def test_post_is_proxied(self, client, mock_api, path, api_path):
         mock_api["post"].return_value = {"id": 5}
@@ -479,13 +480,13 @@ class TestWrites:
         assert resp.status_code == 200 and resp.json() == {"id": 5}
         mock_api["post"].assert_awaited_once_with(api_path, json={"name": "x"})
 
-    @pytest.mark.parametrize("kind", ["trips", "legs", "stays"])
+    @pytest.mark.parametrize("kind", ["trips", "legs", "stays", "travelers"])
     def test_patch_is_proxied(self, client, mock_api, kind):
         mock_api["patch"].return_value = {"id": 5}
         assert client.patch(f"/travel/{kind}/5", json={"notes": "n"}).status_code == 200
         mock_api["patch"].assert_awaited_once_with(f"/travel/{kind}/5", json={"notes": "n"})
 
-    @pytest.mark.parametrize("kind", ["trips", "legs", "stays"])
+    @pytest.mark.parametrize("kind", ["trips", "legs", "stays", "travelers"])
     def test_delete_is_proxied(self, client, mock_api, kind):
         mock_api["delete"].return_value = None
         assert client.delete(f"/travel/{kind}/5").status_code == 200
@@ -909,9 +910,27 @@ class TestTripPageLayout:
 
     def test_section_bar_links_the_main_sections(self, client, mock_api):
         html = self._html(client, mock_api)
-        for anchor in ("#timeline-card", "#itinerary", "#legs", "#stays"):
+        for anchor in ("#timeline-card", "#itinerary", "#travelers", "#legs", "#stays"):
             assert f'href="{anchor}"' in html
         assert 'id="legs"' in html and 'id="stays"' in html
+
+    def test_travellers_card_lists_people_with_age_and_needs_and_has_the_editor(self, client, mock_api):
+        people = [
+            {"id": 3, "trip_id": 1, "label": "grandmother", "age": None, "birth_year": 1950, "age_on_trip": 76,
+             "needs": ["no_stairs", "heat_sensitive"]},
+            {"id": 4, "trip_id": 1, "label": "child", "age": None, "birth_year": None, "age_on_trip": None, "needs": []},
+        ]
+        html = self._html(client, mock_api, people=people)
+        assert 'id="traveler-3"' in html and "grandmother" in html and "76 y" in html
+        assert "no stairs" in html and "heat sensitive" in html
+        assert 'id="traveler-4"' in html and "</i> child" in html
+        assert 'id="traveler-dialog"' in html and 'id="add-traveler"' in html
+        assert 'name="need" value="wheelchair"' in html and 'name="need" value="no_heights"' in html
+        assert 'data-url="/travel/travelers/3"' in html
+
+    def test_travellers_card_says_so_when_nobody_is_added(self, client, mock_api):
+        html = self._html(client, mock_api)
+        assert 'id="travelers"' in html and "Nobody added yet" in html
 
     def test_ongoing_trip_gets_a_primary_today_button_and_a_day_counter(self, client, mock_api, monkeypatch):
         monkeypatch.setattr("app.routes.travel.local_today", lambda: date(2026, 12, 19))

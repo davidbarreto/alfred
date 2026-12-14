@@ -14,6 +14,7 @@ from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
 from app.features.travel.places.schemas import TravelPlaceCreate, TravelPlaceRead
 from app.features.location.errors import LocationConflictError
 from app.features.travel.stays.schemas import StayCreate, StayRead
+from app.features.travel.travelers.schemas import TravelerCreate, TravelerRead, TravelerUpdate
 from app.features.travel.transaction_links.schemas import Cost, LinkedTransactions, TripCosts
 from app.features.travel.transaction_links.service import TransferNotLinkableError
 from app.features.travel.trips.schemas import TripCreate, TripDetail, TripRead
@@ -64,7 +65,7 @@ def _visit(id=11, status="planned", grade=None):
 @pytest.fixture
 def services():
     s = TravelServices(
-        trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
+        trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), travelers=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
         links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), forecast=AsyncMock(), base_places=AsyncMock(), cities=AsyncMock(),
         insights=AsyncMock(), snooze=AsyncMock(),
     )
@@ -637,3 +638,89 @@ class TestNote:
         with pytest.raises(HTTPException) as exc:
             await run("travel_visit", "note", {"text": "x"}, noted)
         assert exc.value.status_code == 404
+
+
+def _traveler(id=1, label="child", age=None, birth_year=None, needs=()):
+    return TravelerRead(
+        id=id, trip_id=1, label=label, age=age, birth_year=birth_year, age_on_trip=age, needs=list(needs),
+        created_at=NOW, updated_at=NOW,
+    )
+
+
+class TestTravelers:
+    async def test_add_finds_the_trip_and_parses_the_needs(self, services):
+        services.trips.get_trip.return_value = _trip()
+        services.travelers.create_traveler.return_value = _traveler()
+        result = await run("travel_traveler", "add", {
+            "trip": "1", "label": "grandmother Ana", "birth_year": "1950", "needs": "no_stairs, Wheelchair",
+        }, services)
+        data: TravelerCreate = services.travelers.create_traveler.await_args.args[0]
+        assert (data.trip_id, data.label, data.birth_year, data.age) == (1, "grandmother Ana", 1950, None)
+        assert data.needs == ["wheelchair", "no_stairs"]
+        assert result["id"] == 1
+
+    async def test_add_with_age_and_birth_year_is_a_400(self, services):
+        services.trips.get_trip.return_value = _trip()
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "add", {"trip": "1", "label": "child", "age": "5", "birth_year": "2020"}, services)
+        assert exc.value.status_code == 400
+
+    async def test_add_with_an_unknown_need_is_a_400(self, services):
+        services.trips.get_trip.return_value = _trip()
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "add", {"trip": "1", "label": "child", "needs": "jetpack"}, services)
+        assert exc.value.status_code == 400
+
+    async def test_add_with_a_bad_age_is_a_400(self, services):
+        services.trips.get_trip.return_value = _trip()
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "add", {"trip": "1", "label": "child", "age": "five"}, services)
+        assert exc.value.status_code == 400 and "age" in exc.value.detail
+
+    async def test_add_without_a_trip_is_a_400(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "add", {"label": "child"}, services)
+        assert exc.value.status_code == 400
+
+    async def test_list(self, services):
+        services.trips.get_trip.return_value = _trip()
+        services.travelers.get_travelers.return_value = [_traveler(age=4, needs=["stroller"])]
+        result = await run("travel_traveler", "list", {"trip": "1"}, services)
+        assert result == {"trip_id": 1, "count": 1, "travelers": [{
+            "id": 1, "label": "child", "age_on_trip": 4, "age": 4, "birth_year": None, "needs": ["stroller"],
+        }]}
+
+    async def test_update_clears_with_empty_values(self, services):
+        services.travelers.update_traveler.return_value = _traveler()
+        await run("travel_traveler", "update", {"id": "1", "age": "", "needs": ""}, services)
+        data: TravelerUpdate = services.travelers.update_traveler.await_args.args[1]
+        assert data.model_dump(exclude_unset=True) == {"age": None, "needs": []}
+
+    async def test_update_without_fields_is_a_400(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "update", {"id": "1"}, services)
+        assert exc.value.status_code == 400
+
+    async def test_update_unknown_is_a_404(self, services):
+        services.travelers.update_traveler.return_value = None
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "update", {"id": "9", "label": "x"}, services)
+        assert exc.value.status_code == 404
+
+    async def test_delete(self, services):
+        services.travelers.delete_traveler.return_value = True
+        assert (await run("travel_traveler", "delete", {"id": "1"}, services))["message"] == "Traveller 1 deleted"
+        services.travelers.delete_traveler.return_value = False
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_traveler", "delete", {"id": "1"}, services)
+        assert exc.value.status_code == 404
+
+    async def test_trip_get_lists_the_people(self, services):
+        services.trips.get_trip.return_value = _trip()
+        services.trips.get_trip_detail.return_value = TripDetail(
+            **_trip().model_dump(exclude={"status"}), legs=[], stays=[], timeline=[], warnings=[],
+            people=[_traveler(age=4)],
+        )
+        services.links.get_trip_costs.return_value = None
+        result = await run("travel_trip", "get", {"trip": "1"}, services)
+        assert result["people"][0]["label"] == "child"

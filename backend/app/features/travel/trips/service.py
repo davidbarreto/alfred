@@ -8,6 +8,8 @@ from app.features.organizer.calendar_events.service import CalendarEventService
 from app.features.travel.checklist.service import ChecklistService
 from app.features.travel.legs.repository import LegRepository
 from app.features.travel.legs.schemas import LegRead
+from app.features.travel.travelers.repository import TravelerRepository
+from app.features.travel.travelers.schemas import TravelerRead, age_on_trip
 from app.features.travel.notes_index import LEG_NOTE, TRIP_NOTE, WEB_LINK_NOTE, TravelNoteIndex
 from app.features.travel.settings_service import TravelSettingsService
 from app.features.travel.stays.repository import StayRepository
@@ -50,6 +52,7 @@ class TripService:
         self._city_repo = CityRepository(session)
         self._tag_repo = TravelTagRepository(session)
         self._leg_repo = LegRepository(session)
+        self._traveler_repo = TravelerRepository(session)
         self._stay_repo = StayRepository(session)
         self._visit_repo = VisitRepository(session)
         self._link_repo = TransactionLinkRepository(session)
@@ -90,6 +93,9 @@ class TripService:
             return None
         legs = [LegRead.model_validate(leg) for leg in await self._leg_repo.get_legs(trip_id)]
         stays = [StayRead.model_validate(s) for s in await self._stay_repo.get_stays(trip_id)]
+        people = [TravelerRead.model_validate(t) for t in await self._traveler_repo.get_travelers(trip_id)]
+        for person in people:
+            person.age_on_trip = age_on_trip(person.age, person.birth_year, trip.start_date)
         visits = [VisitRead.model_validate(v) for v in await self._visit_repo.get_trip_visits(trip_id)]
         all_visits = visits
         # Once the trip is over, what stayed planned or missed is noise unless the user asks to see it.
@@ -130,6 +136,7 @@ class TripService:
             **TripRead.model_validate(trip).model_dump(exclude={"status"}),
             legs=legs,
             stays=stays,
+            people=people,
             timeline=build_timeline(legs, stays, leave_at, home.address, warnings),
             warnings=warnings,
             leave_home_at=leave_at,

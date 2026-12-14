@@ -11,7 +11,7 @@ from app.features.core.embeddings.user_context import USER_CONTEXT_SOURCE_TYPES
 from app.features.travel.notes_index import NOTE_SOURCE_TYPES, TravelNoteIndex, note_text
 from unittest.mock import AsyncMock, MagicMock
 
-_TRAVEL_GROUPS = ("travel_trip", "travel_leg", "travel_stay", "travel_visit", "travel_link")
+_TRAVEL_GROUPS = ("travel_trip", "travel_leg", "travel_stay", "travel_traveler", "travel_visit", "travel_link")
 
 
 class TestRegistry:
@@ -34,7 +34,7 @@ class TestRegistry:
 
     @pytest.mark.parametrize("alias,group,action", [
         ("/trips", "travel_trip", "list"), ("/trip", "travel_trip", "get"), ("/tripadd", "travel_trip", "add"),
-        ("/tripweather", "travel_trip", "forecast"),
+        ("/tripweather", "travel_trip", "forecast"), ("/traveleradd", "travel_traveler", "add"), ("/travelers", "travel_traveler", "list"),
         ("/legadd", "travel_leg", "add"), ("/stayadd", "travel_stay", "add"),
         ("/places", "place", "list"), ("/place", "place", "show"), ("/placegrade", "place", "grade"), ("/visitadd", "travel_visit", "add"), ("/visited", "travel_visit", "visited"),
         ("/missed", "travel_visit", "missed"), ("/leglink", "travel_leg", "link"), ("/linkadd", "travel_link", "add"),

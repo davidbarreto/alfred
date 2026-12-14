@@ -75,6 +75,8 @@ def trips():
     svc._city_repo.get_city.return_value = None
     svc._tag_repo = AsyncMock()
     svc._leg_repo = AsyncMock()
+    svc._traveler_repo = AsyncMock()
+    svc._traveler_repo.get_travelers.return_value = []
     svc._stay_repo = AsyncMock()
     svc._visit_repo = AsyncMock()
     svc._visit_repo.get_trip_visits.return_value = []

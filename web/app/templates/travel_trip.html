@@ -116,6 +116,7 @@
   <nav class="trip-nav scroll-row" aria-label="Trip sections">
     <a href="#timeline-card"><i class="ti ti-timeline"></i> Timeline</a>
     <a href="#itinerary"><i class="ti ti-map-2"></i> Itinerary</a>
+    <a href="#travelers"><i class="ti ti-users"></i> Travellers</a>
     <a href="#legs"><i class="ti ti-plane"></i> Legs</a>
     <a href="#stays"><i class="ti ti-bed"></i> Stays</a>
     {% if forecast and forecast.mode != 'none' %}<a href="#forecast"><i class="ti ti-cloud"></i> Weather</a>{% endif %}
@@ -162,6 +163,31 @@
       </div>
       {% else %}
       <p class="text-sm text-gray-400">Nothing planned. Add museums, restaurants and activities as planned visits, with or without a day.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card bg-white trip-section" id="travelers">
+    <div class="card-body p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-900">Travellers <span class="text-xs font-normal text-gray-400">{{ trip.people|length }}</span></h2>
+        <button class="btn btn-xs btn-outline" id="add-traveler"><i class="ti ti-plus"></i> Add traveller</button>
+      </div>
+      {% for person in trip.people %}
+      <div class="detail-row trip-row text-sm" id="traveler-{{ person.id }}">
+        <div class="space-y-0.5">
+          <p class="text-gray-900"><i class="ti ti-user text-gray-400"></i> {{ person.label }}{% if person.age_on_trip is not none %} <span class="text-xs text-gray-500">{{ person.age_on_trip }} y</span>{% endif %}</p>
+          {% if person.needs %}<p class="text-xs text-gray-500">{% for need in person.needs %}<span class="badge badge-ghost badge-sm mr-1">{{ need | replace('_', ' ') }}</span>{% endfor %}</p>{% endif %}
+        </div>
+        <div class="trip-row-actions">
+          {% call row_menu() %}
+          <button class="edit-traveler" data-item="{{ person | tojson | forceescape }}"><i class="ti ti-pencil"></i> Edit</button>
+          <button class="delete-item row-menu-danger" data-url="/travel/travelers/{{ person.id }}"><i class="ti ti-trash"></i> Delete</button>
+          {% endcall %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-sm text-gray-400">Nobody added yet. Who travels (and what they need) is checked against the places in the itinerary.</p>
       {% endfor %}
     </div>
   </div>
@@ -437,6 +463,27 @@
   </dialog>
 
   <datalist id="zone-options">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist>
+
+  <dialog id="traveler-dialog" class="modal">
+    <form method="dialog" class="modal-box max-w-md space-y-3" id="traveler-form">
+      <h3 class="text-sm font-semibold" id="traveler-title">Add traveller</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="space-y-1 col-span-2"><span class="block text-xs text-gray-500">Who (child, grandmother... a name is not needed)</span><input name="label" required maxlength="100" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Age on the trip</span><input name="age" type="number" min="0" max="120" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">or year of birth</span><input name="birth_year" type="number" min="1900" max="2100" class="input input-sm input-bordered w-full"></label>
+      </div>
+      <fieldset class="space-y-1"><legend class="block text-xs text-gray-500">Needs</legend>
+        <div class="flex flex-wrap gap-x-4 gap-y-1">
+          {% for need in traveler_needs %}<label class="flex items-center gap-1 text-sm"><input type="checkbox" name="need" value="{{ need }}" class="checkbox checkbox-xs"> {{ need | replace('_', ' ') }}</label>{% endfor %}
+        </div>
+      </fieldset>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="btn btn-sm btn-outline">Save</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-close>Cancel</button>
+        <span class="text-xs text-red-600 form-error"></span>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="leg-dialog" class="modal">
     <form method="dialog" class="modal-box max-w-xl space-y-3" id="leg-form">
@@ -719,6 +766,49 @@ document.querySelectorAll('.delete-item').forEach((button) => button.addEventLis
 document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
 
 const LOCAL = (iso) => (iso || '').slice(0, 16);
+
+// ---- travellers ----
+const travelerDialog = document.getElementById('traveler-dialog');
+const travelerForm = document.getElementById('traveler-form');
+let editingTraveler = null;
+
+function openTraveler(person) {
+  editingTraveler = person;
+  travelerForm.reset();
+  travelerForm.querySelector('.form-error').textContent = '';
+  document.getElementById('traveler-title').textContent = person ? 'Edit traveller' : 'Add traveller';
+  if (person) {
+    travelerForm.elements.label.value = person.label;
+    travelerForm.elements.age.value = person.birth_year ? '' : (person.age ?? '');
+    travelerForm.elements.birth_year.value = person.birth_year ?? '';
+    travelerForm.querySelectorAll('[name=need]').forEach((box) => { box.checked = person.needs.includes(box.value); });
+  }
+  travelerDialog.showModal();
+}
+document.getElementById('add-traveler').addEventListener('click', () => openTraveler(null));
+document.querySelectorAll('.edit-traveler').forEach((b) => b.addEventListener('click', () => openTraveler(JSON.parse(b.dataset.item))));
+
+travelerForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const number = (name) => (travelerForm.elements[name].value === '' ? null : Number(travelerForm.elements[name].value));
+  const body = {
+    label: travelerForm.elements.label.value.trim(),
+    needs: [...travelerForm.querySelectorAll('[name=need]:checked')].map((box) => box.value),
+  };
+  // Only one of age and birth year is sent when one is filled; on edit an empty pair clears both.
+  const age = number('age');
+  const birthYear = number('birth_year');
+  if (age !== null && birthYear !== null) { travelerForm.querySelector('.form-error').textContent = 'Give an age or a year of birth, not both.'; return; }
+  if (age !== null || !editingTraveler) body.age = age;
+  if (birthYear !== null || !editingTraveler) body.birth_year = birthYear;
+  if (editingTraveler && age === null && birthYear === null) { body.age = null; body.birth_year = null; }
+  if (!editingTraveler) body.trip_id = TRIP_ID;
+  const { ok, data } = editingTraveler
+    ? await send('PATCH', `/travel/travelers/${editingTraveler.id}`, body)
+    : await send('POST', '/travel/travelers', body);
+  if (!ok) { travelerForm.querySelector('.form-error').textContent = data.error || 'Something went wrong.'; return; }
+  location.reload();
+});
 
 // ---- legs ----
 const legDialog = document.getElementById('leg-dialog');

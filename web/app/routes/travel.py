@@ -22,6 +22,7 @@ _STATUSES = {"current": "Upcoming & ongoing", "upcoming": "Upcoming", "ongoing":
 _WARNING_PREVIEW = 5
 _PLACE_KINDS = ["hotel", "restaurant", "cafe", "activity", "museum", "attraction", "shop", "other"]
 _LEG_MODES = ["flight", "train", "bus", "ferry", "car", "other"]
+_TRAVELER_NEEDS = ["wheelchair", "stroller", "limited_walking", "no_stairs", "heat_sensitive", "no_heights"]
 # Suggestions for the time zone fields; any IANA name can still be typed.
 _ZONES = [
     "Europe/Lisbon", "Europe/London", "Europe/Madrid", "Europe/Paris", "Europe/Berlin", "Europe/Rome",
@@ -339,6 +340,23 @@ async def update_trip(trip_id: int, request: Request):
 @router.delete("/trips/{trip_id}")
 async def delete_trip(trip_id: int):
     return await forward(api.delete(f"/travel/trips/{trip_id}"), "Could not delete the trip.")
+
+
+@router.post("/travelers")
+async def create_traveler(request: Request):
+    return await forward(api.post("/travel/travelers", json=await request.json()), "Could not add the traveller.")
+
+
+@router.patch("/travelers/{traveler_id}")
+async def update_traveler(traveler_id: int, request: Request):
+    return await forward(
+        api.patch(f"/travel/travelers/{traveler_id}", json=await request.json()), "Could not update the traveller.",
+    )
+
+
+@router.delete("/travelers/{traveler_id}")
+async def delete_traveler(traveler_id: int):
+    return await forward(api.delete(f"/travel/travelers/{traveler_id}"), "Could not delete the traveller.")
 
 
 @router.post("/legs")
@@ -805,6 +823,7 @@ async def trip_page(trip_id: int, request: Request):
         "places": places,
         "place_kinds": _PLACE_KINDS,
         "leg_modes": _LEG_MODES,
+        "traveler_needs": _TRAVELER_NEEDS,
         "zones": _ZONES,
         "default_zone": get_settings().timezone,
     })

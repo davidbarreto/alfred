@@ -26,6 +26,8 @@ from app.features.travel.places.schemas import TravelPlaceCreate, TravelPlaceRea
 from app.features.travel.places.service import TravelPlaceService
 from app.features.travel.stays.schemas import StayCreate, StayRead, StayUpdate
 from app.features.travel.stays.service import StayService
+from app.features.travel.travelers.schemas import TravelerCreate, TravelerRead, TravelerUpdate
+from app.features.travel.travelers.service import TravelerService
 from app.features.travel.transaction_links.schemas import ApplyTripTagsItem
 from app.features.travel.transaction_links.service import TransactionLinkService, TransferNotLinkableError
 from app.features.travel.trips.forecast_service import TripForecastService
@@ -43,6 +45,7 @@ class TravelServices:
     trips: TripService
     legs: LegService
     stays: StayService
+    travelers: TravelerService
     places: TravelPlaceService
     visits: VisitService
     links: TransactionLinkService
@@ -170,6 +173,13 @@ def _trip_summary(trip: TripRead) -> dict[str, Any]:
         "id": trip.id, "name": trip.name, "start_date": trip.start_date.isoformat(), "end_date": trip.end_date.isoformat(),
         "status": trip.status, "travelers": trip.travelers, "tags": trip.tags,
         "photo_album_url": trip.photo_album_url,
+    }
+
+
+def _traveler_summary(person: TravelerRead) -> dict[str, Any]:
+    return {
+        "id": person.id, "label": person.label, "age_on_trip": person.age_on_trip, "age": person.age,
+        "birth_year": person.birth_year, "needs": person.needs,
     }
 
 
@@ -305,7 +315,7 @@ async def _web_link(command: str, arguments: dict[str, Any], services: TravelSer
 async def handle_travel(cmd_type: str, command: str, arguments: dict[str, Any], services: TravelServices) -> Any:
     logger.debug("handle_travel: %s.%s args_keys=%s", cmd_type, command, list(arguments.keys()))
     handlers = {
-        "travel_trip": _trip, "travel_leg": _leg, "travel_stay": _stay, "travel_visit": _visit,
+        "travel_trip": _trip, "travel_leg": _leg, "travel_stay": _stay, "travel_traveler": _traveler, "travel_visit": _visit,
         "travel_link": _web_link,
     }
     handler = handlers.get(cmd_type)
@@ -377,6 +387,7 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
             "checklist_note_id": detail.checklist_note_id,
             "legs": [_leg_summary(leg) for leg in detail.legs],
             "stays": [_stay_summary(s) for s in detail.stays],
+            "people": [_traveler_summary(p) for p in detail.people],
             "visits": [_visit_summary(v) for v in detail.visits],
             "hidden_visits": detail.hidden_visit_count,
             "leave_home_at": detail.leave_home_at.isoformat() if detail.leave_home_at else None,
@@ -507,6 +518,51 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
         }
 
     raise _bad_request(f"Unknown trip command: {command}")
+
+
+async def _traveler(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:
+    fields: dict[str, Any] = {}
+    for key in ("age", "birth_year"):
+        if key in arguments:
+            fields[key] = parse_int(arguments[key], key)
+    if "needs" in arguments:
+        fields["needs"] = [n.strip().lower() for n in (_text(arguments, "needs") or "").split(",") if n.strip()]
+
+    if command == "list":
+        ref = _text(arguments, "trip")
+        if not ref:
+            raise _bad_request("trip is required")
+        trip = await _find_trip(services, ref)
+        people = await services.travelers.get_travelers(trip.id)
+        return {"trip_id": trip.id, "count": len(people), "travelers": [_traveler_summary(p) for p in people]}
+
+    if command == "add":
+        ref = _text(arguments, "trip")
+        if not ref:
+            raise _bad_request("trip is required")
+        trip = await _find_trip(services, ref)
+        data = build_model(TravelerCreate, trip_id=trip.id, label=_text(arguments, "label"), **fields)
+        person = await services.travelers.create_traveler(data)
+        return {"id": person.id, "message": f"Traveller {person.label} added to trip {trip.id}"}
+
+    if command == "update":
+        person_id = require_int(arguments, "id")
+        if "label" in arguments:
+            fields["label"] = _text(arguments, "label")
+        if not fields:
+            raise _bad_request("Nothing to update")
+        person = await services.travelers.update_traveler(person_id, build_model(TravelerUpdate, **fields))
+        if person is None:
+            raise _not_found("Traveller", person_id)
+        return {"id": person.id, "message": f"Traveller {person.id} updated"}
+
+    if command == "delete":
+        person_id = require_int(arguments, "id")
+        if not await services.travelers.delete_traveler(person_id):
+            raise _not_found("Traveller", person_id)
+        return {"message": f"Traveller {person_id} deleted"}
+
+    raise _bad_request(f"Unknown traveller command: {command}")
 
 
 async def _leg(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:

@@ -390,6 +390,13 @@ _LEG_OVERVIEW = (
     "arrives_tz), so both zones are required. from_code/to_code are IATA airport codes; ref is the booking code (PNR), "
     "url the booking link. " + _TRAVEL_FORMATS
 )
+_TRAVELER_OVERVIEW = (
+    "A traveller is one person on a trip: label is free text (child, grandmother; a name is never required), age is "
+    "the age on the trip or birth_year the year of birth (then the age is worked out on the trip's start date; give one "
+    "of them, not both; an empty value clears it). needs is a comma-separated list of wheelchair, stroller, "
+    "limited_walking, no_stairs, heat_sensitive, no_heights; sending needs replaces the list, an empty value clears it. "
+    "trip is an id, a name or next. The trip's free-text travelers field stays for display: fill both."
+)
 _STAY_OVERVIEW = (
     "A stay is a lodging period. Give place (an existing place, id or name) or hotel (a name, with optional city/country/"
     "maps_url, reused if a place with that name and city exists; a new hotel goes in city and country, or the home "
@@ -426,6 +433,7 @@ LEG_FLAGS = {
     "--carrier": "carrier", "--number": "number", "--ref": "booking_ref", "--url": "booking_url", "--seat": "seat",
     "--notes": "notes",
 }
+TRAVELER_FLAGS = {"--age": "age", "--birth-year": "birth_year", "--needs": "needs"}
 STAY_FLAGS = {
     "--place": "place", "--hotel": "hotel", "--city": "city", "--country": "country", "--maps-url": "maps_url",
     "--check-in": "check_in", "--check-out": "check_out", "--tz": "tz", "--ref": "booking_ref", "--url": "booking_url",
@@ -1837,6 +1845,39 @@ COMMAND_DEFINITIONS = {
             "flags": {},
             "requires_args": True,
             "arg_keys": ["id", "transaction_id"],
+        },
+    },
+    "travel_traveler": {
+        "list": {
+            "description": "Who travels on a trip (by id, name or next): label, age on the trip, needs",
+            "details": _TRAVELER_OVERVIEW,
+            "aliases": ["/travelers"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["trip"],
+        },
+        "add": {
+            "description": "Add a traveller to a trip: trip, then a label (child, grandmother); --age or --birth-year, --needs",
+            "details": _TRAVELER_OVERVIEW,
+            "aliases": ["/traveleradd"],
+            "flags": TRAVELER_FLAGS,
+            "requires_args": True,
+            "arg_keys": ["trip", "label"],
+        },
+        "update": {
+            "description": "Update a traveller by ID (label, age, birth year, needs)",
+            "details": _TRAVELER_OVERVIEW,
+            "aliases": ["/travelerupdate"],
+            "flags": {**TRAVELER_FLAGS, "--label": "label"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "delete": {
+            "description": "Delete a traveller by ID",
+            "aliases": ["/travelerdelete"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
         },
     },
     "travel_stay": {

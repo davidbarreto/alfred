@@ -19,6 +19,10 @@ CITY_STATUS_GROUPS: dict[str, frozenset[str]] = {
 }
 CityStatusFilter: TypeAlias = Literal["visited", "planned", "passed", "all"]
 
+# What a traveller needs from a place (docs/modules/travel.md); the order here is the order they are stored and shown in.
+TRAVELER_NEEDS = ("wheelchair", "stroller", "limited_walking", "no_stairs", "heat_sensitive", "no_heights")
+TravelerNeed: TypeAlias = Literal["wheelchair", "stroller", "limited_walking", "no_stairs", "heat_sensitive", "no_heights"]
+
 WEB_LINK_KINDS = ("website", "instagram", "tiktok", "video", "article", "map", "booking", "other")
 WebLinkKind: TypeAlias = Literal["website", "instagram", "tiktok", "video", "article", "map", "booking", "other"]
 

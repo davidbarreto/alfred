@@ -157,6 +157,7 @@ from app.features.travel.cities.hooks import TravelLocationHooks
 from app.features.travel.cities.service import TravelCityService
 from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.legs.service import LegService
+from app.features.travel.travelers.service import TravelerService
 from app.features.travel.transaction_links.service import TransactionLinkService
 from app.features.travel.places.hooks import TravelPlaceHooks
 from app.features.travel.places.service import TravelPlaceService
@@ -816,6 +817,9 @@ def get_trip_service(session: AsyncSession = Depends(get_session)) -> TripServic
 def get_leg_service(session: AsyncSession = Depends(get_session)) -> LegService:
     return LegService(session, EmbeddingService(session, get_embedding_provider()))
 
+def get_traveler_service(session: AsyncSession = Depends(get_session)) -> TravelerService:
+    return TravelerService(session)
+
 def get_stay_service(session: AsyncSession = Depends(get_session)) -> StayService:
     return StayService(session, EmbeddingService(session, get_embedding_provider()))
 
@@ -894,6 +898,7 @@ def get_calendar_import_service(session: AsyncSession = Depends(get_session)) ->
 def get_travel_services(session: AsyncSession = Depends(get_session)) -> TravelServices:
     return TravelServices(
         trips=get_trip_service(session), legs=get_leg_service(session), stays=get_stay_service(session),
+        travelers=get_traveler_service(session),
         places=get_travel_place_service(session), base_places=get_place_service(session),
         visits=get_visit_service(session),
         links=TransactionLinkService(session), default_tags=TripDefaultTagService(session),
@@ -1078,6 +1083,7 @@ MetricTagServiceDep = Annotated[MetricTagService, Depends(get_metric_tag_service
 TripServiceDep = Annotated[TripService, Depends(get_trip_service)]
 LegServiceDep = Annotated[LegService, Depends(get_leg_service)]
 StayServiceDep = Annotated[StayService, Depends(get_stay_service)]
+TravelerServiceDep = Annotated[TravelerService, Depends(get_traveler_service)]
 PlaceServiceDep = Annotated[PlaceService, Depends(get_place_service)]
 TravelPlaceServiceDep = Annotated[TravelPlaceService, Depends(get_travel_place_service)]
 CityServiceDep = Annotated[CityService, Depends(get_city_service)]

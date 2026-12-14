@@ -663,6 +663,374 @@
       }
     },
     {
+      "name": "16a - Add A Traveller By Year Of Birth",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "const j = pm.response.json();",
+              "pm.test('Age is worked out on the start date', () => pm.expect(j.age_on_trip).to.eql(2031 - 1950));",
+              "pm.test('Needs come back in the fixed order', () => pm.expect(j.needs).to.eql(['wheelchair','no_stairs']));",
+              "pm.environment.set('travel_traveler_id', j.id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trip_id\": \"{{travel_trip_id}}\",\n  \"label\": \"grandmother\",\n  \"birth_year\": 1950,\n  \"needs\": [\n    \"no_stairs\",\n    \"wheelchair\",\n    \"no_stairs\"\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "16b - Add A Traveller With Age And Birth Year (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trip_id\": \"{{travel_trip_id}}\",\n  \"label\": \"child\",\n  \"age\": 5,\n  \"birth_year\": 2026\n}"
+        }
+      }
+    },
+    {
+      "name": "16c - Add A Traveller With An Unknown Need (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trip_id\": \"{{travel_trip_id}}\",\n  \"label\": \"child\",\n  \"needs\": [\n    \"jetpack\"\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "16d - Add A Traveller To An Unknown Trip (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trip_id\": 999999999,\n  \"label\": \"child\"\n}"
+        }
+      }
+    },
+    {
+      "name": "16e - Set An Age Replaces The Birth Year",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Age set, birth year cleared', () => { pm.expect(j.age).to.eql(70); pm.expect(j.birth_year).to.eql(null); pm.expect(j.age_on_trip).to.eql(70); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers/{{travel_traveler_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers",
+            "{{travel_traveler_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"age\": 70,\n  \"needs\": [\n    \"limited_walking\"\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "16f - List The Trip's Travellers",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('One traveller with the new needs', () => { pm.expect(j.length).to.eql(1); pm.expect(j[0].needs).to.eql(['limited_walking']); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}/travelers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "{{travel_trip_id}}",
+            "travelers"
+          ]
+        }
+      }
+    },
+    {
+      "name": "16g - Trip Detail Carries The People",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('people', () => { pm.expect(j.people.length).to.eql(1); pm.expect(j.people[0].label).to.eql('grandmother'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/{{travel_trip_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "{{travel_trip_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "16h - List Travellers Of An Unknown Trip (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/999999999/travelers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "999999999",
+            "travelers"
+          ]
+        }
+      }
+    },
+    {
+      "name": "16i - Delete The Traveller",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers/{{travel_traveler_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers",
+            "{{travel_traveler_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "16j - Get The Deleted Traveller (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/travelers/{{travel_traveler_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "travelers",
+            "{{travel_traveler_id}}"
+          ]
+        }
+      }
+    },
+    {
       "name": "17 - Delete Place In Use",
       "event": [
         {

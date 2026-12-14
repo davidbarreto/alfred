@@ -130,6 +130,7 @@ from app.api.routes.travel.legs import router as travel_legs_router
 from app.api.routes.travel.places import router as travel_places_router
 from app.api.routes.travel.settings import router as travel_settings_router
 from app.api.routes.travel.stays import router as travel_stays_router
+from app.api.routes.travel.travelers import router as travel_travelers_router
 from app.api.routes.travel.tags import router as travel_tags_router
 from app.api.routes.travel.transactions import router as travel_transactions_router
 from app.api.routes.travel.trips import router as travel_trips_router
@@ -286,6 +287,7 @@ app.include_router(travel_checklist_router)
 app.include_router(travel_trips_router)
 app.include_router(travel_legs_router)
 app.include_router(travel_stays_router)
+app.include_router(travel_travelers_router)
 app.include_router(travel_visits_router)
 app.include_router(travel_places_router)
 app.include_router(travel_cities_router)

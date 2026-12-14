@@ -35,7 +35,7 @@ class ChatSettingsUpdate(BaseModel):
         unit="messages", group="Chat replies", advanced=True, ge=0, le=50,
     )
     memory_limit: int | None = setting(
-        "Memories per reply", "Memories, notes and tasks found by meaning and added to the reply's context.",
+        "Memories per reply", "Memories, notes, tasks and travel notes found by meaning and added to the reply's context.",
         unit="items", group="Chat replies", advanced=True, ge=0, le=20,
     )
     memory_threshold: float | None = setting(

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 
+from app.features.core.embeddings.user_context import USER_CONTEXT_SOURCE_TYPES
 from app.features.core.chat_settings.schemas import ChatSettingsRead
 from app.features.core.chats.schemas import ChatRequest
 from app.features.core.chats.service import (
@@ -194,7 +195,7 @@ class TestChatServiceResponse:
 
         assert llm_provider.complete.call_args.kwargs["temperature"] == 0.9
         assert message_service.list.call_args.args[0].limit == 4
-        assert embedding_service.search.call_args.args[0].limit == 2
+        assert embedding_service.search.call_args.args[0].limit == 4  # headroom for note + title pairs
 
     async def test_uses_last_user_message_as_agent_input(self):
         service, llm_provider, _, message_service, _ = _make_service()
@@ -276,7 +277,25 @@ class TestChatServiceMemorySearch:
         await service.chat(ChatRequest(session_id=1))
         req = embedding_service.search.call_args[0][0]
         assert req.query == "what did I note about bread?"
-        assert set(req.source_types) == {"memory", "note", "task"}
+        assert req.source_types == USER_CONTEXT_SOURCE_TYPES
+
+    async def test_reply_context_collapses_a_note_and_its_title_hit(self):
+        service, llm_provider, embedding_service, message_service, _ = _make_service()
+        message_service.list.return_value = [_make_message("bread?")]
+        embedding_service.search = AsyncMock(return_value=[
+            MagicMock(source_type="note_title", source_id=7, content="Bread", similarity=0.9),
+            MagicMock(source_type="stay_note", source_id=2, content="Stay at Hotel Example: bakery", similarity=0.8),
+        ])
+        service._note_service = AsyncMock()
+        note = MagicMock(content="hydrate to 70%")
+        note.title = "Bread"
+        service._note_service.get_note.return_value = note
+
+        await service.chat(ChatRequest(session_id=1))
+
+        system = llm_provider.complete.call_args.kwargs["system"]
+        assert "- [note] Bread: hydrate to 70%" in system
+        assert "- [stay_note] Stay at Hotel Example: bakery" in system
 
     async def test_empty_memories_still_works(self):
         service, _, embedding_service, message_service, _ = _make_service("ok")

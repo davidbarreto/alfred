@@ -6,7 +6,7 @@ Loaded from `SKILL.md` when the user asks for feedback on their planning, priori
 
 - **Facts come from Alfred.** Never invent a figure. Each finding names its numbers and their period ("gym: 5 logs in 4 weeks against a target of 3/week").
 - **Unmarked is not done.** A saved block with neither `done` nor `missed` is unknown. When many blocks are unmarked, say so, ask about the few that matter and suggest marking (`day_plan done` / `miss`) as a habit; don't count them either way.
-- **Personal context lives in Alfred**: goals and preferences in memory (`alfred_memory list --category goal`, `preference`), standing rules in `preferences.conventions`, past reviews in notes. Don't ask for what is already there; save new answers back (rules into `conventions`, see below).
+- **Personal context lives in Alfred**: facts, goals and preferences in memory (`alfred_memory list --category goal`, `preference`), standing scheduling rules in `preferences.conventions`, past reviews in notes. Don't ask for what is already there; save new answers back: a personal fact to memory (`alfred_memory add`, category `goal`, `preference` or `fact`, topic `planning` or the domain it belongs to, confirmed with the user first), a scheduling rule into `conventions` (see below).
 - **The user decides.** Propose; write nothing (tasks, conventions, activity targets) until they confirm.
 - At most 3 questions per round, asked together with the findings.
 

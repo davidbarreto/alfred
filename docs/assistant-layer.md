@@ -57,7 +57,7 @@ The financial advisor's `alfred_finance` commands (`cash_flow`, `emergency_fund`
 
 ## Recall sources
 
-`recall search` embeds-searches the `memory`, `note`, `note_title` and `task` sources plus the travel notes sources (`trip_note`, `leg_note`, `stay_note`, `visit_note`, `place_note`). A module that wants its free text recallable embeds it under its own source type and adds that type to `_SOURCE_TYPES` in `handlers/recall.py`.
+`recall search` and the context added to chat replies share one search (`features/core/embeddings/user_context.py`): the `memory`, `note`, `note_title` (collapsed onto its note) and `task` sources plus the travel notes sources (`trip_note`, `leg_note`, `stay_note`, `visit_note`, `place_note`, `web_link_note`). Each keeps its own limit and threshold. A module that wants its free text found by both embeds it under its own source type and adds that type to `USER_CONTEXT_SOURCE_TYPES`.
 
 ## MCP
 

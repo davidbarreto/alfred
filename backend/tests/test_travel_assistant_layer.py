@@ -2,11 +2,12 @@ import pytest
 
 from app.api.routes.integrations.telegram import _MAX_TOTAL_CHARS, _build_telegram_commands
 from app.assistant.commands.handlers.help import handle_help
-from app.assistant.commands.handlers.recall import _SOURCE_TYPES, handle_recall
+from app.assistant.commands.handlers.recall import handle_recall
 from app.assistant.commands.registry import COMMAND_DEFINITIONS, COMMAND_REGISTRY
 from app.assistant.commands.resolver import _resolve_fragment
 from app.assistant.intents.extraction_service import TravelTripGetArgs, get_schema_for_intent
 from app.assistant.intents.intent_service import get_operation_type
+from app.features.core.embeddings.user_context import USER_CONTEXT_SOURCE_TYPES
 from app.features.travel.notes_index import NOTE_SOURCE_TYPES, TravelNoteIndex, note_text
 from unittest.mock import AsyncMock, MagicMock
 
@@ -124,7 +125,7 @@ class TestIntents:
 
 class TestRecall:
     def test_searches_the_travel_note_sources(self):
-        assert set(NOTE_SOURCE_TYPES) <= set(_SOURCE_TYPES)
+        assert set(NOTE_SOURCE_TYPES) <= set(USER_CONTEXT_SOURCE_TYPES)
 
     async def test_a_travel_note_hit_comes_back_with_its_label(self):
         embeddings = AsyncMock()

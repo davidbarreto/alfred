@@ -12,12 +12,23 @@ An advisor is a Claude skill that coaches one domain (guitar practice, finance, 
 - Topic-specific method goes in reference files next to `SKILL.md`, loaded only when that topic comes up (the guitar tutor's `theory-spec.md` and `grades.md`).
 - Where content must be exact, code produces it and the LLM only chooses: the guitar tutor writes a theory spec and Alfred's generator writes the notes; licks and songs come from a teacher, a file or the user's paste.
 
+## Where information goes
+
+| Kind of information | Where it goes |
+|---|---|
+| Code acts on it (thresholds, cadences, defaults, toggles) | **Settings** (`core.settings`, `/settings`) |
+| Only an LLM reads it (facts about the user's life, preferences, constraints) | **Memory**, with the domain's `topic` |
+| A record of one session (a review, a decision and why) | **Notes**, tagged `<domain>-review` |
+| Structured objects with their own logic | **Domain tables** |
+
+`planning.conventions` stays a setting although only an LLM reads it: it comes back with every day plan, which suits standing scheduling rules.
+
 ## The five steps
 
 Every advisor session has the same shape:
 
 1. **Read** the domain's facts: objectives, logs, previous review notes, levels, relevant memories.
-2. **Ask** only what is missing, and save the answers back to Alfred so the next session doesn't ask again.
+2. **Ask** only what is missing, and save the answers back to Alfred so the next session doesn't ask again. A fact about the user goes to `alfred_memory add` with `topic=<domain>` (`home`, `finance`, `guitar`, ...); the skill confirms each memory with the user before writing it.
 3. **Evaluate** objectives against the data, citing the numbers. When no data exists, ask in the conversation; the backend has no checkpoint machinery.
 4. **Propose** a plan or an adjustment; the user confirms before anything is written.
 5. **Write** through MCP tools, plus a short review note (what was decided and why) the next session starts from.

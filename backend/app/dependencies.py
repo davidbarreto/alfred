@@ -441,6 +441,7 @@ def get_chat_service(session: AsyncSession = Depends(get_session)) -> ChatServic
         chunk_service=LanguageChunkService(session),
         production_service=get_production_service(session),
         language_session_service=get_language_session_service(session),
+        note_service=get_note_service(session),
     )
 
 @lru_cache

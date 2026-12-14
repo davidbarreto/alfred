@@ -23,8 +23,8 @@ from app.features.core.prompts import (
     CHAT_FORMATTING_INSTRUCTIONS,
     CHAT_LANGUAGE_INSTRUCTIONS,
 )
-from app.features.core.embeddings.schemas import EmbeddingSearchRequest, EmbeddingSearchResult
 from app.features.core.embeddings.service import EmbeddingService
+from app.features.core.embeddings.user_context import ContextHit, search_user_context
 from app.features.core.memories.extraction_service import MemoryExtractionService
 from app.features.core.messages.schemas import MessageCreate, MessageFilters, MessageRead
 from app.features.core.messages.service import MessageService
@@ -41,6 +41,7 @@ from app.features.language.sessions.schemas import LoopAdvanceRequest, NextPract
 from app.features.language.sessions.schemas import SessionFilters as LanguageSessionFilters
 from app.features.language.sessions.service import SessionService as LanguageSessionService
 from app.features.language.sessions.tables import LearningSession
+from app.features.organizer.notes.service import NoteService
 from app.features.core.assistant_settings.service import AssistantSettingsService, base_persona
 from app.integrations.llm_calls.repository import create_llm_call
 from app.shared.protocols.llm import LlmProvider, StreamMeta
@@ -58,7 +59,7 @@ def _is_language_command(detected_intents: list[str] | None) -> bool:
 
 
 def _build_system_prompt(
-    memories: list[EmbeddingSearchResult],
+    memories: list[ContextHit],
     detected_intents: list[str] | None = None,
     recent_summaries: list[tuple[datetime, str]] | None = None,
     daily_context: str = "",
@@ -225,6 +226,7 @@ class ChatService:
         chunk_service: ChunkService,
         production_service: ProductionService,
         language_session_service: LanguageSessionService,
+        note_service: NoteService | None = None,
     ) -> None:
         self._session = session
         self._llm_provider = llm_provider
@@ -236,6 +238,7 @@ class ChatService:
         self._chunk_service = chunk_service
         self._production_service = production_service
         self._language_session_service = language_session_service
+        self._note_service = note_service
         self._assistant_settings = AssistantSettingsService(session)
         self._chat_settings = ChatSettingsService(session)
 
@@ -410,14 +413,13 @@ class ChatService:
             except (json.JSONDecodeError, KeyError):
                 logger.warning("Chat: failed to parse pending WM value=%r", pending_wm.value)
         else:
-            memories = await self._embedding_service.search(
-                EmbeddingSearchRequest(
-                    query=current_message.content,
-                    source_types=["memory", "note", "task"],
-                    limit=tuning.memory_limit,
-                    threshold=tuning.memory_threshold,
-                    feature="chat",
-                )
+            memories = await search_user_context(
+                self._embedding_service,
+                current_message.content,
+                limit=tuning.memory_limit,
+                threshold=tuning.memory_threshold,
+                feature="chat",
+                note_service=self._note_service,
             )
             logger.debug("Chat: %d memory items retrieved", len(memories))
             recent_summaries = await self._session_summary_service.get_recent_summaries(request.session_id)
@@ -536,14 +538,13 @@ class ChatService:
             except (json.JSONDecodeError, KeyError):
                 logger.warning("StreamChat: failed to parse pending WM value=%r", pending_wm.value)
         else:
-            memories = await self._embedding_service.search(
-                EmbeddingSearchRequest(
-                    query=current_message.content,
-                    source_types=["memory", "note", "task"],
-                    limit=tuning.memory_limit,
-                    threshold=tuning.memory_threshold,
-                    feature="chat_stream",
-                )
+            memories = await search_user_context(
+                self._embedding_service,
+                current_message.content,
+                limit=tuning.memory_limit,
+                threshold=tuning.memory_threshold,
+                feature="chat_stream",
+                note_service=self._note_service,
             )
             recent_summaries = await self._session_summary_service.get_recent_summaries(request.session_id)
             daily_context = await build_daily_context(self._session)

@@ -28,6 +28,7 @@ from app.features.travel.stays.schemas import StayCreate, StayRead, StayUpdate
 from app.features.travel.stays.service import StayService
 from app.features.travel.transaction_links.schemas import ApplyTripTagsItem
 from app.features.travel.transaction_links.service import TransactionLinkService, TransferNotLinkableError
+from app.features.travel.trips.forecast_service import TripForecastService
 from app.features.travel.trips.schemas import TripCreate, TripFilters, TripRead, TripUpdate
 from app.features.travel.trips.service import TripService
 from app.features.travel.visits.schemas import VisitCreate, VisitFilters, VisitRead, VisitUpdate
@@ -47,6 +48,7 @@ class TravelServices:
     links: TransactionLinkService
     default_tags: TripDefaultTagService
     recap: TripRecapService
+    forecast: TripForecastService
     insights: TravelInsightsService | None = None
     web_links: WebLinkService | None = None
     cities: CityService | None = None
@@ -439,6 +441,16 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
         if recap is None:
             raise _not_found("Trip", trip.id)
         return recap.model_dump(mode="json")
+
+    if command == "forecast":
+        ref = _text(arguments, "trip")
+        if not ref:
+            raise _bad_request("trip is required")
+        trip = await _find_trip(services, ref)
+        forecast = await services.forecast.get_forecast(trip.id)
+        if forecast is None:
+            raise _not_found("Trip", trip.id)
+        return forecast.model_dump(mode="json")
 
     if command == "today":
         ref = _text(arguments, "trip")

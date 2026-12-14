@@ -31,7 +31,7 @@ def _city_read(name, country, id):
 def services():
     s = TravelServices(
         trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
-        links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), web_links=AsyncMock(), cities=AsyncMock(), countries=AsyncMock(),
+        links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), forecast=AsyncMock(), web_links=AsyncMock(), cities=AsyncMock(), countries=AsyncMock(),
     )
     s.web_links.create_city_link.return_value = _link(city_id=4)
     s.web_links.get_city_links.return_value = [_link(city_id=4)]

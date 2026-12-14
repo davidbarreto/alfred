@@ -1994,6 +1994,81 @@
       }
     },
     {
+      "name": "37g2 - Execute: travel trip forecast of an unknown trip",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"travel_trip\",\n  \"command\": \"forecast\",\n  \"args\": {\n    \"trip\": \"999999999\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "37g3 - Execute: weather past the forecast range",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400, not 500', () => pm.response.to.have.status(400));",
+              "pm.test('Points to the trip forecast', () => pm.expect(pm.response.json().detail).to.include('travel_trip forecast'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"weather\",\n  \"command\": \"current\",\n  \"args\": {\n    \"location\": \"Lisbon\",\n    \"date\": \"2099-01-01\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
       "name": "37h - Execute: finance budget status (current cycle)",
       "event": [
         {

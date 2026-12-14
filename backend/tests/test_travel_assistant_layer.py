@@ -33,6 +33,7 @@ class TestRegistry:
 
     @pytest.mark.parametrize("alias,group,action", [
         ("/trips", "travel_trip", "list"), ("/trip", "travel_trip", "get"), ("/tripadd", "travel_trip", "add"),
+        ("/tripweather", "travel_trip", "forecast"),
         ("/legadd", "travel_leg", "add"), ("/stayadd", "travel_stay", "add"),
         ("/places", "place", "list"), ("/place", "place", "show"), ("/placegrade", "place", "grade"), ("/visitadd", "travel_visit", "add"), ("/visited", "travel_visit", "visited"),
         ("/missed", "travel_visit", "missed"), ("/leglink", "travel_leg", "link"), ("/linkadd", "travel_link", "add"),

@@ -62,6 +62,10 @@ def _build_advice(
     return advice
 
 
+class ForecastUnavailableError(Exception):
+    """Open-Meteo answered for the day but has no values for it (the far end of the forecast range)."""
+
+
 class OpenMeteoProvider:
     def __init__(self, client: OpenMeteoClient) -> None:
         self._client = client
@@ -118,6 +122,9 @@ class OpenMeteoProvider:
         return forecast
 
     def _build_forecast(self, data: dict) -> WeatherForecast:
+        needed = ("temperature_2m_max", "temperature_2m_min", "apparent_temperature_max", "windspeed_10m_max", "weathercode")
+        if any(data[key][0] is None for key in needed):
+            raise ForecastUnavailableError("No forecast values for that day")
         temp_max: float = data["temperature_2m_max"][0]
         temp_min: float = data["temperature_2m_min"][0]
         feels_like_max: float = data["apparent_temperature_max"][0]

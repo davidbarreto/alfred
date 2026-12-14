@@ -9,6 +9,7 @@ from travel_city_helpers import city_ref
 from app.features.travel.transaction_links.schemas import ApplyTripTagsItem, ApplyTripTagsResult
 from app.assistant.commands.handlers.travel import TravelServices, handle_travel
 from app.features.travel.errors import TravelConflictError, TravelNotFoundError
+from app.features.travel.trips.forecast import CityForecast, ForecastDay, TripForecast
 from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
 from app.features.travel.places.schemas import TravelPlaceCreate, TravelPlaceRead
 from app.features.location.errors import LocationConflictError
@@ -64,7 +65,7 @@ def _visit(id=11, status="planned", grade=None):
 def services():
     s = TravelServices(
         trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
-        links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), base_places=AsyncMock(), cities=AsyncMock(),
+        links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), forecast=AsyncMock(), base_places=AsyncMock(), cities=AsyncMock(),
         insights=AsyncMock(), snooze=AsyncMock(),
     )
     s.base_places.find.return_value = None
@@ -265,6 +266,45 @@ class TestRecapAndFilters:
     async def test_recap_needs_a_trip(self, services):
         with pytest.raises(HTTPException):
             await run("travel_trip", "recap", {}, services)
+
+    async def test_forecast_by_id_returns_the_trip_forecast(self, services):
+        services.trips.get_trip.return_value = _trip()
+        services.forecast.get_forecast.return_value = TripForecast(
+            trip_id=1, mode="climate", available=True, cities=[CityForecast(city="Lisbon", days=[ForecastDay(
+                date=date(2031, 12, 18), min_c=8, max_c=15, precip_mm=2.5, rain=True)])],
+        )
+        result = await run("travel_trip", "forecast", {"trip": "1"}, services)
+        assert result["mode"] == "climate"
+        assert result["cities"][0]["days"][0] == {
+            "date": "2031-12-18", "min_c": 8.0, "max_c": 15.0, "precip_mm": 2.5, "rain": True, "status": "ok",
+        }
+        services.forecast.get_forecast.assert_awaited_once_with(1)
+
+    async def test_forecast_by_name(self, services):
+        services.trips.get_trips.return_value = [_trip()]
+        services.forecast.get_forecast.return_value = TripForecast(trip_id=1, mode="none", available=False)
+        result = await run("travel_trip", "forecast", {"trip": "example"}, services)
+        assert result["available"] is False
+        services.forecast.get_forecast.assert_awaited_once_with(1)
+
+    async def test_forecast_of_an_unknown_trip(self, services):
+        services.trips.get_trips.return_value = []
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "forecast", {"trip": "atlantis"}, services)
+        assert exc.value.status_code == 404
+        services.forecast.get_forecast.assert_not_awaited()
+
+    async def test_forecast_of_a_trip_that_is_gone(self, services):
+        services.trips.get_trips.return_value = [_trip()]
+        services.forecast.get_forecast.return_value = None
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "forecast", {"trip": "example"}, services)
+        assert exc.value.status_code == 404
+
+    async def test_forecast_needs_a_trip(self, services):
+        with pytest.raises(HTTPException) as exc:
+            await run("travel_trip", "forecast", {}, services)
+        assert exc.value.status_code == 400
 
     async def test_trip_list_filters_by_city_and_country(self, services):
         services.trips.get_trips.return_value = []

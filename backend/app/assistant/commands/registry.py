@@ -1700,6 +1700,18 @@ COMMAND_DEFINITIONS = {
             "requires_args": True,
             "arg_keys": ["trip"],
         },
+        "forecast": {
+            "description": "Weather for a trip (by id or name): daily min/max and rain per city, for the days spent there",
+            "details": "mode says where the days come from: forecast (the trip starts within 14 days), climate (further ahead: these are the weather of last "
+            "year's same dates, not a prediction, so call it typical weather), actual or mixed (a finished trip), none (nothing "
+            "to show, see message). Each day's status is ok, "
+            "no_data (the weather service had no values yet) or out_of_range (too far ahead for the forecast, not asked yet). "
+            "rain is true from the travel rain setting in mm (precip_mm). There is no rain probability or wind.",
+            "aliases": ["/tripweather"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["trip"],
+        },
         "today": {
             "description": "What matters now on an ongoing trip: the next step with a countdown and today's visits to mark",
             "details": "The trip argument is an id or name; omit it for the ongoing trip. Use travel_visit update to mark a visit visited or missed.",

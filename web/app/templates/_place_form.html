@@ -54,6 +54,30 @@
     <textarea name="opening_hours" rows="4" placeholder="{{ hours_help | replace('; ', '\n') }}"
               class="textarea textarea-sm textarea-bordered w-full font-mono text-xs">{{ p.opening_hours_text | replace('; ', '\n') if p else '' }}</textarea>
   </label>
+  <fieldset class="space-y-1" data-demands>
+    <legend class="block text-xs text-gray-500">What it demands <span class="text-gray-400">(for checking a trip's visits against who travels; leave unknown when you don't know)</span></legend>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Minimum age</span>
+        <input name="min_age" type="number" min="0" max="120" value="{{ p.min_age if p and p.min_age is not none else '' }}" placeholder="18 = adults only" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Minimum height (cm)</span>
+        <input name="min_height_cm" type="number" min="30" max="250" value="{{ p.min_height_cm if p and p.min_height_cm is not none else '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Visit length (minutes)</span>
+        <input name="visit_minutes" type="number" min="1" max="1440" value="{{ p.visit_minutes if p and p.visit_minutes is not none else '' }}" class="input input-sm input-bordered w-full"></label>
+      {% for field, label, options in [
+        ('step_free', 'Step-free', [('true', 'yes'), ('false', 'no, stairs')]),
+        ('stroller_ok', 'Strollers', [('true', 'allowed'), ('false', 'not allowed')]),
+        ('effort', 'Effort', [('low', 'low'), ('medium', 'medium'), ('high', 'high: walking, stairs, hills')]),
+        ('exposure', 'Exposure', [('indoor', 'indoor'), ('outdoor', 'outdoor'), ('covered', 'covered')]),
+      ] %}
+      {% set current = (p[field] if p else none) %}
+      <label class="space-y-1"><span class="block text-xs text-gray-500">{{ label }}</span>
+        <select name="{{ field }}" class="select select-sm select-bordered w-full">
+          <option value="">unknown</option>
+          {% for value, text in options %}<option value="{{ value }}"{% if current is not none and (current | string | lower) == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select></label>
+      {% endfor %}
+    </div>
+  </fieldset>
   {% if categories and (is_everyday or not p) %}
   <fieldset class="space-y-1{{ ' hidden' if not p }}" data-sells>
     <legend class="block text-xs text-gray-500">Sells</legend>

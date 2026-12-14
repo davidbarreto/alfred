@@ -33,7 +33,9 @@ from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
 
-_TEXT_FIELDS = ("name", "kind", "address", "maps_url", "coordinates", "opening_hours", "notes")
+_TEXT_FIELDS = ("name", "kind", "address", "maps_url", "coordinates", "opening_hours", "notes", "effort", "exposure")
+_INT_FIELDS = ("min_age", "min_height_cm", "visit_minutes")
+_BOOL_FIELDS = ("step_free", "stroller_ok")
 _VIEWS = ("everyday", "visited", "planned", "all")
 
 
@@ -226,6 +228,12 @@ async def _fields(arguments: dict[str, Any]) -> dict[str, Any]:
     fields: dict[str, Any] = {k: _text(arguments, k) for k in _TEXT_FIELDS if k in arguments}
     if "active" in arguments:
         fields["active"] = parse_bool(arguments["active"], "active")
+    for key in _INT_FIELDS:
+        if key in arguments:
+            fields[key] = parse_int(arguments[key], key)
+    for key in _BOOL_FIELDS:
+        if key in arguments:
+            fields[key] = parse_bool(arguments[key], key) if _text(arguments, key) else None
     return fields
 
 

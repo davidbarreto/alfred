@@ -64,6 +64,22 @@ class TestCreate:
         sent: PlaceCreate = service.create.call_args.args[0]
         assert sent.coordinates == (41.1, -8.6) and sent.city_id is None
 
+    def test_creates_with_what_the_place_demands(self, client, service):
+        response = client.post(
+            "/location/places",
+            json={"name": "Tower", "kind": "attraction", "min_age": 8, "effort": "high", "exposure": "outdoor", "step_free": False},
+            headers=AUTH,
+        )
+
+        assert response.status_code == 201
+        sent: PlaceCreate = service.create.call_args.args[0]
+        assert (sent.min_age, sent.effort, sent.exposure, sent.step_free, sent.stroller_ok) == (8, "high", "outdoor", False, None)
+
+    @pytest.mark.parametrize("body", [{"effort": "extreme"}, {"min_age": 200}, {"visit_minutes": 0}])
+    def test_refuses_demands_out_of_range(self, client, service, body):
+        assert client.post("/location/places", json={"name": "Tower", **body}, headers=AUTH).status_code == 422
+        service.create.assert_not_awaited()
+
     @pytest.mark.parametrize(
         "error,status", [
             (LocationConflictError("taken"), 409),
@@ -93,6 +109,11 @@ class TestOne:
         place_id, sent = service.update.call_args.args
         assert place_id == 1 and isinstance(sent, PlaceUpdate)
         assert sent.model_dump(exclude_unset=True) == {"notes": "Cash only", "active": False}
+
+    def test_patch_clears_a_demand_with_null(self, client, service):
+        client.patch("/location/places/1", json={"min_age": None}, headers=AUTH)
+
+        assert service.update.call_args.args[1].model_dump(exclude_unset=True) == {"min_age": None}
 
     def test_patch_unknown_is_404(self, client, service):
         service.update.return_value = None

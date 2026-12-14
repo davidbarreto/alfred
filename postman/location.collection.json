@@ -556,6 +556,160 @@
    }
   },
   {
+   "name": "14a - What The Place Demands",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+       "pm.test('Saved, enums lowercased', () => { const j = pm.response.json(); pm.expect(j.min_age).to.eql(8); pm.expect(j.min_height_cm).to.eql(120); pm.expect(j.step_free).to.be.false; pm.expect(j.stroller_ok).to.be.true; pm.expect(j.effort).to.eql('high'); pm.expect(j.exposure).to.eql('outdoor'); pm.expect(j.visit_minutes).to.eql(90); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PATCH",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base_url}}/location/places/{{place_id}}",
+     "host": [
+      "{{base_url}}"
+     ],
+     "path": [
+      "location",
+      "places",
+      "{{place_id}}"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\n  \"min_age\": 8,\n  \"min_height_cm\": 120,\n  \"step_free\": false,\n  \"stroller_ok\": true,\n  \"effort\": \"High\",\n  \"exposure\": \"outdoor\",\n  \"visit_minutes\": 90\n}"
+    }
+   }
+  },
+  {
+   "name": "14b - Demands Out Of Range (422)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PATCH",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base_url}}/location/places/{{place_id}}",
+     "host": [
+      "{{base_url}}"
+     ],
+     "path": [
+      "location",
+      "places",
+      "{{place_id}}"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\n  \"min_age\": 200\n}"
+    }
+   }
+  },
+  {
+   "name": "14c - Unknown Effort (422)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PATCH",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base_url}}/location/places/{{place_id}}",
+     "host": [
+      "{{base_url}}"
+     ],
+     "path": [
+      "location",
+      "places",
+      "{{place_id}}"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\n  \"effort\": \"extreme\"\n}"
+    }
+   }
+  },
+  {
+   "name": "14d - Null Clears A Demand",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+       "pm.test('min_age is unknown again, the rest is kept', () => { const j = pm.response.json(); pm.expect(j.min_age).to.be.null; pm.expect(j.effort).to.eql('high'); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PATCH",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base_url}}/location/places/{{place_id}}",
+     "host": [
+      "{{base_url}}"
+     ],
+     "path": [
+      "location",
+      "places",
+      "{{place_id}}"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\n  \"min_age\": null\n}"
+    }
+   }
+  },
+  {
    "name": "15 - Archived Places Are Filtered Out",
    "event": [
     {

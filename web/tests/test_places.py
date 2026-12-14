@@ -19,6 +19,8 @@ def _place(id=1, name="Market", kind="supermarket", everyday=True, **kw):
         "id": id, "name": name, "kind": kind, "city": _HOMETOWN, "address": None, "maps_url": None, "opening_hours": None,
         "opening_hours_text": "", "notes": None, "active": True, "categories": [], "everyday": everyday,
         "latitude": None, "longitude": None, "maps_link": f"https://maps.example/{id}",
+        "min_age": None, "min_height_cm": None, "step_free": None, "stroller_ok": None, "effort": None,
+        "exposure": None, "visit_minutes": None,
         "today": {"date": "2026-11-23", "hours": None, "holiday": None, "note": None, "open_now": None},
         "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-01T00:00:00Z",
     }
@@ -282,6 +284,42 @@ class TestDetailPage:
         layout = text[text.index('id="place-cards"'):text.index('id="visit-dialog"') if 'id="visit-dialog"' in text else None]
         stacks = layout.split('<div class="card-stack">')[1:] or [layout]
         return [re.findall(r'<div class="card bg-white[^"]*" id="([a-z-]+)"', stack) for stack in stacks]
+
+    def test_demands_card_lists_only_what_is_known(self, client, mock_api):
+        mock_api["get"].side_effect = _routes(place=_place(
+            3, "Tower Example", "attraction", everyday=False, min_age=8, step_free=False, stroller_ok=True, effort="high",
+            visit_minutes=90,
+        ))
+
+        text = client.get("/places/3").text
+
+        card = text[text.index('id="place-demands"'):]
+        card = card[:card.index("</dl>")]
+        assert "8+" in card and "no, stairs" in card and "allowed" in card and "high" in card and "90 min" in card
+        assert "Minimum height" not in card and "Exposure" not in card and "None" not in card
+
+    def test_adults_only_is_spelled_out(self, client, mock_api):
+        mock_api["get"].side_effect = _routes(place=_place(3, "Bar Example", "venue", everyday=False, min_age=18))
+
+        assert "18 (adults only)" in client.get("/places/3").text
+
+    def test_no_demands_means_no_card(self, client, mock_api):
+        mock_api["get"].side_effect = _routes(place=_place(3, "Sight Example", "attraction", everyday=False))
+
+        assert 'id="place-demands"' not in client.get("/places/3").text
+
+    def test_edit_form_preselects_the_saved_demands_and_leaves_unknown_blank(self, client, mock_api):
+        mock_api["get"].side_effect = _routes(place=_place(
+            3, "Tower Example", "attraction", everyday=False, step_free=False, exposure="outdoor", min_height_cm=120,
+        ))
+
+        text = client.get("/places/3").text
+
+        assert '<option value="false" selected>no, stairs</option>' in text
+        assert '<option value="outdoor" selected>outdoor</option>' in text
+        assert 'name="min_height_cm" type="number" min="30" max="250" value="120"' in text
+        assert 'name="min_age" type="number" min="0" max="120" value=""' in text
+        assert '<option value="true" selected>' not in text
 
     def test_trip_place_has_grade_and_visits_left_the_rest_right(self, client, mock_api):
         stay = {"id": 4, "trip_id": 2, "check_in_local": "2026-03-10T15:00", "check_out_local": "2026-03-12T11:00",

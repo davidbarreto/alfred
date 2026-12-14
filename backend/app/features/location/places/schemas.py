@@ -5,7 +5,7 @@ from fastapi import HTTPException, Query, status
 from pydantic import BaseModel, Field, computed_field, field_validator
 
 from app.features.location.cities.schemas import CityRef
-from app.features.location.places.constants import DEFAULT_KIND, PLACE_KINDS, PlaceKind
+from app.features.location.places.constants import DEFAULT_KIND, PLACE_KINDS, PlaceEffort, PlaceExposure, PlaceKind
 from app.features.location.places.coordinates import parse_coordinates
 from app.features.location.places.hours import format_hours
 from app.shared.utils.links import place_maps_url
@@ -45,7 +45,22 @@ def clean_coordinates(value: Any) -> Any:
     return value
 
 
-class PlaceCreate(BaseModel):
+class PlaceDemands(BaseModel):
+    """What a place demands of the people who go there. Every field is optional and null means unknown (never
+    assumed): a place with no `min_age` is not adults-only. On an update, null clears the field."""
+
+    min_age: Optional[int] = Field(default=None, ge=0, le=120, description="Minimum age; 18 = adults only")
+    min_height_cm: Optional[int] = Field(default=None, ge=30, le=250)
+    step_free: Optional[bool] = Field(default=None, description="Reachable without stairs (wheelchair, stroller)")
+    stroller_ok: Optional[bool] = Field(default=None, description="Strollers are allowed inside")
+    effort: Optional[PlaceEffort] = Field(default=None, description="Walking, stairs and hills: low, medium or high")
+    exposure: Optional[PlaceExposure] = Field(default=None, description="indoor, outdoor or covered")
+    visit_minutes: Optional[int] = Field(default=None, ge=1, le=1440, description="Typical visit length in minutes")
+
+    _enums = field_validator("effort", "exposure", mode="before")(clean_kind)
+
+
+class PlaceCreate(PlaceDemands):
     name: str
     kind: PlaceKind = DEFAULT_KIND
     # Left out: the Home place's city.
@@ -64,7 +79,7 @@ class PlaceCreate(BaseModel):
     _coords = field_validator("coordinates", mode="before")(clean_coordinates)
 
 
-class PlaceUpdate(BaseModel):
+class PlaceUpdate(PlaceDemands):
     name: Optional[str] = None
     kind: Optional[PlaceKind] = None
     city_id: Optional[int] = None
@@ -102,7 +117,7 @@ class PlaceRef(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class PlaceRead(BaseModel):
+class PlaceRead(PlaceDemands):
     id: int
     name: str
     kind: PlaceKind

@@ -30,6 +30,13 @@ PlaceKind = Literal[
     "other",
 ]
 PLACE_KINDS: tuple[str, ...] = get_args(PlaceKind)
+
+# What a place demands of the people who go there (all optional on a place; null = unknown, never assumed).
+# effort: walking, stairs, hills. exposure: whether a visit is at the mercy of the weather.
+PlaceEffort = Literal["low", "medium", "high"]
+PlaceExposure = Literal["indoor", "outdoor", "covered"]
+PLACE_EFFORTS: tuple[str, ...] = get_args(PlaceEffort)
+PLACE_EXPOSURES: tuple[str, ...] = get_args(PlaceExposure)
 HOME_KIND = "home"
 DEFAULT_KIND = "other"
 

@@ -19,6 +19,10 @@ function placeBody(form) {
     notes: data.get('notes') || null,
     tags: (data.get('tags') || '').split(',').map((t) => t.trim()).filter(Boolean),
   };
+  // What the place demands: empty = unknown (null clears it on an edit).
+  ['min_age', 'min_height_cm', 'visit_minutes'].forEach((k) => { const v = (data.get(k) || '').trim(); body[k] = v === '' ? null : Number(v); });
+  ['step_free', 'stroller_ok'].forEach((k) => { const v = data.get(k); body[k] = v === 'true' ? true : v === 'false' ? false : null; });
+  ['effort', 'exposure'].forEach((k) => { body[k] = data.get(k) || null; });
   const kind = (data.get('kind') || '').trim();
   if (kind) body.kind = kind;
   const everydayBox = form.querySelector('[data-everyday-box]');

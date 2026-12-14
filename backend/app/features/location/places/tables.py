@@ -10,7 +10,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.features.location.cities.tables import City
-from app.features.location.places.constants import HOME_KIND, kind_check
+from app.features.location.places.constants import HOME_KIND, PLACE_EFFORTS, PLACE_EXPOSURES, kind_check
+
+
+def _in_check(column: str, values: tuple[str, ...]) -> str:
+    return "{0} IS NULL OR {0} IN ({1})".format(column, ", ".join(f"'{v}'" for v in values))
 
 
 class Place(Base):
@@ -24,6 +28,11 @@ class Place(Base):
     __table_args__ = (
         CheckConstraint(kind_check(), name="ck_places_kind"),
         CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="ck_places_coordinates"),
+        CheckConstraint("min_age IS NULL OR min_age BETWEEN 0 AND 120", name="ck_places_min_age"),
+        CheckConstraint("min_height_cm IS NULL OR min_height_cm BETWEEN 30 AND 250", name="ck_places_min_height_cm"),
+        CheckConstraint(_in_check("effort", PLACE_EFFORTS), name="ck_places_effort"),
+        CheckConstraint(_in_check("exposure", PLACE_EXPOSURES), name="ck_places_exposure"),
+        CheckConstraint("visit_minutes IS NULL OR visit_minutes BETWEEN 1 AND 1440", name="ck_places_visit_minutes"),
         {"schema": "location"},
     )
 
@@ -41,6 +50,14 @@ class Place(Base):
     # Per weekday plus "hol" (see hours.py); null = unknown every day.
     opening_hours: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # What the place demands of visitors, for the trip itinerary checks; null = unknown, which never warns.
+    min_age: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 18 = adults only
+    min_height_cm: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    step_free: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    stroller_ok: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    effort: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # walking, stairs, hills
+    exposure: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    visit_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # typical duration
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"), default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

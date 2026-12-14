@@ -145,6 +145,29 @@
       {% endif %}
 
   {% endset %}
+  {% set demands = [
+    ('Minimum age', (place.min_age ~ (' (adults only)' if place.min_age == 18 else '+')) if place.min_age is not none else none),
+    ('Minimum height', (place.min_height_cm ~ ' cm') if place.min_height_cm is not none else none),
+    ('Step-free', none if place.step_free is none else ('yes' if place.step_free else 'no, stairs')),
+    ('Strollers', none if place.stroller_ok is none else ('allowed' if place.stroller_ok else 'not allowed')),
+    ('Effort', place.effort),
+    ('Exposure', place.exposure),
+    ('Typical visit', (place.visit_minutes ~ ' min') if place.visit_minutes is not none else none),
+  ] | selectattr(1, 'ne', none) | list %}
+  {% set demands_card %}
+      {% if demands %}
+      <div class="card bg-white" id="place-demands">
+        <div class="card-body p-5 space-y-2">
+          <h2 class="text-sm font-semibold text-gray-900">What it demands</h2>
+          <dl class="text-sm space-y-1">
+            {% for label, value in demands %}
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ label }}</dt><dd class="text-gray-900">{{ value }}</dd></div>
+            {% endfor %}
+          </dl>
+        </div>
+      </div>
+      {% endif %}
+  {% endset %}
   {% set notes_card %}
       {% if place.notes %}
       <div class="card bg-white" id="place-notes">
@@ -222,12 +245,12 @@
   {% if place.everyday %}
   <div class="split">
     <div class="card-stack">
-{{ hours_card }}{{ everyday_cards }}{{ notes_card }}    </div>
+{{ hours_card }}{{ everyday_cards }}{{ demands_card }}{{ notes_card }}    </div>
     <div class="card-stack">
 {{ grade_card }}{{ visits_card }}{{ tags_card }}{{ links_cards }}    </div>
   </div>
   {% else %}
-  {% set card_count = 2 + [visits or stays, place.opening_hours, travel.tags, place.notes] | select | list | length + link_groups | length %}
+  {% set card_count = 2 + [visits or stays, place.opening_hours, travel.tags, place.notes, demands] | select | list | length + link_groups | length %}
   {% if card_count <= 2 %}
   <div class="card-stack" id="place-cards">
 {{ grade_card }}{{ links_cards }}  </div>
@@ -236,7 +259,7 @@
     <div class="card-stack">
 {{ grade_card }}{{ visits_card }}    </div>
     <div class="card-stack">
-{{ hours_card }}{{ tags_card }}{{ notes_card }}{{ links_cards }}    </div>
+{{ hours_card }}{{ demands_card }}{{ tags_card }}{{ notes_card }}{{ links_cards }}    </div>
   </div>
   {% endif %}
   {% endif %}

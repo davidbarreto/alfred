@@ -1,7 +1,7 @@
 from typing import Any, Dict, List
 from app.assistant.commands.schemas import CommandMetadata
 from app.features.organizer.calendar_events.constants import EVENT_AVAILABILITIES, EVENT_PRESENCES
-from app.features.location.places.constants import DEFAULT_KIND, PLACE_KINDS
+from app.features.location.places.constants import DEFAULT_KIND, PLACE_EFFORTS, PLACE_EXPOSURES, PLACE_KINDS
 from app.features.organizer.tasks.schemas import TASK_CONTEXTS
 
 # --- Shared Flag Constants ---
@@ -208,7 +208,9 @@ _ACTIVITY_DETAILS = (
 PLACE_FIELD_FLAGS = {
     "--kind": "kind", "--city": "city", "--country": "country", "--address": "address", "--maps": "maps_url",
     "--coords": "coordinates", "--hours": "opening_hours", "--sells": "sells", "--notes": "notes", "--active": "active",
-    "--from": "travel_from", "--everyday": "everyday", **FLAG_TAGS,
+    "--from": "travel_from", "--everyday": "everyday", "--min-age": "min_age", "--min-height": "min_height_cm",
+    "--step-free": "step_free", "--stroller-ok": "stroller_ok", "--effort": "effort", "--exposure": "exposure",
+    "--visit-minutes": "visit_minutes", **FLAG_TAGS,
 }
 PLACE_LIST_FLAGS = {
     "--view": "view", "--kind": "kind", "--city": "city", "--country": "country", "--sells": "sells", "--tag": "tag",
@@ -241,7 +243,12 @@ _PLACE_DETAILS = (
     "from addresses: ask the user. from (everyday only) sets door-to-door minutes to this place as "
     "origin:mode=minutes[,mode=minutes][;...], e.g. home:metro=20,foot=35;office:car=10 (home is the Home place; "
     "each origin must already be a place; two-way unless the reverse is saved too; saving the same origin and mode "
-    "again updates the minutes). show lists the travel times from and to the place, its grade, visits and stays."
+    "again updates the minutes). show lists the travel times from and to the place, its grade, visits and stays. "
+    "What a place demands of the people who go there, for checking a trip's visits against who travels (every one "
+    "optional; empty = unknown, which never warns, so leave a field out rather than guess): min_age (whole years; 18 = "
+    "adults only), min-height (cm), step-free (true if reachable without stairs), stroller-ok (true if strollers are "
+    f"allowed inside), effort ({'/'.join(PLACE_EFFORTS)}: walking, stairs, hills), exposure ({'/'.join(PLACE_EXPOSURES)}) "
+    "and visit-minutes (a typical visit). Save them from an official source after the user confirms, not tags."
 )
 PLANNING_SETTINGS_FLAGS = {
     "--wake": "wake_time", "--sleep": "sleep_time", "--work-target": "work_target_minutes",

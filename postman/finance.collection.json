@@ -7360,6 +7360,16 @@
           "name": "01 - Create Loan",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Dates are relative to the run so the loan never ends up fully repaid.",
+                  "pm.environment.set('loan_start_date', new Date().toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -7398,7 +7408,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Test Loan\",\n  \"lender\": \"Test Bank\",\n  \"principal\": \"12000.00\",\n  \"annual_rate\": \"12.000\",\n  \"start_date\": \"2026-01-15\",\n  \"term_months\": 12,\n  \"monthly_payment\": \"1066.19\",\n  \"notes\": \"Synthetic loan for the smoke tests\"\n}",
+              "raw": "{\n  \"name\": \"Postman Test Loan\",\n  \"lender\": \"Test Bank\",\n  \"principal\": \"12000.00\",\n  \"annual_rate\": \"12.000\",\n  \"start_date\": \"{{loan_start_date}}\",\n  \"term_months\": 12,\n  \"monthly_payment\": \"1066.19\",\n  \"notes\": \"Synthetic loan for the smoke tests\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7440,7 +7450,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Test Loan\",\n  \"lender\": \"Test Bank\",\n  \"principal\": \"12000.00\",\n  \"annual_rate\": \"12.000\",\n  \"start_date\": \"2026-01-15\",\n  \"term_months\": 12,\n  \"monthly_payment\": \"1066.19\",\n  \"notes\": \"Synthetic loan for the smoke tests\",\n  \"balance_left\": \"500.00\"\n}",
+              "raw": "{\n  \"name\": \"Postman Test Loan\",\n  \"lender\": \"Test Bank\",\n  \"principal\": \"12000.00\",\n  \"annual_rate\": \"12.000\",\n  \"start_date\": \"{{loan_start_date}}\",\n  \"term_months\": 12,\n  \"monthly_payment\": \"1066.19\",\n  \"notes\": \"Synthetic loan for the smoke tests\",\n  \"balance_left\": \"500.00\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7532,7 +7542,7 @@
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "pm.test('Balance follows the anchor', () => {",
                   "    const json = pm.response.json();",
-                  "    pm.expect(json.balance_as_of).to.eql('2026-06-01');",
+                  "    pm.expect(json.balance_as_of).to.eql(pm.environment.get('loan_start_date'));",
                   "    pm.expect(parseFloat(json.computed_balance_left)).to.be.below(parseFloat(json.principal));",
                   "});"
                 ]
@@ -7560,7 +7570,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"balance_left\": \"5000.00\",\n  \"balance_as_of\": \"2026-06-01\"\n}",
+              "raw": "{\n  \"balance_left\": \"5000.00\",\n  \"balance_as_of\": \"{{loan_start_date}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

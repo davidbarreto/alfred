@@ -59,6 +59,24 @@ class TestReadEmbeddingSourceTypes:
 
 
 class TestBackfillEmbeddings:
+    @pytest.fixture(autouse=True)
+    def memory_list(self):
+        with patch("app.features.core.memories.repository.MemoryRepository.list", AsyncMock(return_value=[])) as mock:
+            yield mock
+
+    async def test_embeds_memories(self, mock_service, mock_session, memory_list):
+        memory_list.return_value = [MagicMock(id=3, content="likes tea")]
+        with patch("app.api.routes.core.embeddings.NoteRepository") as MockNoteRepo, \
+             patch("app.api.routes.core.embeddings.TaskRepository") as MockTaskRepo:
+            MockNoteRepo.return_value.get_notes = AsyncMock(side_effect=[[], []])
+            MockTaskRepo.return_value.get_tasks = AsyncMock(return_value=[])
+
+            result = await backfill_embeddings(mock_service, mock_session)
+
+        data = mock_service.embed.await_args.args[0]
+        assert (data.source_type, data.source_id, data.content) == ("memory", 3, "likes tea")
+        assert result.memories_embedded == 1
+
     async def test_embeds_note_and_title_when_distinct(self, mock_service, mock_session):
         notes = [_note(id=1, title="Go project", content="Build a Redis-compatible cache")]
         with patch("app.api.routes.core.embeddings.NoteRepository") as MockNoteRepo, \

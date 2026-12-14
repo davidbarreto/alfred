@@ -11,6 +11,8 @@ from app.features.core.embeddings.schemas import (
     EmbeddingSearchRequest,
     EmbeddingSearchResult,
 )
+from app.features.core.memories.repository import MemoryRepository
+from app.features.core.memories.schemas import MemoryFilters
 from app.features.organizer.notes.repository import NoteRepository
 from app.features.organizer.notes.schemas import NoteFilters
 from app.features.organizer.notes.service import _has_distinct_title, _note_embed_content
@@ -26,6 +28,7 @@ class BackfillResponse(BaseModel):
     notes_embedded: int
     note_titles_embedded: int
     tasks_embedded: int
+    memories_embedded: int
     errors: int
 
 
@@ -52,10 +55,11 @@ async def search_embeddings(request: EmbeddingSearchRequest, service: EmbeddingS
 
 @router.post("/backfill", response_model=BackfillResponse)
 async def backfill_embeddings(service: EmbeddingServiceDep, session: DbSessionDep):
-    """Embed all existing notes and tasks that are missing embeddings. Safe to re-run (upserts)."""
+    """Embed all existing notes, tasks and unexpired memories. Safe to re-run (upserts)."""
     notes_embedded = 0
     note_titles_embedded = 0
     tasks_embedded = 0
+    memories_embedded = 0
     errors = 0
 
     note_repo = NoteRepository(session)
@@ -84,14 +88,24 @@ async def backfill_embeddings(service: EmbeddingServiceDep, session: DbSessionDe
             logger.warning("Backfill task embed failed: id=%d error=%s", task.id, exc)
             errors += 1
 
+    memories = await MemoryRepository(session).list(MemoryFilters(limit=10_000))
+    for memory in memories:
+        try:
+            await service.embed(EmbeddingCreate(source_type="memory", source_id=memory.id, content=memory.content))
+            memories_embedded += 1
+        except Exception as exc:
+            logger.warning("Backfill memory embed failed: id=%d error=%s", memory.id, type(exc).__name__)
+            errors += 1
+
     logger.info(
-        "Backfill complete: notes=%d note_titles=%d tasks=%d errors=%d",
-        notes_embedded, note_titles_embedded, tasks_embedded, errors,
+        "Backfill complete: notes=%d note_titles=%d tasks=%d memories=%d errors=%d",
+        notes_embedded, note_titles_embedded, tasks_embedded, memories_embedded, errors,
     )
     return BackfillResponse(
         notes_embedded=notes_embedded,
         note_titles_embedded=note_titles_embedded,
         tasks_embedded=tasks_embedded,
+        memories_embedded=memories_embedded,
         errors=errors,
     )
 

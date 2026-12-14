@@ -2409,7 +2409,7 @@
       }
     },
     {
-      "name": "65 - Embeddings - Backfill (embed all existing notes and tasks)",
+      "name": "65 - Embeddings - Backfill (embed all existing notes, tasks and memories)",
       "event": [
         {
           "listen": "test",
@@ -2418,7 +2418,7 @@
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "pm.test('Response has expected shape', () => {",
               "    const json = pm.response.json();",
-              "    ['notes_embedded', 'tasks_embedded', 'errors'].forEach(f => pm.expect(json).to.have.property(f));",
+              "    ['notes_embedded', 'tasks_embedded', 'memories_embedded', 'errors'].forEach(f => pm.expect(json).to.have.property(f));",
               "});",
               "pm.test('No errors during backfill', () => {",
               "    pm.expect(pm.response.json().errors).to.eql(0);",
@@ -2427,6 +2427,7 @@
               "    const json = pm.response.json();",
               "    pm.expect(json.notes_embedded).to.be.a('number').and.to.be.at.least(0);",
               "    pm.expect(json.tasks_embedded).to.be.a('number').and.to.be.at.least(0);",
+            "    pm.expect(json.memories_embedded).to.be.a('number').and.to.be.at.least(0);",
               "});"
             ],
             "type": "text/javascript"

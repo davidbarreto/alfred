@@ -1298,6 +1298,19 @@ COMMAND_DEFINITIONS = {
                        "median of the last 12 complete months. next_stage_* is the next target to work toward. Read-only.",
             "flags": {},
         },
+        "projection": {
+            "aliases": ["/projection"],
+            "description": "When each target is reached (buffer stages, loans, goals) in the plan, current and cautious scenarios, with what-ifs",
+            "details": "Month by month for up to 10 years with inflation and income growth from the planning settings. "
+                       "Scenarios: plan (each goal's planned amount), current (no plans, surplus down the ladder), cautious "
+                       "(lower income, higher spend, more inflation). Report the range, never one date. What-ifs: --extra-monthly N "
+                       "(negative = more spending), --one-off AMOUNT [--one-off-in MONTHS] (a purchase), --prepay AMOUNT --prepay-loan ID, "
+                       "--months N (12-120), --series true (monthly balances). Savings interest and investment returns are not modelled. Read-only.",
+            "flags": {
+                "--extra-monthly": "extra_monthly", "--one-off": "one_off", "--one-off-in": "one_off_in",
+                "--prepay": "prepay", "--prepay-loan": "prepay_loan", "--months": "months", "--series": "series",
+            },
+        },
         "health": {
             "aliases": ["/financehealth"],
             "description": "Financial checkup now: score 0-100 with its parts, warnings (critical first), tips and the figures behind them",

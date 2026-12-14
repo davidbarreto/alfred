@@ -21,7 +21,7 @@ from app.features.finance.health.schemas import (
 )
 from app.features.finance.loans.service import LoanService
 from app.features.finance.planning.repository import CURRENCY
-from app.features.finance.planning.service import PlanningService, parse_account_ids
+from app.features.finance.planning.service import PlanningService, income_baseline, parse_account_ids
 from app.features.finance.settings.service import FinanceSettingsService
 from app.features.finance.transactions.schemas import NetWorthFilters
 from app.features.finance.transactions.service import TransactionService
@@ -33,7 +33,6 @@ D = Decimal
 _MONTHS = 12
 _RECENT = 6
 _BUDGET_CYCLES = 3
-_IRREGULAR_INCOME = D("0.30")
 
 
 def _months_until(today: date, target: date) -> int:
@@ -70,7 +69,7 @@ class HealthService:
         months = [m for m in flow.months if m.expenses > 0 or m.income > 0]
         recent = months[-_RECENT:]
         incomes = [m.income for m in recent if m.income > 0]
-        income, source = await self._income_baseline(flow.planning_net_income, incomes)
+        income, source = income_baseline(flow.planning_net_income, incomes)
         surpluses = [m.surplus for m in recent]
         total_income = sum((m.income for m in recent), D(0))
         savings_rate = (sum(surpluses, D(0)) / total_income) if total_income > 0 and len(recent) >= 3 else None
@@ -151,19 +150,6 @@ class HealthService:
 
     async def history(self, limit: int) -> list[HealthSnapshotRead]:
         return [HealthSnapshotRead.model_validate(r) for r in await self._repo.list(limit)]
-
-    async def _income_baseline(self, net_income: Decimal | None, incomes: list[Decimal]):
-        """The conservative net income when set; else the median of recent months, or the lower quartile when the
-        months differ by more than 30% (irregular income plans on the low end)."""
-        if net_income is not None:
-            return net_income, "planning_net_income"
-        if not incomes:
-            return None, "unknown"
-        median = D(str(statistics.median(incomes)))
-        if len(incomes) >= 4 and median > 0 and (max(incomes) - min(incomes)) / median > _IRREGULAR_INCOME:
-            quartile = D(str(statistics.quantiles(incomes, n=4)[0]))
-            return scoring.money(quartile), "lower_quartile"
-        return scoring.money(median), "median"
 
     @staticmethod
     def _fixed_and_debt(flow) -> tuple[Decimal, Decimal]:

@@ -8458,6 +8458,127 @@
               ]
             }
           }
+        },
+        {
+          "name": "29 - Projection Has Milestones Per Scenario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Shape is complete', () => {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.keys(['as_of','horizon_months','assumptions','milestones','series','notes']);",
+                  "    pm.expect(json.horizon_months).to.eql(120);",
+                  "    json.milestones.forEach(m => pm.expect(m).to.include.keys(['code','label','plan','current','cautious']));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/projection",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "projection"
+              ]
+            }
+          }
+        },
+        {
+          "name": "30 - Projection What If With Series",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The what-if is echoed and the series returned when asked', () => {",
+                  "    const json = pm.response.json();",
+                  "    if (json.milestones.length > 0) {",
+                  "        pm.expect(json.assumptions.what_if.extra_monthly).to.eql('50');",
+                  "        pm.expect(json.series.length).to.eql(24);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/projection?extra_monthly=50&one_off_amount=100&months=24&series=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "projection"
+              ],
+              "query": [
+                {
+                  "key": "extra_monthly",
+                  "value": "50"
+                },
+                {
+                  "key": "one_off_amount",
+                  "value": "100"
+                },
+                {
+                  "key": "months",
+                  "value": "24"
+                },
+                {
+                  "key": "series",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "31 - Projection Rejects A Horizon Out Of Range",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/finance/projection?months=6",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "finance",
+                "projection"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "6"
+                }
+              ]
+            }
+          }
         }
       ]
     },

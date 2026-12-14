@@ -177,3 +177,29 @@ class TestGoals:
             with pytest.raises(HTTPException) as exc:
                 await handle_finance_planning(command, args, MagicMock())
             assert exc.value.status_code == 404
+
+
+class TestProjectionCommand:
+    @pytest.fixture
+    def projection(self):
+        with patch(f"{MODULE}.ProjectionService") as cls:
+            cls.return_value.project = AsyncMock(return_value=_model({"milestones": []}))
+            yield cls.return_value
+
+    async def test_defaults_to_the_full_horizon_without_what_ifs(self, projection):
+        assert await handle_finance_planning("projection", {}, MagicMock()) == {"milestones": []}
+        projection.project.assert_awaited_once_with(Decimal("0"), Decimal("0"), 1, None, Decimal("0"), 120, False)
+
+    async def test_passes_the_what_ifs_through(self, projection):
+        await handle_finance_planning(
+            "projection", {"extra_monthly": "-50", "one_off": "800", "one_off_in": "3", "prepay": "500", "prepay_loan": "4", "months": "60", "series": "true"}, MagicMock(),
+        )
+        projection.project.assert_awaited_once_with(Decimal("-50"), Decimal("800"), 3, 4, Decimal("500"), 60, True)
+
+    @pytest.mark.parametrize("arguments", [
+        {"months": "6"}, {"months": "121"}, {"one_off_in": "0"}, {"one_off": "-1"}, {"prepay": "100"}, {"extra_monthly": "abc"},
+    ])
+    async def test_rejects_bad_values(self, projection, arguments):
+        with pytest.raises(HTTPException) as exc:
+            await handle_finance_planning("projection", arguments, MagicMock())
+        assert exc.value.status_code == 400

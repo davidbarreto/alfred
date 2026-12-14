@@ -106,3 +106,30 @@ class TestFinanceCard:
         _routes(mock_api, **{"/finance/health": httpx.ConnectError("down")})
 
         assert "Financial health" not in client.get("/finance/").text
+
+
+class TestProjectionOnHealthPage:
+    def _projection(self):
+        return {
+            "as_of": "2026-12-14", "horizon_months": 120, "assumptions": {}, "series": [], "notes": [],
+            "milestones": [
+                {"code": "buffer_1", "label": "Emergency fund: 1 month of expenses", "goal_id": None, "loan_id": None, "target_date": None, "already_reached": False, "plan": "2027-06", "current": "2027-03", "cautious": None, "needed_monthly": None, "note": None},
+                {"code": "goal:7", "label": "Goal reached: Trip", "goal_id": 7, "loan_id": None, "target_date": "2027-04-14", "already_reached": False, "plan": "2029-06", "current": None, "cautious": None, "needed_monthly": "750.00", "note": "The plan misses the target date: this is the monthly amount that would reach it."},
+                {"code": "loan:4", "label": "Loan paid off: Car", "goal_id": None, "loan_id": 4, "target_date": None, "already_reached": True, "plan": None, "current": None, "cautious": None, "needed_monthly": None, "note": None},
+            ],
+        }
+
+    def test_shows_the_range_and_what_would_reach_a_missed_date(self, client, mock_api):
+        _routes(mock_api, **{"/finance/health": _health(), "/finance/projection": self._projection()})
+
+        html = client.get("/finance/health").text
+
+        assert "When will I get there?" in html
+        assert "plan: Jun 2027" in html and "current: Mar 2027" in html and "cautious: not within 10 years" in html
+        assert 'href="/finance/goals/7"' in html and "€750.00 a month" in html
+        assert 'href="/finance/loans/4"' in html and "reached" in html
+
+    def test_hidden_when_there_is_nothing_to_project(self, client, mock_api):
+        _routes(mock_api, **{"/finance/health": _health(), "/finance/projection": {**self._projection(), "milestones": []}})
+
+        assert "When will I get there?" not in client.get("/finance/health").text

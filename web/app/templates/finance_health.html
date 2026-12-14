@@ -63,6 +63,32 @@
   </div>
   {% endif %}
 
+  {% if projection and projection.milestones %}
+  <div class="bg-white border border-gray-200 rounded-lg p-4">
+    <h2 class="text-sm font-medium text-gray-900 mb-1">When will I get there?</h2>
+    <p class="text-xs text-gray-400 mb-3">A range, not a promise: the plan, what the last months suggest and a cautious case. Ask Claude for what-ifs.</p>
+    <div class="space-y-3">
+      {% for m in projection.milestones %}
+      <div class="text-xs">
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-gray-700 min-w-0">{% if m.goal_id %}<a href="/finance/goals/{{ m.goal_id }}" class="hover:text-[#378ADD] hover:underline">{{ m.label }}</a>{% elif m.loan_id %}<a href="/finance/loans/{{ m.loan_id }}" class="hover:text-[#378ADD] hover:underline">{{ m.label }}</a>{% else %}{{ m.label }}{% endif %}</span>
+          {% if m.already_reached %}<span class="text-[#639922] shrink-0">reached</span>{% endif %}
+        </div>
+        {% if not m.already_reached %}
+        <div class="flex flex-wrap gap-x-4 text-[11px] text-gray-400 mt-0.5">
+          <span>plan: {{ (m.plan ~ '-01') | month_year if m.plan else 'not within 10 years' }}</span>
+          <span>current: {{ (m.current ~ '-01') | month_year if m.current else 'not within 10 years' }}</span>
+          <span>cautious: {{ (m.cautious ~ '-01') | month_year if m.cautious else 'not within 10 years' }}</span>
+          {% if m.target_date %}<span>target: {{ m.target_date | month_year }}</span>{% endif %}
+        </div>
+        {% endif %}
+        {% if m.note %}<div class="text-[11px] text-[#BA7517] mt-0.5">{{ m.note }}{% if m.needed_monthly %} €{{ m.needed_monthly | money }} a month.{% endif %}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   {% if health.notes %}
   <div class="bg-white border border-gray-200 rounded-lg p-4">
     <h2 class="text-sm font-medium text-gray-900 mb-2">About these numbers</h2>

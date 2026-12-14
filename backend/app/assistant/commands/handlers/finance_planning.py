@@ -17,12 +17,14 @@ from app.features.finance.goals.service import GoalService
 from app.features.finance.loans.schemas import LoanCreate, LoanUpdate
 from app.features.finance.loans.service import LoanService
 from app.features.finance.planning.service import PlanningService
+from app.features.finance.projection.service import ProjectionService
+from app.features.finance.projection.simulation import HORIZON_MONTHS
 
 logger = logging.getLogger(__name__)
 
 PLANNING_COMMANDS = frozenset({
     "cash_flow", "emergency_fund", "loan_add", "loan_list", "loan_update", "loan_projection",
-    "goal_add", "goal_list", "goal_update", "goal_plan_set", "goal_plan_get",
+    "goal_add", "goal_list", "goal_update", "goal_plan_set", "goal_plan_get", "projection",
 })
 
 _LOAN_FIELDS = (
@@ -74,9 +76,32 @@ async def handle_finance_planning(command: str, arguments: dict[str, Any], sessi
     if command == "emergency_fund":
         return (await PlanningService(session).emergency_fund()).model_dump(mode="json")
 
+    if command == "projection":
+        return await _handle_projection(arguments, ProjectionService(session))
+
     if command.startswith("loan_"):
         return await _handle_loans(command, arguments, LoanService(session))
     return await _handle_goals(command, arguments, GoalService(session))
+
+
+async def _handle_projection(arguments: dict[str, Any], service: ProjectionService) -> Any:
+    months = require_int(arguments, "months") if arguments.get("months") not in (None, "") else HORIZON_MONTHS
+    one_off_in = require_int(arguments, "one_off_in") if arguments.get("one_off_in") not in (None, "") else 1
+    prepay_loan = require_int(arguments, "prepay_loan") if arguments.get("prepay_loan") not in (None, "") else None
+    one_off, prepay = _decimal(arguments, "one_off"), _decimal(arguments, "prepay")
+    if not 12 <= months <= HORIZON_MONTHS:
+        raise _bad_request(f"--months must be between 12 and {HORIZON_MONTHS}")
+    if not 1 <= one_off_in <= HORIZON_MONTHS:
+        raise _bad_request(f"--one-off-in must be between 1 and {HORIZON_MONTHS}")
+    if one_off < 0 or prepay < 0:
+        raise _bad_request("--one-off and --prepay must not be negative")
+    if prepay > 0 and prepay_loan is None:
+        raise _bad_request("--prepay needs --prepay-loan (the loan id)")
+    result = await service.project(
+        _decimal(arguments, "extra_monthly"), one_off, one_off_in, prepay_loan, prepay, months,
+        str(arguments.get("series", "")).lower() in ("1", "true", "yes"),
+    )
+    return result.model_dump(mode="json")
 
 
 async def _handle_loans(command: str, arguments: dict[str, Any], service: LoanService) -> Any:

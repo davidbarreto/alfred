@@ -23,7 +23,7 @@ Progress is **derived** (`GoalProgress`): current amount, target, percent, gap, 
 
 ## Planning settings
 
-`finance.*` on `/settings#finance`, group Planning: `planning_net_income` (the conservative monthly take-home; extra-pay months are lumps and never part of it), `emergency_fund_months` (default 6, 1-12), `emergency_fund_target` (a fixed amount that replaces months), `emergency_fund_account_ids` and `planning_excluded_account_ids` (comma-separated account ids). Unset account ids mean: active savings and cash accounts count as the fund; nothing is ignored.
+`finance.*` on `/settings#finance`, group Planning: `planning_net_income` (the conservative monthly take-home; extra-pay months are lumps and never part of it), `emergency_fund_months` (default 6, 1-12), `emergency_fund_target` (a fixed amount that replaces months), `inflation_rate` (default 2% a year) and `income_growth_rate` (default 0%) for the projection, `emergency_fund_account_ids` and `planning_excluded_account_ids` (comma-separated account ids). Unset account ids mean: active savings and cash accounts count as the fund; nothing is ignored.
 
 ## Emergency fund
 
@@ -43,9 +43,19 @@ Progress is **derived** (`GoalProgress`): current amount, target, percent, gap, 
 - **Tips** (opportunities, with an `estimated_gain` when it can be sized): `prepay_debt` (a loan at 4% or more, buffer at target, no critical `no_emergency_fund` / `spending_exceeds_income`; interest and months saved by putting the typical surplus, in tens, on it; the fee is "unknown" until set), `move_idle_cash` (checking above 2 months of expenses while the buffer is short) and `budget_reset` (a category under 70% of its target for 3 cycles). A tip that breaks the advisor's order (prepaying with no buffer) is not offered.
 - **Not built yet** (the plan lists them; they need data Alfred does not hold): earmark and safe-to-spend warnings, card interest, subscription creep and unused subscriptions, `installments_stacking`, `upcoming_not_covered`, and the uncategorised-share part of `low_confidence`.
 
+## Projection: when will I get there?
+
+`GET /finance/projection` and the `projection` command run a month-by-month simulation (`features/finance/projection/`: `simulation.py` is pure, `service.py` gathers the inputs) for up to 10 years and report the month (`YYYY-MM`) each milestone is reached: the emergency fund at 1 month and at its target, each active loan paid off, debt free, and each savings goal. Every milestone has three dates, a range and never one date alone; `null` means not reached within the horizon.
+
+- **Scenarios**: `plan` (each goal's planned monthly amount, in priority order, capped by the surplus), `current` (no plans: the whole surplus goes down the ladder, buffer to 1 month, buffer to target, loans at 4% or more by rate, then savings goals by priority) and `cautious` (plan mode with the lower-quartile income, the upper-quartile variable spend and inflation 1.5 points higher).
+- **Inputs**: income baseline as in the checkup, the median variable spend of the last 6 complete months, recurring bills and installments as scheduled (installments end), loan payments from each loan's own balance and rate, and two settings, `inflation_rate` (default 2% a year, applied to variable spend and recurring bills) and `income_growth_rate` (default 0%, the cautious choice). A deficit month draws the buffer down. Savings interest and investment returns are not modelled.
+- **What-ifs** (query parameters / command flags): `extra_monthly` (negative = more spending), `one_off_amount` with `one_off_in_months` (a purchase), `prepay_loan_id` with `prepay_amount` (a lump on a loan, spent from cash in month 1), `months` (12-120) and `series` (the plan scenario's monthly buffer and loan balance, for a chart).
+- A savings goal whose plan misses its target date carries `needed_monthly`, the amount that would reach it. A loan whose payment never covers its interest is left out with a note. Fewer than 3 complete months adds a "rough guess" note.
+- **Not built yet**: storing the projected months on snapshots to compare predictions with what happened, per-recurring price increases, personal inflation per category, special-regime income changes and goal targets indexed to inflation.
+
 ## MCP commands (`alfred_finance`, not in the Telegram menu)
 
-`cash_flow`, `emergency_fund`, `loan_add`, `loan_list`, `loan_update`, `loan_projection`, `goal_add`, `goal_list`, `goal_update`, `goal_plan_set`, `goal_plan_get` (`handlers/finance_planning.py`), `health`, `health_snapshot`, `health_history` (`handlers/finance_health.py`), next to the read-only trend commands (`handlers/finance_trends.py`: `net_worth`, `spending_over_time`, `income_vs_expense`, `spending_by_account`, `income_report`, `coverage`, `budget_history`, `budget_averages`, `installments`). An empty value clears a field on update. Restart the MCP container after deploying: its catalog is fetched once.
+`cash_flow`, `emergency_fund`, `loan_add`, `loan_list`, `loan_update`, `loan_projection`, `goal_add`, `goal_list`, `goal_update`, `goal_plan_set`, `goal_plan_get` (`handlers/finance_planning.py`), `projection` (`handlers/finance_planning.py`), `health`, `health_snapshot`, `health_history` (`handlers/finance_health.py`), next to the read-only trend commands (`handlers/finance_trends.py`: `net_worth`, `spending_over_time`, `income_vs_expense`, `spending_by_account`, `income_report`, `coverage`, `budget_history`, `budget_averages`, `installments`). An empty value clears a field on update. Restart the MCP container after deploying: its catalog is fetched once.
 
 ## Portal
 

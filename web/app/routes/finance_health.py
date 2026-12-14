@@ -1,4 +1,5 @@
 """The financial checkup: the score, warnings and tips page, the snapshot history and the save button's write."""
+import asyncio
 import logging
 
 from fastapi import APIRouter, Request
@@ -19,11 +20,11 @@ _HISTORY_MAX = 100
 @router.get("/health", response_class=HTMLResponse)
 async def health_page(request: Request):
     """The checkup computed now, with the latest snapshots (the first 5; the rest on their own page)."""
-    health = await safe_get("/finance/health")
+    health, projection = await asyncio.gather(safe_get("/finance/health"), safe_get("/finance/projection"))
     snapshots = await safe_get("/finance/health/snapshots", {"limit": _HISTORY_PREVIEW + 1}, default=[])
     snapshots = snapshots or []
     return templates.TemplateResponse(request, "finance_health.html", {
-        "health": health, "load_failed": health is None,
+        "health": health, "load_failed": health is None, "projection": projection,
         "snapshots": snapshots[:_HISTORY_PREVIEW], "more_snapshots": len(snapshots) > _HISTORY_PREVIEW,
     })
 

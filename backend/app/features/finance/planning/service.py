@@ -53,6 +53,22 @@ def monthly_equivalent(rule: str, amount: Decimal) -> Decimal:
     return _money(amount * _PER_MONTH.get(freq, Decimal(1)) / interval)
 
 
+_IRREGULAR_INCOME = Decimal("0.30")
+
+
+def income_baseline(net_income: Decimal | None, incomes: list[Decimal]) -> tuple[Decimal | None, str]:
+    """The conservative net income when set; else the median of recent months, or their lower quartile when the months
+    differ by more than 30% (irregular income plans on the low end). Returns the amount and where it came from."""
+    if net_income is not None:
+        return net_income, "planning_net_income"
+    if not incomes:
+        return None, "unknown"
+    median = Decimal(str(statistics.median(incomes)))
+    if len(incomes) >= 4 and median > 0 and (max(incomes) - min(incomes)) / median > _IRREGULAR_INCOME:
+        return _money(Decimal(str(statistics.quantiles(incomes, n=4)[0]))), "lower_quartile"
+    return _money(median), "median"
+
+
 def _first_of_month(day: date) -> date:
     return day.replace(day=1)
 
@@ -140,11 +156,16 @@ class PlanningService:
             notes=notes,
         )
 
-    async def _upcoming_committed(self, today: date) -> tuple[list[UpcomingMonth], int]:
+    async def committed_series(self, months: int) -> list[UpcomingMonth]:
+        """The committed outgoings of each of the next `months` months (installments end, loans end with their schedule)."""
+        series, _ = await self._upcoming_committed(local_today(), months)
+        return series
+
+    async def _upcoming_committed(self, today: date, count: int = _UPCOMING_MONTHS) -> tuple[list[UpcomingMonth], int]:
         """The next months' committed outgoings: installment plans (an even split of the original amount), active
         loans' payments and active recurring expense rules (loan payments not counted twice)."""
         excluded = set(await self.excluded_account_ids())
-        periods = [_shift_month(today, k) for k in range(1, _UPCOMING_MONTHS + 1)]
+        periods = [_shift_month(today, k) for k in range(1, count + 1)]
         installments = {p: Decimal("0") for p in periods}
         loans = {p: Decimal("0") for p in periods}
         without_amount = 0

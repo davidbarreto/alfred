@@ -13,7 +13,7 @@ This skill carries **method only, no personal data**. Names, institutions, amoun
 
 Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_recurring`, `alfred_task`, `alfred_memory` and `alfred_note`. Read a tool's description before its first use in a session.
 
-- Read: `health`, `health_history`, `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
+- Read: `health`, `health_history`, `projection`, `cash_flow`, `emergency_fund`, `loan_list`, `loan_projection`, `goal_list`, `goal_plan_get`, `installments`, `net_worth`, `income_vs_expense`, `spending_over_time`, `coverage`, `budget_averages`, `budget_history`; `alfred_account list`, `alfred_recurring list`, `alfred_memory list` / `search`, `alfred_note search` / `get`.
 - Write (only after the user agrees): `health_snapshot`, `loan_add`, `loan_update`, `goal_add`, `goal_update`, `goal_plan_set`, `budget_set`, `alfred_task add`, `alfred_memory add` / `update` / `forget`, `alfred_note add`, and the planning settings in the portal's `/settings` (Finance, Planning).
 
 ## Ground rules
@@ -53,6 +53,13 @@ Everything goes through `alfred_finance` (MCP), plus `alfred_account`, `alfred_r
 4. Ask whether to store it. On yes, `health_snapshot` with notes: what you suggested and what you asked the user to do, so the next checkup can check it.
 
 A tip that breaks the order of advice (prepaying a loan with no buffer) is never offered: Alfred does not return it, and you do not make it up. When a tip names a loan prepayment, the early-repayment fee is "unknown" until it is stored: say so and suggest asking the lender before acting.
+
+## Projections and what-ifs ("when will I get there?", "can I afford X?")
+
+- `projection` returns, per milestone (buffer stages, each loan, each goal), the month reached in three scenarios: **plan**, **current** (no plans, surplus down the ladder) and **cautious**. Always give the range (plan to cautious), name the assumptions that drive it (`assumptions`: income, inflation, growth), and say "about" when the notes warn about little data. Never quote one date alone and never extrapolate by yourself. A milestone that is `null` is "not within 10 years at this pace": say so and give `needed_monthly` when the response has it.
+- **Purchase check**: run `projection` with `--one-off AMOUNT` (and `--one-off-in` for a later month) and compare each milestone's months with the base run: how many months the buffer or a goal moves. If a loan tip exists (from `health`), also show what the same money does as `--prepay AMOUNT --prepay-loan ID`, with the early-repayment fee "unknown" until stored. Present both and let the user decide.
+- **What-if** on the monthly budget: `--extra-monthly` (negative = more spending). Prepaying: `--prepay` with `--prepay-loan`. Compare against the base run, and say which scenario you compared.
+- Savings interest and investment returns are not in the model: say so when a date depends on money sitting in a savings account.
 
 ## Setup (first session, or when data is missing)
 

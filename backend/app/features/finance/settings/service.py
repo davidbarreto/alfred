@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.core.settings.service import SettingService
 from app.features.finance.settings.schemas import (
     DEFAULT_EMERGENCY_FUND_MONTHS,
+    DEFAULT_INCOME_GROWTH_RATE,
+    DEFAULT_INFLATION_RATE,
     DEFAULT_IMPORT_KNN_LIMIT,
     DEFAULT_IMPORT_KNN_MIN_VOTE,
     DEFAULT_IMPORT_KNN_THRESHOLD,
@@ -24,6 +26,8 @@ DEFAULTS: dict[str, int | float] = {
     "import_knn_min_vote": DEFAULT_IMPORT_KNN_MIN_VOTE,
     "import_near_duplicate_days": DEFAULT_IMPORT_NEAR_DUPLICATE_DAYS,
     "emergency_fund_months": DEFAULT_EMERGENCY_FUND_MONTHS,
+    "inflation_rate": DEFAULT_INFLATION_RATE,
+    "income_growth_rate": DEFAULT_INCOME_GROWTH_RATE,
 }
 # Planning settings with no default: unset means "not chosen yet".
 _OPTIONAL_NUMBERS = ("planning_net_income", "emergency_fund_target")

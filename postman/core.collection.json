@@ -987,6 +987,53 @@
       }
     },
     {
+      "name": "30a - Memories - Created Memory Is Embedded",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const own = pm.response.json().filter(e => String(e.source_id) === String(pm.environment.get('core_memory_id')));",
+              "pm.test('Memory has one embedding with its content', () => {",
+              "    pm.expect(own).to.have.lengthOf(1);",
+              "    pm.expect(own[0].content).to.eql('Sam works at Acme');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/core/embeddings?source_type=memory&q=Acme&limit=200",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "embeddings"
+          ],
+          "query": [
+            {
+              "key": "source_type",
+              "value": "memory"
+            },
+            {
+              "key": "q",
+              "value": "Acme"
+            },
+            {
+              "key": "limit",
+              "value": "200"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "31 - Memories - Create (preference)",
       "event": [
         {
@@ -1250,6 +1297,92 @@
       }
     },
     {
+      "name": "37a - Memories - Update Content",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Content updated', () => pm.expect(pm.response.json().content).to.eql('Sam works at Globex'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/core/memories/{{core_memory_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "memories",
+            "{{core_memory_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"content\": \"Sam works at Globex\"\n}"
+        }
+      }
+    },
+    {
+      "name": "37b - Memories - Embedding Follows New Content",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const own = pm.response.json().filter(e => String(e.source_id) === String(pm.environment.get('core_memory_id')));",
+              "pm.test('Memory has one embedding with its content', () => {",
+              "    pm.expect(own).to.have.lengthOf(1);",
+              "    pm.expect(own[0].content).to.eql('Sam works at Globex');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/core/embeddings?source_type=memory&q=Globex&limit=200",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "embeddings"
+          ],
+          "query": [
+            {
+              "key": "source_type",
+              "value": "memory"
+            },
+            {
+              "key": "q",
+              "value": "Globex"
+            },
+            {
+              "key": "limit",
+              "value": "200"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "38 - Memories - Deactivate",
       "event": [
         {
@@ -1315,6 +1448,52 @@
             "core",
             "memories",
             "{{core_memory_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "39a - Memories - Embedding Removed With Memory",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('No embedding is left for the deleted memory', () => {",
+              "    const ids = pm.response.json().map(e => String(e.source_id));",
+              "    pm.expect(ids).to.not.include(String(pm.environment.get('core_memory_id')));",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/core/embeddings?source_type=memory&q=Globex&limit=200",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "core",
+            "embeddings"
+          ],
+          "query": [
+            {
+              "key": "source_type",
+              "value": "memory"
+            },
+            {
+              "key": "q",
+              "value": "Globex"
+            },
+            {
+              "key": "limit",
+              "value": "200"
+            }
           ]
         }
       }

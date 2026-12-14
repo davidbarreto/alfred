@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -32,6 +32,8 @@ def _make_memory_orm(**kwargs):
 def service():
     svc = MemoryService.__new__(MemoryService)
     svc._repo = AsyncMock()
+    svc._embedding_service = AsyncMock()
+    svc._embedding_service.search.return_value = []
     return svc
 
 
@@ -95,3 +97,105 @@ class TestDelete:
     async def test_returns_false_when_not_found(self, service):
         service._repo.delete.return_value = False
         assert await service.delete(999) is False
+
+
+def _similar(source_id: int) -> MagicMock:
+    return MagicMock(source_id=source_id)
+
+
+class TestEmbeddingIndex:
+    async def test_create_embeds_the_content(self, service):
+        service._repo.create.return_value = _make_memory_orm(id=4, content="likes tea")
+
+        await service.create(MemoryCreate(category="preference", content="likes tea"))
+
+        data = service._embedding_service.embed.await_args.args[0]
+        assert (data.source_type, data.source_id, data.content) == ("memory", 4, "likes tea")
+
+    async def test_create_survives_an_embedding_failure(self, service):
+        service._repo.create.return_value = _make_memory_orm()
+        service._embedding_service.embed.side_effect = RuntimeError("model missing")
+
+        result = await service.create(MemoryCreate(category="fact", content="x"))
+
+        assert result.id == 1
+
+    async def test_update_of_content_re_embeds(self, service):
+        service._repo.get.return_value = _make_memory_orm(content="old")
+        service._repo.update.return_value = _make_memory_orm(content="new")
+
+        await service.update(1, MemoryUpdate(content="new"))
+
+        assert service._embedding_service.embed.await_args.args[0].content == "new"
+
+    async def test_update_with_the_same_content_does_not_re_embed(self, service):
+        service._repo.get.return_value = _make_memory_orm(content="same")
+        service._repo.update.return_value = _make_memory_orm(content="same")
+
+        await service.update(1, MemoryUpdate(content="same"))
+
+        service._embedding_service.embed.assert_not_called()
+
+    async def test_update_of_importance_does_not_re_embed(self, service):
+        service._repo.update.return_value = _make_memory_orm()
+
+        await service.update(1, MemoryUpdate(importance=0.2))
+
+        service._embedding_service.embed.assert_not_called()
+
+    async def test_delete_removes_the_embedding(self, service):
+        service._repo.delete.return_value = True
+
+        await service.delete(3)
+
+        service._embedding_service.delete_by_source.assert_awaited_once_with("memory", 3)
+
+    async def test_delete_of_a_missing_memory_leaves_embeddings_alone(self, service):
+        service._repo.delete.return_value = False
+
+        await service.delete(3)
+
+        service._embedding_service.delete_by_source.assert_not_called()
+
+
+class TestUpsert:
+    async def test_creates_and_embeds_when_nothing_is_similar(self, service):
+        service._repo.create.return_value = _make_memory_orm(id=8)
+
+        result = await service.upsert(MemoryCreate(category="fact", content="x"), 0.85, 0.1)
+
+        assert (result.created, result.memory.id) == (True, 8)
+        request = service._embedding_service.search.await_args.args[0]
+        assert (request.source_types, request.limit, request.threshold) == (["memory"], 1, 0.85)
+        service._embedding_service.embed.assert_awaited_once()
+
+    async def test_near_duplicate_bumps_importance_and_creates_no_row(self, service):
+        service._embedding_service.search.return_value = [_similar(5)]
+        service._repo.get.return_value = _make_memory_orm(id=5, importance=0.6)
+        service._repo.update.return_value = _make_memory_orm(id=5, importance=0.7)
+
+        result = await service.upsert(MemoryCreate(category="fact", content="x"), 0.85, 0.1)
+
+        assert (result.created, result.memory.id) == (False, 5)
+        service._repo.create.assert_not_called()
+        changes = service._repo.update.await_args.args[1].model_dump(exclude_unset=True)
+        assert changes == {"importance": pytest.approx(0.7)}
+
+    async def test_bumped_importance_is_capped_at_1(self, service):
+        service._embedding_service.search.return_value = [_similar(5)]
+        service._repo.get.return_value = _make_memory_orm(id=5, importance=0.95)
+        service._repo.update.return_value = _make_memory_orm(id=5, importance=1.0)
+
+        await service.upsert(MemoryCreate(category="fact", content="x"), 0.85, 0.1)
+
+        assert service._repo.update.await_args.args[1].importance == pytest.approx(1.0)
+
+    async def test_near_duplicate_takes_a_given_expiry(self, service):
+        expires_at = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        service._embedding_service.search.return_value = [_similar(5)]
+        service._repo.get.return_value = _make_memory_orm(id=5)
+        service._repo.update.return_value = _make_memory_orm(id=5, expires_at=expires_at)
+
+        await service.upsert(MemoryCreate(category="fact", content="x", expires_at=expires_at), 0.85, 0.1)
+
+        assert service._repo.update.await_args.args[1].expires_at == expires_at

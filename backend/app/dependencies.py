@@ -359,7 +359,7 @@ def get_command_execution_service(session: AsyncSession = Depends(get_session)) 
     return CommandExecutionService(session)
 
 def get_memory_service(session: AsyncSession = Depends(get_session)) -> MemoryService:
-    return MemoryService(session)
+    return MemoryService(session, EmbeddingService(session, get_embedding_provider()))
 
 def get_working_memory_service(session: AsyncSession = Depends(get_session)) -> WorkingMemoryService:
     return WorkingMemoryService(session)

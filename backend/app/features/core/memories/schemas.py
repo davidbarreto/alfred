@@ -43,6 +43,11 @@ class MemoryRead(BaseModel):
     updated_at: datetime
 
 
+class MemoryUpsertResult(BaseModel):
+    memory: MemoryRead
+    created: bool
+
+
 MemorySort = Literal["created_at", "importance"]
 
 

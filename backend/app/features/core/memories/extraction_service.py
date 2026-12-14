@@ -9,9 +9,8 @@ from typing import Any, cast, get_args
 from app.db.session import async_session
 from app.features.core.chat_settings.schemas import ChatSettingsRead
 from app.features.core.chat_settings.service import ChatSettingsService
-from app.features.core.embeddings.schemas import EmbeddingCreate, EmbeddingSearchRequest
 from app.features.core.embeddings.service import EmbeddingService
-from app.features.core.memories.schemas import MemoryCategory, MemoryCreate, MemoryUpdate
+from app.features.core.memories.schemas import MemoryCategory, MemoryCreate
 from app.features.core.memories.service import MemoryService
 from app.features.core.prompts import MEMORY_EXTRACTION_PROMPT
 from app.integrations.llm_calls.repository import create_llm_call
@@ -71,18 +70,16 @@ class MemoryExtractionService:
                 finish_reason=llm_response.finish_reason,
                 latency_ms=latency_ms,
             )
-            memory_service = MemoryService(session)
-            embedding_service = EmbeddingService(session, self._embedding_provider)
+            memory_service = MemoryService(session, EmbeddingService(session, self._embedding_provider))
             tuning = await ChatSettingsService(session).get()
             for candidate in candidates:
-                await self._upsert_memory(candidate, message_id, memory_service, embedding_service, tuning)
+                await self._upsert_memory(candidate, message_id, memory_service, tuning)
 
     async def _upsert_memory(
         self,
         candidate: dict[str, Any],
         message_id: int,
         memory_service: MemoryService,
-        embedding_service: EmbeddingService,
         tuning: ChatSettingsRead,
     ) -> None:
         content = str(candidate.get("content", "")).strip()
@@ -110,26 +107,7 @@ class MemoryExtractionService:
             except (TypeError, ValueError):
                 logger.warning("Memory extraction: invalid expires_days=%r for message_id=%d", expires_days, message_id)
 
-        similar = await embedding_service.search(
-            EmbeddingSearchRequest(
-                query=content,
-                source_types=["memory"],
-                limit=1,
-                threshold=tuning.memory_dedup_threshold,
-                feature="memory_dedup",
-            )
-        )
-
-        if similar:
-            existing_id = similar[0].source_id
-            existing = await memory_service.get(existing_id)
-            if existing:
-                new_importance = min(1.0, existing.importance + tuning.memory_importance_bump)
-                await memory_service.update(existing_id, MemoryUpdate(importance=new_importance, expires_at=expires_at))
-                logger.debug("Memory importance bumped: id=%d importance=%.2f", existing_id, new_importance)
-                return
-
-        memory = await memory_service.create(
+        result = await memory_service.upsert(
             MemoryCreate(
                 category=category,
                 content=content,
@@ -137,9 +115,11 @@ class MemoryExtractionService:
                 confidence=confidence,
                 expires_at=expires_at,
                 origin_message_id=message_id,
-            )
+            ),
+            dedup_threshold=tuning.memory_dedup_threshold,
+            importance_bump=tuning.memory_importance_bump,
         )
-        await embedding_service.embed(
-            EmbeddingCreate(source_type="memory", source_id=memory.id, content=content)
+        logger.debug(
+            "Memory extraction: id=%d created=%s message_id=%d",
+            result.memory.id, result.created, message_id,
         )
-        logger.debug("Memory created: id=%d category=%s", memory.id, category)

@@ -1,4 +1,5 @@
 from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -125,3 +126,32 @@ class TestDeleteMemory:
     def test_returns_404_when_not_found(self, client, mock_service):
         mock_service.delete.return_value = False
         assert client.delete("/core/memories/999", headers=AUTH).status_code == 404
+
+
+class TestCreateMemoryIsEmbedded:
+    """Regression: a memory created through the API must be searchable by meaning."""
+
+    def test_post_embeds_the_new_memory(self):
+        from app.db.session import get_session
+        from app.main import app
+
+        app.dependency_overrides[get_session] = lambda: AsyncMock()
+        try:
+            with (
+                patch(
+                    "app.features.core.memories.service.MemoryRepository.create",
+                    AsyncMock(return_value=MagicMock(**_memory_read(id=7, content="New memory").model_dump())),
+                ),
+                patch("app.features.core.embeddings.service.EmbeddingService.embed", AsyncMock()) as embed,
+                patch("app.dependencies.get_embedding_provider", MagicMock()),
+            ):
+                response = TestClient(app).post(
+                    "/core/memories/", json={"category": "fact", "content": "New memory"}, headers=AUTH
+                )
+        finally:
+            app.dependency_overrides.clear()
+
+        assert response.status_code == 201
+        embed.assert_awaited_once()
+        data = embed.await_args.args[0]
+        assert (data.source_type, data.source_id, data.content) == ("memory", 7, "New memory")

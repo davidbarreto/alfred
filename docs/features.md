@@ -44,7 +44,7 @@ Events mirrored from and written through to Google Calendar (OAuth, one-time con
 
 ## Contacts
 
-Write-through cache of Google Contacts with full CRUD. When the Google link expires, `/contacts` shows a warning with a sign-in link.
+Write-through cache of Google Contacts with full CRUD. When the Google link expires, `/contacts` shows a warning with a sign-in link; the *Sync* button there pulls the contacts from Google.
 
 - List, search, get, create, update, delete; relationship filter (family, relative, friend, other).
 - **Birthdays:** notifications and the morning briefing use contact birthdays; timing is set in `/organizer/contact-birthday-settings` (edited on `/settings#organizer`).

@@ -5,12 +5,14 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 
 import app.client as api
+from app.shared.forward import forward
 from app.shared.google_auth import google_reauth_url
 from app.templates_config import templates
 
 router = APIRouter(prefix="/contacts")
 
 _PAGE_SIZE = 50
+_SYNC_TIMEOUT = 55.0  # stays under nginx's 60 s proxy timeout
 
 
 def _build_params(
@@ -75,6 +77,14 @@ async def contacts_page(request: Request):
         "api_error": api_error,
         "google_reauth_url": await google_reauth_url("google-contacts"),
     })
+
+
+@router.post("/sync")
+async def sync_with_google():
+    """Pull the contacts from Google into Alfred."""
+    return await forward(
+        api.post("/integration/google-contacts/sync", timeout=_SYNC_TIMEOUT), "Sync with Google Contacts failed."
+    )
 
 
 @router.get("/table", response_class=HTMLResponse)

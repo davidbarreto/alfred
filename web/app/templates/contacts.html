@@ -7,9 +7,14 @@
 
   <div class="page-head">
     <h1 class="text-base font-semibold text-gray-900">Contacts</h1>
-    <button onclick="openNewContact()" class="btn btn-sm btn-primary gap-1">
-      <i class="ti ti-plus text-sm"></i>New contact
-    </button>
+    <div class="flex items-center gap-2">
+      <button id="sync-google-btn" onclick="syncGoogleContacts()" class="btn btn-sm gap-1" title="Pull contacts from Google Contacts">
+        <i class="ti ti-refresh text-sm"></i><span>Sync</span>
+      </button>
+      <button onclick="openNewContact()" class="btn btn-sm btn-primary gap-1">
+        <i class="ti ti-plus text-sm"></i>New contact
+      </button>
+    </div>
   </div>
 
   {% with google_service = "Contacts" %}{% include "_google_reauth.html" %}{% endwith %}
@@ -230,6 +235,25 @@ function openNewContact() {
   document.getElementById("new-contact-form").reset();
   document.getElementById("new-contact-modal").showModal();
   setTimeout(() => document.getElementById("contact-name").focus(), 50);
+}
+
+async function syncGoogleContacts() {
+  const btn = document.getElementById("sync-google-btn");
+  const label = btn.querySelector("span");
+  btn.disabled = true;
+  label.textContent = "Syncing…";
+  try {
+    const res = await fetch("/contacts/sync", { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `Error ${res.status}`);
+    label.textContent = `Synced ${body.synced}`;
+    setTimeout(() => window.location.reload(), 800);
+  } catch (err) {
+    label.textContent = "Sync failed";
+    btn.title = err.message || "Sync with Google Contacts failed.";
+    btn.disabled = false;
+    setTimeout(() => { label.textContent = "Sync"; }, 4000);
+  }
 }
 
 async function submitNewContact(e) {

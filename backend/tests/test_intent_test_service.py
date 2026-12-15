@@ -31,7 +31,8 @@ def service():
         score.return_value = _scores()
         svc = IntentTestService(AsyncMock())
         svc._score = score
-        yield svc
+        with patch("app.assistant.intents.intent_test_service.mask_names", new=AsyncMock(side_effect=lambda t, s: t)):
+            yield svc
 
 
 class TestRanking:
@@ -142,3 +143,34 @@ class TestBatch:
     def test_limit_must_be_positive(self):
         with pytest.raises(ValidationError):
             IntentTestRequest(text="a", limit=0)
+
+
+class TestMasking:
+    @pytest.mark.asyncio
+    async def test_reports_both_scores_and_uses_masked_ranking_below_threshold(self, service):
+        service._score.side_effect = [_scores(top=0.5), _scores(top=0.9)]
+        with patch("app.assistant.intents.intent_test_service.mask_names", new=AsyncMock(return_value="masked text")):
+            resp = await service.test(IntentTestRequest(text="x"))
+
+        r = resp.results[0]
+        assert (r.original_top, r.masked_top, r.masked_text) == (0.5, 0.9, "masked text")
+        assert r.matches[0].similarity == 0.9
+        assert r.outcome == "command"
+
+    @pytest.mark.asyncio
+    async def test_original_wins_when_it_already_matches(self, service):
+        service._score.side_effect = [_scores(top=0.8), _scores(top=0.95)]
+        with patch("app.assistant.intents.intent_test_service.mask_names", new=AsyncMock(return_value="masked text")):
+            resp = await service.test(IntentTestRequest(text="x"))
+
+        r = resp.results[0]
+        assert r.matches[0].similarity == 0.8
+        assert r.masked_top == 0.95
+
+    @pytest.mark.asyncio
+    async def test_no_masked_fields_when_nothing_was_masked(self, service):
+        resp = await service.test(IntentTestRequest(text="x"))
+
+        r = resp.results[0]
+        assert r.masked_text is None and r.masked_top is None
+        assert r.original_top == 0.5

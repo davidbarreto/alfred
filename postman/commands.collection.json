@@ -3524,6 +3524,7 @@
               "pm.test('Ranks are 1-based and sorted', () => r.matches.forEach((m, i) => { pm.expect(m.rank).to.eql(i + 1); if (i) pm.expect(m.similarity).to.be.at.most(r.matches[i - 1].similarity); }));",
               "pm.test('Carries thresholds and outcome', () => { pm.expect(r.threshold).to.be.a('number'); pm.expect(r.shortlist_floor).to.be.a('number'); pm.expect(['command', 'shortlist', 'no_command']).to.include(r.outcome); });",
               "pm.test('Lists every intent once', () => { const names = r.by_intent.map(b => b.intent); pm.expect(new Set(names).size).to.eql(names.length); });",
+              "pm.test('Carries the original score and masked fields', () => { pm.expect(r.original_top).to.be.a('number'); pm.expect(r).to.have.property('masked_text'); pm.expect(r).to.have.property('masked_top'); });",
               "pm.test('Expected intent reports rank and gap', () => { pm.expect(r.expected.intent).to.eql('task.add'); pm.expect(r.expected.best_rank).to.be.at.least(1); pm.expect(r.expected.gap_to_winner).to.be.at.least(0); });"
             ],
             "type": "text/javascript"

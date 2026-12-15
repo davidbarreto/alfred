@@ -562,6 +562,18 @@ class TestContactService:
         assert result.provider_id == "people/cnew"
 
     @pytest.mark.asyncio
+    async def test_create_contact_forgets_the_cached_names(self, service_with_provider, mock_provider):
+        mock_provider.create = AsyncMock(return_value={"id": "people/cnew"})
+        orm = _make_contact_orm(id=5, provider_id="people/cnew", name="New Person")
+        with patch("app.features.organizer.contacts.service.ContactRepository") as MockRepo, patch(
+            "app.features.organizer.contacts.service.invalidate_name_index"
+        ) as invalidate:
+            MockRepo.return_value.create_contact = AsyncMock(return_value=orm)
+            await service_with_provider.create_contact(ContactCreate(name="New Person"))
+
+        invalidate.assert_called_once()
+
+    @pytest.mark.asyncio
     async def test_update_contact_returns_none_when_missing(self, service_with_provider):
         with __import__("unittest.mock", fromlist=["patch"]).patch(
             "app.features.organizer.contacts.service.ContactRepository"

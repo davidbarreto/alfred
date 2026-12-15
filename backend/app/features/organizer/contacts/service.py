@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.organizer.contacts.name_index import invalidate_name_index
 from app.features.organizer.contacts.name_match import best_matches, search_matches
 from app.features.organizer.contacts.notification_settings.service import ContactBirthdaySettingsService
 from app.features.organizer.contacts.repository import ContactRepository
@@ -72,6 +73,7 @@ class ContactService:
         rows = [_to_row(c, group_names) for c in raw if _has_useful_data(c)]
         repo = ContactRepository(self._session)
         count = await repo.upsert(rows)
+        invalidate_name_index()
         logger.info("Synced %d contacts from Google", count)
         return count
 
@@ -132,6 +134,7 @@ class ContactService:
         record = await self._provider.create(contact_create.model_dump(), self._session)
         repo = ContactRepository(self._session)
         contact = await repo.create_contact(contact_create, record["id"])
+        invalidate_name_index()
         logger.info("Contact created: id=%d name=%r", contact.id, contact_create.name)
         return ContactRead.model_validate(contact)
 
@@ -151,6 +154,7 @@ class ContactService:
             self._session,
         )
         updated = await repo.update_contact(contact_id, contact_update)
+        invalidate_name_index()
         logger.info("Contact updated: id=%d", contact_id)
         return ContactRead.model_validate(updated)
 
@@ -166,6 +170,7 @@ class ContactService:
             )
         await self._provider.delete(contact.provider_id, self._session)
         await repo.delete_contact(contact_id)
+        invalidate_name_index()
         logger.info("Contact deleted: id=%d", contact_id)
 
     async def get_upcoming_birthdays(self, today: date) -> list[dict]:

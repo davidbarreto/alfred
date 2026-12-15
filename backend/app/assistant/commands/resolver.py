@@ -291,9 +291,9 @@ async def detect_commands(
         return []
 
     logger.debug("detect_commands: no slash commands or nl triggers, falling back to intent detection text=%r", text[:100])
-    intent_result = await detect_intent(text, session)
     tuning = await ChatSettingsService(session).get()
     threshold = tuning.intent_threshold
+    intent_result = await detect_intent(text, session, threshold=threshold)
     cmd_type, cmd_action = _split_intent(intent_result.intent)
 
     if intent_result.intent != "unknown" and intent_result.confidence >= threshold:

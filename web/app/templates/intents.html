@@ -49,6 +49,12 @@
         {% endif %}
       </div>
 
+      {% if r.masked_text %}
+      <p class="text-xs text-gray-600">
+        Names masked: <span class="break-words">{{ r.masked_text }}</span>. Original {{ "%.3f"|format(r.original_top) }} / masked {{ "%.3f"|format(r.masked_top) }}{% if r.original_top >= r.threshold %} (the original already matches, so the masked text is not used){% endif %}.
+      </p>
+      {% endif %}
+
       {% if r.expected %}
       <p class="text-xs text-gray-600">
         Expected <strong>{{ r.expected.intent }}</strong>: best example scores {{ "%.3f"|format(r.expected.best_similarity) }},

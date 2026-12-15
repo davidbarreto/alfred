@@ -987,6 +987,24 @@ class TestIntentsPage:
         assert "rank 2" in resp.text
         assert "0.200 behind the winner" in resp.text
 
+    def test_shows_masked_text_and_both_scores(self, client, mock_api):
+        result = _intent_result()
+        result.update(original_top=0.62, masked_text="when is Casey's birthday", masked_top=0.91)
+        mock_api["post"].return_value = {"results": [result]}
+
+        resp = client.get("/insights/intents", params={"q": "x"})
+
+        assert "Names masked" in resp.text
+        assert "when is Casey&#39;s birthday" in resp.text or "when is Casey's birthday" in resp.text
+        assert "Original 0.620 / masked 0.910" in resp.text
+
+    def test_no_masked_line_without_masked_text(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result()]}
+
+        resp = client.get("/insights/intents", params={"q": "x"})
+
+        assert "Names masked" not in resp.text
+
     def test_single_phrase_links_to_the_full_ranking(self, client, mock_api):
         mock_api["post"].return_value = {"results": [_intent_result(total=400)]}
 

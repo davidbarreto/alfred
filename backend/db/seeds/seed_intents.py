@@ -35,11 +35,11 @@ async def _seed() -> None:
         repo = EmbeddingRepository(session)
         total = len(INTENT_EXAMPLES)
         for i, example in enumerate(INTENT_EXAMPLES, 1):
-            vector = await provider.embed(example.text)
+            vector = await provider.embed(example.embed_text)
             await repo.upsert(
                 source_type=SOURCE_TYPE,
                 source_id=example.id,
-                content=example.text,
+                content=example.embed_text,
                 vector=vector,
                 model=provider.model,
                 dimensions=provider.dimensions,

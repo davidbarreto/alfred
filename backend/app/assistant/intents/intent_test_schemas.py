@@ -54,6 +54,9 @@ class IntentTestResult(BaseModel):
     threshold: float
     shortlist_floor: float
     total_examples: int
+    original_top: float
+    masked_text: str | None = None  # the text with contact names replaced; None when none was found
+    masked_top: float | None = None
     matches: list[IntentMatch]
     by_intent: list[IntentBest]
     expected: IntentExpected | None = None

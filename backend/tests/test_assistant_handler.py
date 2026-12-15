@@ -123,7 +123,7 @@ class TestIntentTest:
 
         result = IntentTestResult(
             text="hi", outcome="no_command", threshold=0.7, shortlist_floor=0.4,
-            total_examples=0, matches=[], by_intent=[],
+            total_examples=0, original_top=0.0, matches=[], by_intent=[],
         )
         svc = AsyncMock()
         svc.test.return_value = IntentTestResponse(results=[result])

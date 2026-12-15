@@ -1,4 +1,9 @@
-from app.assistant.intents.intent_examples import INTENT_EXAMPLES, IntentExample
+from app.assistant.intents.intent_examples import (
+    INTENT_EXAMPLES,
+    PERSON_MARKER,
+    PERSON_PLACEHOLDER,
+    IntentExample,
+)
 
 _KNOWN_INTENTS = {
     "task.add",
@@ -104,3 +109,21 @@ class TestIntentExamples:
     def test_ids_are_sequential_from_one(self):
         ids = sorted(ex.id for ex in INTENT_EXAMPLES)
         assert ids == list(range(1, len(INTENT_EXAMPLES) + 1))
+
+    def test_person_marker_is_expanded_for_embedding(self):
+        marked = [ex for ex in INTENT_EXAMPLES if PERSON_MARKER in ex.text]
+        assert marked, "no example uses the person marker"
+        for ex in marked:
+            assert PERSON_MARKER not in ex.embed_text
+            assert PERSON_PLACEHOLDER in ex.embed_text
+
+    def test_embed_text_is_text_without_a_marker(self):
+        plain = next(ex for ex in INTENT_EXAMPLES if PERSON_MARKER not in ex.text)
+        assert plain.embed_text == plain.text
+
+    def test_no_duplicate_embed_text_per_intent(self):
+        seen: set[tuple[str, str]] = set()
+        for ex in INTENT_EXAMPLES:
+            key = (ex.intent, ex.embed_text)
+            assert key not in seen, f"Same embedded text twice: {key}"
+            seen.add(key)

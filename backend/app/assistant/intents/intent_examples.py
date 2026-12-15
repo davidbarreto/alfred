@@ -3,16 +3,26 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+# Examples may write a person's name as this marker; embedding expands it to the placeholder that
+# phrases get in place of every contact name (see name_masking.py), so names never reach the index.
+PERSON_MARKER = "{person}"
+PERSON_PLACEHOLDER = "Casey"
+
+
 @dataclass(frozen=True)
 class IntentExample:
     id: int
     text: str
     intent: str
 
+    @property
+    def embed_text(self) -> str:
+        return self.text.replace(PERSON_MARKER, PERSON_PLACEHOLDER)
+
 
 INTENT_EXAMPLES: list[IntentExample] = [
     # --- task.add ---
-    IntentExample(id=1,  text="Remind me to call John tomorrow", intent="task.add"),
+    IntentExample(id=1,  text="Remind me to call {person} tomorrow", intent="task.add"),
     IntentExample(id=2,  text="Add a task to buy groceries", intent="task.add"),
     IntentExample(id=3,  text="Create a to-do: review the pull requests", intent="task.add"),
     IntentExample(id=4,  text="I need to schedule a dentist appointment", intent="task.add"),
@@ -76,7 +86,7 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=36, text="Take a note: meeting insights from today", intent="note.add"),
     IntentExample(id=37, text="Save this for later: the API key is abc123", intent="note.add"),
     IntentExample(id=38, text="Note: remember to check the deployment logs", intent="note.add"),
-    IntentExample(id=39, text="Write down book recommendations from John", intent="note.add"),
+    IntentExample(id=39, text="Write down book recommendations from {person}", intent="note.add"),
     IntentExample(id=40, text="Jot this down: recipe for banana bread", intent="note.add"),
     IntentExample(id=41, text="Add a note about the architecture decision we made", intent="note.add"),
     IntentExample(id=42, text="Keep note: the meeting is at 2pm next Thursday", intent="note.add"),
@@ -116,7 +126,7 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=62, text="Get rid of note 8", intent="note.delete"),
 
     # --- event.add ---
-    IntentExample(id=63, text="Schedule a meeting with Alice on Monday at 3pm", intent="event.add"),
+    IntentExample(id=63, text="Schedule a meeting with {person} on Monday at 3pm", intent="event.add"),
     IntentExample(id=64, text="Add dentist appointment next Tuesday at 10am", intent="event.add"),
     IntentExample(id=65, text="Create a calendar event for team sync tomorrow", intent="event.add"),
     IntentExample(id=66, text="Book a call with the client on Friday at 2pm", intent="event.add"),
@@ -491,51 +501,51 @@ INTENT_EXAMPLES: list[IntentExample] = [
     # --- contacts ---
     IntentExample(id=374, text="When is Boris's birthday?", intent="contact.birthday"),
     IntentExample(id=375, text="When is Vera's birthday?", intent="contact.birthday"),
-    IntentExample(id=376, text="When was Taylor born?", intent="contact.birthday"),
+    IntentExample(id=376, text="When was {person} born?", intent="contact.birthday"),
     IntentExample(id=377, text="Когда день рождения у Бориса?", intent="contact.birthday"),
     IntentExample(id=378, text="What date is my mom's birthday?", intent="contact.birthday"),
-    IntentExample(id=379, text="How old is Riley turning?", intent="contact.birthday"),
+    IntentExample(id=379, text="How old is {person} turning?", intent="contact.birthday"),
     IntentExample(id=380, text="Who has a birthday today?", intent="contact.birthdays"),
     IntentExample(id=381, text="Whose birthday is it tomorrow?", intent="contact.birthdays"),
     IntentExample(id=382, text="Any birthdays this week?", intent="contact.birthdays"),
     IntentExample(id=383, text="Which friends have birthdays this month?", intent="contact.birthdays"),
     IntentExample(id=384, text="Is anyone celebrating a birthday today?", intent="contact.birthdays"),
-    IntentExample(id=385, text="What's Boris's phone number?", intent="contact.search"),
-    IntentExample(id=386, text="Give me Vera's number", intent="contact.search"),
+    IntentExample(id=385, text="What's {person}'s phone number?", intent="contact.search"),
+    IntentExample(id=386, text="Give me {person}'s number", intent="contact.search"),
     IntentExample(id=387, text="What is Taylor's telephone?", intent="contact.search"),
-    IntentExample(id=388, text="Find the contact for Riley", intent="contact.search"),
+    IntentExample(id=388, text="Find the contact for {person}", intent="contact.search"),
     IntentExample(id=389, text="List my friends", intent="contact.list"),
     IntentExample(id=390, text="Who is in my family?", intent="contact.list"),
     IntentExample(id=391, text="Show me my relatives", intent="contact.list"),
     IntentExample(id=392, text="List all my friends' contacts", intent="contact.list"),
-    IntentExample(id=393, text="Remind me to congratulate Vera on her birthday", intent="task.add"),
-    IntentExample(id=394, text="What did I note about Igor?", intent="recall.search"),
-    IntentExample(id=395, text="What do I know about Riley?", intent="recall.search"),
+    IntentExample(id=393, text="Remind me to congratulate {person} on her birthday", intent="task.add"),
+    IntentExample(id=394, text="What did I note about {person}?", intent="recall.search"),
+    IntentExample(id=395, text="What do I know about {person}?", intent="recall.search"),
     IntentExample(id=396, text="Remind me to call Taylor tomorrow", intent="task.add"),
-    IntentExample(id=397, text="Call Igor on Friday", intent="task.add"),
+    IntentExample(id=397, text="Call {person} on Friday", intent="task.add"),
     IntentExample(id=398, text="Who am I meeting on Thursday?", intent="event.list"),
     IntentExample(id=399, text="Who do I have a meeting with today?", intent="event.list"),
     IntentExample(id=400, text="When is Вера's birthday?", intent="contact.birthday"),
-    IntentExample(id=401, text="When is Igor Smith birthday", intent="contact.birthday"),
-    IntentExample(id=402, text="What's the number of Вера?", intent="contact.search"),
-    IntentExample(id=403, text="I need Igor's phone number", intent="contact.search"),
-    IntentExample(id=404, text="What did I write about Boris?", intent="recall.search"),
-    IntentExample(id=405, text="What have I noted about Vera?", intent="recall.search"),
-    IntentExample(id=406, text="Remind me to call Boris next week", intent="task.add"),
-    IntentExample(id=407, text="Remind me to phone Vera on Friday", intent="task.add"),
-    IntentExample(id=408, text="Send Riley a message tomorrow", intent="task.add"),
-    IntentExample(id=409, text="When is Casey's birthday?", intent="contact.birthday"),
+    IntentExample(id=401, text="When is {person} birthday", intent="contact.birthday"),
+    IntentExample(id=402, text="What's the number of {person}?", intent="contact.search"),
+    IntentExample(id=403, text="I need {person}'s phone number", intent="contact.search"),
+    IntentExample(id=404, text="What did I write about {person}?", intent="recall.search"),
+    IntentExample(id=405, text="What have I noted about {person}?", intent="recall.search"),
+    IntentExample(id=406, text="Remind me to call {person} next week", intent="task.add"),
+    IntentExample(id=407, text="Remind me to phone {person} on Friday", intent="task.add"),
+    IntentExample(id=408, text="Send {person} a message tomorrow", intent="task.add"),
+    IntentExample(id=409, text="When is {person}'s birthday?", intent="contact.birthday"),
     IntentExample(id=410, text="When is Morgan's birthday?", intent="contact.birthday"),
     IntentExample(id=411, text="When is Jamie's birthday?", intent="contact.birthday"),
     IntentExample(id=412, text="When is my sister's birthday?", intent="contact.birthday"),
-    IntentExample(id=413, text="What day is Drew's birthday?", intent="contact.birthday"),
-    IntentExample(id=414, text="When does Robin turn another year older?", intent="contact.birthday"),
-    IntentExample(id=415, text="When is Marlon's birthday", intent="contact.birthday"),
+    IntentExample(id=413, text="What day is {person}'s birthday?", intent="contact.birthday"),
+    IntentExample(id=414, text="When does {person} turn another year older?", intent="contact.birthday"),
+    IntentExample(id=415, text="When is {person}'s birthday", intent="contact.birthday"),
     IntentExample(id=416, text="When is Odette's birthday?", intent="contact.birthday"),
     IntentExample(id=417, text="When is Tobias's birthday?", intent="contact.birthday"),
     IntentExample(id=418, text="When is Anouk's birthday?", intent="contact.birthday"),
     IntentExample(id=419, text="When is Soraya's birthday?", intent="contact.birthday"),
     IntentExample(id=420, text="When is Dmitri's birthday", intent="contact.birthday"),
-    IntentExample(id=421, text="Do you know when Ingrid's birthday is?", intent="contact.birthday"),
-    IntentExample(id=422, text="What is Callum's birthday?", intent="contact.birthday"),
+    IntentExample(id=421, text="Do you know when {person}'s birthday is?", intent="contact.birthday"),
+    IntentExample(id=422, text="What is {person}'s birthday?", intent="contact.birthday"),
 ]

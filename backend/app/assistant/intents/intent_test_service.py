@@ -13,6 +13,7 @@ from app.assistant.intents.intent_test_schemas import (
     IntentTestResponse,
     IntentTestResult,
 )
+from app.assistant.intents.name_masking import mask_names
 from app.features.core.chat_settings.service import ChatSettingsService
 
 logger = logging.getLogger(__name__)
@@ -49,15 +50,30 @@ class IntentTestService:
         logger.debug("Intent test: phrases=%d", len(results))
         return IntentTestResponse(results=results)
 
-    async def _test_one(
-        self, text: str, request: IntentTestRequest, threshold: float, floor: float
-    ) -> IntentTestResult:
+    async def _scored(self, text: str) -> list[tuple[int, float]]:
         scored = [
             (example_id, similarity)
             for example_id, similarity in await score_all_examples(text, self._session)
             if example_id in _EXAMPLE_BY_ID
         ]
         scored.sort(key=lambda pair: -pair[1])
+        return scored
+
+    async def _test_one(
+        self, text: str, request: IntentTestRequest, threshold: float, floor: float
+    ) -> IntentTestResult:
+        scored = await self._scored(text)
+        original_top = scored[0][1] if scored else 0.0
+        masked_text: str | None = None
+        masked_top: float | None = None
+        masked = await mask_names(text, self._session)
+        if masked != text:
+            masked_text = masked
+            masked_scored = await self._scored(masked)
+            masked_top = masked_scored[0][1] if masked_scored else 0.0
+            # Detection only tries the masked text when the original misses the threshold.
+            if original_top < threshold and masked_top > original_top:
+                scored = masked_scored
 
         best: dict[str, IntentBest] = {}
         matches: list[IntentMatch] = []
@@ -93,5 +109,6 @@ class IntentTestService:
             )
         return IntentTestResult(
             text=text, outcome=outcome, threshold=threshold, shortlist_floor=floor,
-            total_examples=len(scored), matches=matches, by_intent=by_intent, expected=expected,
+            total_examples=len(scored), original_top=round(original_top, 4), masked_text=masked_text,
+            masked_top=None if masked_top is None else round(masked_top, 4), matches=matches, by_intent=by_intent, expected=expected,
         )

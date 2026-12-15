@@ -27,6 +27,12 @@ def mock_provider():
         yield p
 
 
+@pytest.fixture(autouse=True)
+def no_names():
+    with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(side_effect=lambda text, session: text)):
+        yield
+
+
 @pytest.fixture()
 def mock_repo():
     with patch("app.assistant.intents.intent_service.EmbeddingRepository") as cls:
@@ -210,3 +216,68 @@ class TestScoreAllExamples:
         assert kwargs["limit"] == len(INTENT_EXAMPLES)
         assert kwargs["threshold"] == -1.0
         assert kwargs["source_types"] == ["intent_example"]
+
+
+class TestDetectIntentMasking:
+    @pytest.mark.asyncio
+    async def test_below_threshold_retries_with_masked_text_and_keeps_the_better_score(self, mock_provider, mock_repo):
+        # id=2 task.add scores low on the original, id=374 contact.birthday high on the masked text
+        mock_repo.search = AsyncMock(side_effect=[
+            [(_make_embedding(source_id=2), 0.5)],
+            [(_make_embedding(source_id=374), 0.91)],
+        ])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="masked")):
+            result = await detect_intent("original", AsyncMock(), threshold=0.7)
+
+        assert result.intent == "contact.birthday"
+        assert result.confidence == 0.91
+        assert [c.args[0] for c in mock_provider.embed.await_args_list] == ["original", "masked"]
+
+    @pytest.mark.asyncio
+    async def test_at_threshold_does_not_mask(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(return_value=[(_make_embedding(source_id=2), 0.8)])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock()) as mask:
+            result = await detect_intent("original", AsyncMock(), threshold=0.7)
+
+        assert result.confidence == 0.8
+        mask.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_no_threshold_does_not_mask(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(return_value=[(_make_embedding(source_id=2), 0.1)])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock()) as mask:
+            await detect_intent("original", AsyncMock())
+
+        mask.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_unchanged_text_is_not_embedded_twice(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(return_value=[(_make_embedding(source_id=2), 0.5)])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="original")):
+            result = await detect_intent("original", AsyncMock(), threshold=0.7)
+
+        assert result.confidence == 0.5
+        assert mock_provider.embed.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_worse_masked_score_is_ignored(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(side_effect=[
+            [(_make_embedding(source_id=2), 0.5)],
+            [(_make_embedding(source_id=374), 0.3)],
+        ])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="masked")):
+            result = await detect_intent("original", AsyncMock(), threshold=0.7)
+
+        assert result.intent == "task.add"
+        assert result.confidence == 0.5
+
+    @pytest.mark.asyncio
+    async def test_candidates_keep_the_best_score_of_text_and_masked_text(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(side_effect=[
+            [(_make_embedding(source_id=2), 0.5)],
+            [(_make_embedding(source_id=374), 0.6), (_make_embedding(source_id=2), 0.4)],
+        ])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="masked")):
+            result = await get_top_intent_candidates("original", AsyncMock(), limit=3)
+
+        assert [(r.intent, r.confidence) for r in result] == [("contact.birthday", 0.6), ("task.add", 0.5)]

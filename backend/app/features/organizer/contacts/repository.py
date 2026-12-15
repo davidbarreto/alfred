@@ -43,6 +43,10 @@ class ContactRepository:
         )
         return result.scalars().all()
 
+    async def get_all_names(self) -> list[str]:
+        result = await self._session.execute(select(Contact.name))
+        return [name for name in result.scalars().all() if name]
+
     async def create_contact(self, contact_create: ContactCreate, provider_id: str) -> Contact:
         contact = Contact(
             provider_id=provider_id,

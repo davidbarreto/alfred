@@ -530,4 +530,12 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=412, text="When is my sister's birthday?", intent="contact.birthday"),
     IntentExample(id=413, text="What day is Drew's birthday?", intent="contact.birthday"),
     IntentExample(id=414, text="When does Robin turn another year older?", intent="contact.birthday"),
+    IntentExample(id=415, text="When is Marlon's birthday", intent="contact.birthday"),
+    IntentExample(id=416, text="When is Odette's birthday?", intent="contact.birthday"),
+    IntentExample(id=417, text="When is Tobias's birthday?", intent="contact.birthday"),
+    IntentExample(id=418, text="When is Anouk's birthday?", intent="contact.birthday"),
+    IntentExample(id=419, text="When is Soraya's birthday?", intent="contact.birthday"),
+    IntentExample(id=420, text="When is Dmitri's birthday", intent="contact.birthday"),
+    IntentExample(id=421, text="Do you know when Ingrid's birthday is?", intent="contact.birthday"),
+    IntentExample(id=422, text="What is Callum's birthday?", intent="contact.birthday"),
 ]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from google import genai
+from app.integrations.google.genai_client import new_genai_client
 from google.genai import types
 
 from app.shared.protocols.audio import TranscriptionResult
@@ -17,7 +17,7 @@ class GoogleTranscriptionProvider:
 
     def __init__(self, api_key: str, model_name: str) -> None:
         self._model_name = model_name
-        self._client = genai.Client(api_key=api_key)
+        self._client = new_genai_client(api_key)
 
     @property
     def provider(self) -> str:

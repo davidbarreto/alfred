@@ -28,7 +28,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_parses_structured_json_response(self):
         payload = {"transcript": "Un cafe", "reply": "Bien sur!", "tip": "Watch your accent"}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(payload))
             mock_client_cls.return_value = mock_client
@@ -61,7 +61,7 @@ class TestReply:
         # A typed turn needs no transcription, so the model's "transcript" is ignored in
         # favour of exactly what the user wrote.
         payload = {"transcript": "hallucinated", "reply": "Bien sur!", "tip": None, "tone": "warm"}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(payload))
             mock_client_cls.return_value = mock_client
@@ -85,7 +85,7 @@ class TestReply:
 
     @pytest.mark.asyncio
     async def test_empty_response_raises_json_decode_error(self):
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             resp = MagicMock()
             resp.text = ""
@@ -100,7 +100,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_parses_tone(self):
         payload = {"transcript": "Un cafe", "reply": "Bien sur!", "tip": None, "tone": "cheerful"}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(payload))
             mock_client_cls.return_value = mock_client
@@ -113,7 +113,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_captures_finish_reason(self):
         payload = {"transcript": "Un cafe", "reply": "Bien sur!", "tip": None}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(
                 return_value=_mock_response(payload, finish_reason="MAX_TOKENS")
@@ -128,7 +128,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_missing_tone_becomes_none(self):
         payload = {"transcript": "hi", "reply": "hello", "tip": None}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(payload))
             mock_client_cls.return_value = mock_client
@@ -141,7 +141,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_null_tip_becomes_none(self):
         payload = {"transcript": "hi", "reply": "hello", "tip": None}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(payload))
             mock_client_cls.return_value = mock_client
@@ -154,7 +154,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_strips_markdown_code_fences(self):
         payload = {"transcript": "hi", "reply": "hello", "tip": None}
-        with patch("app.integrations.google.conversation_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             resp = MagicMock()
             resp.text = f"```json\n{json.dumps(payload)}\n```"

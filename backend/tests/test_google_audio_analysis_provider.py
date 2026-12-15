@@ -63,7 +63,7 @@ class TestAnalyzePronunciation:
 
     @pytest.mark.asyncio
     async def test_calls_gemini_with_audio_and_prompt(self):
-        with patch("app.integrations.google.audio_analysis_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(_VALID_JSON))
             mock_client_cls.return_value = mock_client

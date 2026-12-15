@@ -35,7 +35,7 @@ class TestGetAudio:
 
     @pytest.mark.asyncio
     async def test_calls_gemini_with_voice_config(self):
-        with patch("app.integrations.google.tts_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(b"\x00\x01\x02\x03"))
             mock_client_cls.return_value = mock_client
@@ -52,7 +52,7 @@ class TestGetAudio:
 
     @pytest.mark.asyncio
     async def test_raises_clear_error_when_candidate_content_is_empty(self):
-        with patch("app.integrations.google.tts_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             resp = MagicMock()
             resp.candidates[0].content = None
@@ -68,7 +68,7 @@ class TestGetAudio:
 
     @pytest.mark.asyncio
     async def test_raises_clear_error_when_no_candidates(self):
-        with patch("app.integrations.google.tts_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             resp = MagicMock()
             resp.candidates = []
@@ -82,7 +82,7 @@ class TestGetAudio:
     @pytest.mark.asyncio
     async def test_wraps_pcm_in_valid_wav_container(self):
         pcm = b"\x01\x02\x03\x04"
-        with patch("app.integrations.google.tts_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response(pcm))
             mock_client_cls.return_value = mock_client
@@ -98,7 +98,7 @@ class TestGetAudio:
 
     @pytest.mark.asyncio
     async def test_returns_tokens_and_finish_reason_on_success(self):
-        with patch("app.integrations.google.tts_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(
                 return_value=_mock_response(b"\x01\x02", tokens_input=12, tokens_output=7)

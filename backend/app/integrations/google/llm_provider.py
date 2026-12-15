@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import AsyncGenerator
 
-from google import genai
+from app.integrations.google.genai_client import new_genai_client
 from google.genai import types
 
 from app.shared.protocols.llm import LlmResponse, StreamMeta
@@ -17,7 +17,7 @@ class GoogleLlmProvider:
     def __init__(self, api_key: str, model_name: str, temperature: float = 1.0) -> None:
         self._model_name = model_name
         self._temperature = temperature
-        self._client = genai.Client(api_key=api_key)
+        self._client = new_genai_client(api_key)
 
     @property
     def provider(self) -> str:

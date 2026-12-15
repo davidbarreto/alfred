@@ -29,7 +29,7 @@ class TestTranscribe:
 
     @pytest.mark.asyncio
     async def test_calls_gemini_with_audio_and_returns_text(self):
-        with patch("app.integrations.google.transcription_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response("  hello there  "))
             mock_client_cls.return_value = mock_client
@@ -46,7 +46,7 @@ class TestTranscribe:
 
     @pytest.mark.asyncio
     async def test_empty_response_returns_empty_text(self):
-        with patch("app.integrations.google.transcription_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             resp = MagicMock()
             resp.text = None
@@ -65,7 +65,7 @@ class TestTranscribe:
 
     @pytest.mark.asyncio
     async def test_appends_context_to_prompt(self):
-        with patch("app.integrations.google.transcription_provider.genai.Client") as mock_client_cls:
+        with patch("app.integrations.google.genai_client.genai.Client") as mock_client_cls:
             mock_client = MagicMock()
             mock_client.aio.models.generate_content = AsyncMock(return_value=_mock_response("hello there"))
             mock_client_cls.return_value = mock_client

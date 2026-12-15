@@ -4,7 +4,7 @@ import io
 import logging
 import wave
 
-from google import genai
+from app.integrations.google.genai_client import new_genai_client
 from google.genai import types
 
 from app.shared.protocols.pronunciation import TtsAudioResult
@@ -43,7 +43,7 @@ class GoogleTtsProvider:
     def __init__(self, api_key: str, model_name: str, voice_name: str) -> None:
         self._model_name = model_name
         self._voice_name = voice_name
-        self._client = genai.Client(api_key=api_key)
+        self._client = new_genai_client(api_key)
 
     @property
     def provider(self) -> str:

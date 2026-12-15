@@ -17,6 +17,8 @@
     </div>
   </div>
 
+  <p id="sync-google-result" class="hidden text-sm text-gray-600" role="status"></p>
+
   {% with google_service = "Contacts" %}{% include "_google_reauth.html" %}{% endwith %}
 
   {% if api_error %}
@@ -240,19 +242,23 @@ function openNewContact() {
 async function syncGoogleContacts() {
   const btn = document.getElementById("sync-google-btn");
   const label = btn.querySelector("span");
+  const result = document.getElementById("sync-google-result");
+  result.classList.add("hidden");
   btn.disabled = true;
   label.textContent = "Syncing…";
   try {
     const res = await fetch("/contacts/sync", { method: "POST" });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || `Error ${res.status}`);
-    label.textContent = `Synced ${body.synced}`;
-    setTimeout(() => window.location.reload(), 800);
+    result.textContent = `Synced ${body.synced} contact${body.synced === 1 ? "" : "s"} from Google.`;
+    result.classList.remove("hidden");
+    applyFilters();
   } catch (err) {
-    label.textContent = "Sync failed";
-    btn.title = err.message || "Sync with Google Contacts failed.";
+    result.textContent = err.message || "Sync with Google Contacts failed.";
+    result.classList.remove("hidden");
+  } finally {
+    label.textContent = "Sync";
     btn.disabled = false;
-    setTimeout(() => { label.textContent = "Sync"; }, 4000);
   }
 }
 

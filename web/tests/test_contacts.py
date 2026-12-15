@@ -39,3 +39,4 @@ class TestSyncWithGoogle:
         resp = client.get("/contacts/")
 
         assert 'onclick="syncGoogleContacts()"' in resp.text
+        assert 'id="sync-google-result"' in resp.text

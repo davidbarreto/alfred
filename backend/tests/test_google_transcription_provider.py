@@ -71,8 +71,8 @@ class TestTranscribe:
             mock_client_cls.return_value = mock_client
 
             provider = GoogleTranscriptionProvider(api_key="test-key", model_name="gemini-2.5-flash")
-            await provider.transcribe(audio=b"fake-audio", mime_type="audio/ogg", context="Known names: Kenai.")
+            await provider.transcribe(audio=b"fake-audio", mime_type="audio/ogg", context="Known names: Casey.")
 
         call_kwargs = mock_client.aio.models.generate_content.call_args.kwargs
         prompt = call_kwargs["contents"][1]
-        assert "Known names: Kenai." in prompt
+        assert "Known names: Casey." in prompt

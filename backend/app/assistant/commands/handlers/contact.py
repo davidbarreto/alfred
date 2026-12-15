@@ -32,7 +32,11 @@ async def handle_contact(command: str, arguments: dict[str, Any], service: Conta
         name = str(arguments.get("query") or "").strip()
         if not name:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Which contact? Give a name.")
-        return [c.model_dump(mode="json") for c in await service.find_by_name(name, local_today())]
+        cards = await service.find_by_name(name, local_today())
+        if command == "birthday":
+            # A shop or a relative sharing the name only adds noise when someone's birthday is known.
+            cards = [c for c in cards if c.next_birthday is not None] or cards
+        return [c.model_dump(mode="json") for c in cards]
 
     if command == "birthdays":
         period = str(arguments.get("period") or "week").strip().lower()

@@ -61,14 +61,14 @@ class TestTranscribe:
     async def test_context_includes_family_contact_names(self):
         service, session, provider = _make_service()
 
-        with _patch_family_contacts(["Kenai", "Maria"]), patch(
+        with _patch_family_contacts(["Casey", "Riley"]), patch(
             "app.features.core.transcription.service.create_llm_call", AsyncMock()
         ):
             await service.transcribe(b"raw-audio", "audio/ogg")
 
         context = provider.transcribe.call_args.kwargs["context"]
-        assert "Kenai" in context
-        assert "Maria" in context
+        assert "Casey" in context
+        assert "Riley" in context
 
     @pytest.mark.asyncio
     async def test_context_omits_family_hint_when_no_family_contacts(self):
@@ -86,11 +86,11 @@ class TestTranscribe:
     async def test_hints_family_relatives_and_friends_once_each(self):
         service, session, provider = _make_service()
 
-        with _patch_family_contacts(["Maria"]) as repo_cls, patch(
+        with _patch_family_contacts(["Riley"]) as repo_cls, patch(
             "app.features.core.transcription.service.create_llm_call", AsyncMock()
         ):
             await service.transcribe(b"raw-audio", "audio/ogg")
 
         asked = [c.args[0].relationship for c in repo_cls.return_value.get_contacts.call_args_list]
         assert asked == ["family", "relative", "friend"]
-        assert provider.transcribe.call_args.kwargs["context"].count("Maria") == 1
+        assert provider.transcribe.call_args.kwargs["context"].count("Riley") == 1

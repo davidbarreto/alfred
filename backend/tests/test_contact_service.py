@@ -633,7 +633,7 @@ class TestContactService:
         assert mock_provider.delete.call_args[0][0] == "people/c1"
 
 
-def _person(id=1, name="Никита", birthday=date(1990, 3, 10), relationship="other", phone="+10000000001"):
+def _person(id=1, name="Борис", birthday=date(1990, 3, 10), relationship="other", phone="+10000000001"):
     return SimpleNamespace(
         id=id, provider_id=f"people/c{id}", name=name, email=None, phone=phone, birthday=birthday,
         is_self=False, relationship=relationship, website=None,
@@ -671,10 +671,10 @@ class TestNameLookups:
         return patch("app.features.organizer.contacts.service.ContactRepository", return_value=repo), repo
 
     async def test_name_filter_matches_other_alphabet_and_pages_after_matching(self):
-        people = [_person(1, "Ольга"), _person(2, "Никита Example"), _person(3, "Никита Sample")]
+        people = [_person(1, "Вера"), _person(2, "Борис Example"), _person(3, "Борис Sample")]
         patcher, repo = self._repo(people)
         filters = ContactFilters(
-            limit=1, offset=1, name="nikita", email=None, letter=None, has_birthday=None, relationship="friend"
+            limit=1, offset=1, name="boris", email=None, letter=None, has_birthday=None, relationship="friend"
         )
         with patcher:
             result = await ContactService(MagicMock()).get_contacts(filters)

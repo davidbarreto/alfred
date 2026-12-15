@@ -120,7 +120,7 @@ async def test_detect_note_add():
 
 
 async def test_detect_multiple_commands_in_one_message(mock_now):
-    commands = await detect_commands("/event Kenai's birthday on Saturday /task buy present tomorrow")
+    commands = await detect_commands("/event Casey's birthday on Saturday /task buy present tomorrow")
     assert len(commands) == 2
 
     event_cmd = commands[0]
@@ -128,7 +128,7 @@ async def test_detect_multiple_commands_in_one_message(mock_now):
 
     assert event_cmd.type == "event"
     assert event_cmd.command == "add"
-    assert event_cmd.args["title"] == "Kenai's birthday"
+    assert event_cmd.args["title"] == "Casey's birthday"
     assert event_cmd.args["start"] == "2024-05-25"
 
     assert task_cmd.type == "task"

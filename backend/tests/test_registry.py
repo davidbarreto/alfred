@@ -289,8 +289,8 @@ class TestContactCommands:
         assert (meta.type, meta.action, meta.implicit_flags) == ("contact", "list", {"relationship": relationship})
 
     async def test_birthday_takes_a_multi_word_name(self):
-        [detail] = await detect_commands("/birthday Ольга Example")
-        assert (detail.command, detail.args) == ("birthday", {"query": "Ольга Example"})
+        [detail] = await detect_commands("/birthday Вера Example")
+        assert (detail.command, detail.args) == ("birthday", {"query": "Вера Example"})
 
     async def test_birthdays_takes_an_optional_period(self):
         [bare] = await detect_commands("/birthdays")

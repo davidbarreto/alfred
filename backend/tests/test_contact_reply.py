@@ -10,7 +10,7 @@ def _execution(command, result=None, entities=None, status="success", error=None
 
 
 def _card(**overrides):
-    card = {"name": "Никита", "phone": "+10000000001", "next_birthday": "2026-03-10", "days_left": 9, "turning": 36}
+    card = {"name": "Борис", "phone": "+10000000001", "next_birthday": "2026-03-10", "days_left": 9, "turning": 36}
     return {**card, **overrides}
 
 
@@ -22,16 +22,16 @@ class TestIsContactReply:
 
 class TestFormatContactReply:
     def test_birthday_with_age_and_phone(self):
-        reply = format_contact_reply([_execution("birthday", [_card()], {"query": "Nikita"})])
-        assert reply == "Никита: 10 Mar (in 9 days), turns 36 · +10000000001"
+        reply = format_contact_reply([_execution("birthday", [_card()], {"query": "Boris"})])
+        assert reply == "Борис: 10 Mar (in 9 days), turns 36 · +10000000001"
 
     def test_birthday_today_without_age(self):
         reply = format_contact_reply([_execution("birthday", [_card(days_left=0, turning=None, phone=None)])])
-        assert reply == "Никита: 10 Mar (today)"
+        assert reply == "Борис: 10 Mar (today)"
 
     def test_contact_without_birthday(self):
         reply = format_contact_reply([_execution("birthday", [_card(next_birthday=None)])])
-        assert reply == "Никита: no birthday saved · +10000000001"
+        assert reply == "Борис: no birthday saved · +10000000001"
 
     def test_no_match_names_the_query_and_escapes_it(self):
         reply = format_contact_reply([_execution("birthday", [], {"query": "<Nobody>"})])
@@ -40,18 +40,18 @@ class TestFormatContactReply:
     def test_birthdays_heading_and_empty(self):
         assert format_contact_reply([_execution("birthdays", [], {"period": "today"})]) == "No birthdays today."
         reply = format_contact_reply([_execution("birthdays", [_card()], {})])
-        assert reply.startswith("Birthdays in the next 7 days:\n- Никита")
+        assert reply.startswith("Birthdays in the next 7 days:\n- Борис")
 
     def test_list_rows_and_unlabelled_hint(self):
         reply = format_contact_reply([_execution("list", [_card()], {"relationship": "friend"})])
-        assert reply == "- Никита · +10000000001 · birthday 10 Mar"
+        assert reply == "- Борис · +10000000001 · birthday 10 Mar"
         empty = format_contact_reply([_execution("list", [], {"relationship": "friend"})])
         assert "No contacts are labelled friend" in empty
 
     def test_get_by_id(self):
-        result = {"name": "Ольга", "phone": None, "email": "o@example.com", "birthday": "2000-02-04"}
+        result = {"name": "Вера", "phone": None, "email": "o@example.com", "birthday": "2000-02-04"}
         reply = format_contact_reply([_execution("get", result)])
-        assert reply == "Ольга · no phone saved · o@example.com · birthday 4 Feb"
+        assert reply == "Вера · no phone saved · o@example.com · birthday 4 Feb"
 
     def test_failure(self):
         reply = format_contact_reply([_execution("birthdays", status="error", error="400: Unknown period")])

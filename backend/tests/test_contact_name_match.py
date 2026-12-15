@@ -11,12 +11,12 @@ class TestFold:
     @pytest.mark.parametrize(
         "cyrillic, latin",
         [
-            ("Никита", "Nikita"),
+            ("Борис", "Boris"),
             ("Дмитрий", "Dmitry"),
             ("Юлия", "Yulia"),
             ("Екатерина", "Yekaterina"),
             ("Наталья", "Natalya"),
-            ("Сергей", "Sergey"),
+            ("Игорь", "Igor"),
             ("Михаил", "Mikhail"),
             ("Пётр Щукин", "Petr Shchukin"),
             ("Фёдор", "Fyodor"),
@@ -27,7 +27,7 @@ class TestFold:
         assert fold(cyrillic) == fold(latin)
 
     def test_accents_are_ignored(self):
-        assert fold("João Conceição") == fold("Joao Conceicao")
+        assert fold("Taylor Conceição") == fold("Taylor Conceicao")
 
     def test_punctuation_splits_words(self):
         assert fold("Sample -primo") == ["sample", "primo"]
@@ -35,25 +35,25 @@ class TestFold:
 
 class TestBestMatches:
     def test_latin_query_finds_cyrillic_name(self):
-        assert _names(best_matches, "Nikita", ["Никита", "Ольга"]) == ["Никита"]
+        assert _names(best_matches, "Boris", ["Борис", "Вера"]) == ["Борис"]
 
     def test_whole_word_beats_prefix(self):
         assert _names(best_matches, "Ana", ["Anastasia Example", "Ana Sample"]) == ["Ana Sample"]
 
     def test_possessive_is_removed(self):
-        assert _names(best_matches, "Nikita's", ["Никита"]) == ["Никита"]
+        assert _names(best_matches, "Boris's", ["Борис"]) == ["Борис"]
 
     def test_close_spelling_matches_when_nothing_else_does(self):
-        assert _names(best_matches, "Aleksander", ["Александр", "Ольга"]) == ["Александр"]
+        assert _names(best_matches, "Aleksander", ["Александр", "Вера"]) == ["Александр"]
 
     def test_all_words_must_match(self):
-        assert _names(best_matches, "Olga Sample", ["Ольга Example", "Ольга Sample"]) == ["Ольга Sample"]
+        assert _names(best_matches, "Vera Sample", ["Вера Example", "Вера Sample"]) == ["Вера Sample"]
 
     def test_different_name_does_not_match(self):
         assert _names(best_matches, "Dima", ["Диана"]) == []
 
     def test_query_with_no_letters_matches_nothing(self):
-        assert _names(best_matches, " - ", ["Никита"]) == []
+        assert _names(best_matches, " - ", ["Борис"]) == []
 
 
 class TestSearchMatches:

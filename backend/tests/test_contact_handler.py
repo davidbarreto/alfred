@@ -48,14 +48,35 @@ class TestHandleContactByName:
     @pytest.mark.parametrize("command", ["search", "birthday"])
     async def test_looks_the_name_up_as_of_today(self, mock_service, command):
         mock_service.find_by_name = AsyncMock(
-            return_value=[ContactCard(id=1, name="Никита", phone="+10000000001")]
+            return_value=[ContactCard(id=1, name="Борис", phone="+10000000001")]
         )
 
         with patch("app.assistant.commands.handlers.contact.local_today", return_value=date(2026, 3, 1)):
-            result = await handle_contact(command, {"query": " Nikita "}, mock_service)
+            result = await handle_contact(command, {"query": " Boris "}, mock_service)
 
-        mock_service.find_by_name.assert_awaited_once_with("Nikita", date(2026, 3, 1))
-        assert result[0]["name"] == "Никита"
+        mock_service.find_by_name.assert_awaited_once_with("Boris", date(2026, 3, 1))
+        assert result[0]["name"] == "Борис"
+
+    async def test_birthday_keeps_only_the_matches_that_have_one(self, mock_service):
+        mock_service.find_by_name = AsyncMock(
+            return_value=[
+                ContactCard(id=1, name="Casey Shop", phone="+10000000001"),
+                ContactCard(id=2, name="Casey Doe", phone=None, next_birthday=date(2026, 11, 30), days_left=9, turning=7),
+            ]
+        )
+
+        result = await handle_contact("birthday", {"query": "Casey"}, mock_service)
+
+        assert [c["name"] for c in result] == ["Casey Doe"]
+
+    async def test_birthday_keeps_every_match_when_none_has_one(self, mock_service):
+        mock_service.find_by_name = AsyncMock(
+            return_value=[ContactCard(id=1, name="Casey Shop", phone=None), ContactCard(id=2, name="Casey Café", phone=None)]
+        )
+
+        result = await handle_contact("birthday", {"query": "Casey"}, mock_service)
+
+        assert len(result) == 2
 
     @pytest.mark.parametrize("arguments", [{}, {"query": None}, {"query": "  "}])
     async def test_refuses_a_missing_name(self, mock_service, arguments):

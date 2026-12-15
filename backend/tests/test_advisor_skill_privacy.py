@@ -1,4 +1,4 @@
-"""The financial advisor skill is public and carries method only: no personal data.
+"""The financial and travel advisor skills are public and carry method only: no personal data.
 
 Everything about the user (amounts, institutions, accounts, contracts) lives in Alfred's database and is read through
 MCP. This guard fails the build when the skill text, or a reference file next to it, contains something that looks
@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-SKILL_DIR = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "alfred-financial-advisor"
-SKILL_FILES = sorted(SKILL_DIR.rglob("*.md"))
+SKILLS = Path(__file__).resolve().parents[2] / ".claude" / "skills"
+SKILL_DIRS = [SKILLS / "alfred-financial-advisor", SKILLS / "alfred-travel-advisor"]
+SKILL_FILES = sorted(path for directory in SKILL_DIRS for path in directory.rglob("*.md"))
 
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b")
 LONG_NUMBER = re.compile(r"(?<![\d.,])\d(?:[ -]?\d){11,18}(?![\d])")  # a card or account number
@@ -22,11 +23,18 @@ CURRENCY_AMOUNT = re.compile(
 DATE = re.compile(r"\b(?:19|20)\d{2}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d{2}\b")
 
 
-def test_the_skill_exists():
-    assert (SKILL_DIR / "SKILL.md").is_file()
+@pytest.mark.parametrize("directory", SKILL_DIRS, ids=lambda d: d.name)
+def test_the_skill_exists(directory):
+    assert (directory / "SKILL.md").is_file()
 
 
-@pytest.mark.parametrize("path", SKILL_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("directory", SKILL_DIRS, ids=lambda d: d.name)
+def test_the_skill_description_fits_the_limit(directory):
+    description = re.search(r"^description: (.+)$", (directory / "SKILL.md").read_text(), re.MULTILINE).group(1)
+    assert len(description) < 1024, f"{directory.name}'s description is {len(description)} characters"
+
+
+@pytest.mark.parametrize("path", SKILL_FILES, ids=lambda p: f"{p.parent.name}/{p.name}")
 @pytest.mark.parametrize("name,pattern", [
     ("an IBAN", IBAN), ("a card or account number", LONG_NUMBER), ("an email address", EMAIL),
     ("a currency amount", CURRENCY_AMOUNT), ("a calendar date", DATE),

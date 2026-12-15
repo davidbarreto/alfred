@@ -9,6 +9,8 @@ Use when the user wants to add a trip to Alfred: one that **already happened** (
 
 **First, settle which kind it is.** A trip whose end date is before today is *past*; otherwise it is *upcoming*. When the hint doesn't make it clear, ask. The flow is the same for both; the steps marked **Past** or **Upcoming** apply only to that kind.
 
+Looking for where to go, or for prices and deals, is not this skill: that is alfred-travel-advisor, which saves trip ideas; when the user books one, register the trip here and then mark the idea booked (`alfred_travel_idea book <idea> <trip>`).
+
 Alfred stores, you research. Data model and field rules: `docs/modules/travel.md`. Alfred's records stay exact: a stay has a hotel and check-in/check-out times, a leg has departure and arrival times and both zones. When a value is unknown, ask; use the defaults below only when nobody knows, and say so.
 
 ## Keep it cheap

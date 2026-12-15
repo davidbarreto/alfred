@@ -53,6 +53,15 @@ class TravelSettingsRead(BaseModel):
     day_effort_limit: int = DEFAULT_DAY_EFFORT_LIMIT
     charge_link_lead_days: int = DEFAULT_CHARGE_LINK_LEAD_DAYS
     charge_link_tail_days: int = DEFAULT_CHARGE_LINK_TAIL_DAYS
+    # The travel profile (docs/modules/travel.md): defaults every trip idea starts from.
+    profile_people: str = ""
+    profile_airports: str = ""
+    profile_max_flight_hours_kids: int = 0
+    profile_max_flight_hours_adults: int = 0
+    profile_direct_only: bool = False
+    profile_likes: str = ""
+    profile_dislikes: str = ""
+    profile_notes: str = ""
 
 
 class TravelSettingsUpdate(BaseModel):
@@ -140,6 +149,33 @@ class TravelSettingsUpdate(BaseModel):
     charge_link_tail_days: int | None = setting(
         "Tagged charges until", "…and until this long after it.",
         unit="days after", group="Charges", ge=0, le=365,
+    )
+    profile_people: str | None = setting(
+        "People who may travel", "One per line: relation and birth year (partner 1985, child 2019). Each trip picks from them; ages are computed.",
+        widget="longtext", group="Travel profile", max_length=2000,
+    )
+    profile_airports: str | None = setting(
+        "Departure airports", "IATA codes in order of preference, comma separated (LIS, OPO).",
+        widget="text", group="Travel profile", max_length=100,
+    )
+    profile_max_flight_hours_kids: int | None = setting(
+        "Longest flight with kids", "Hours. 0 = no limit.", unit="hours", group="Travel profile", ge=0, le=30,
+    )
+    profile_max_flight_hours_adults: int | None = setting(
+        "Longest flight without kids", "Hours. 0 = no limit.", unit="hours", group="Travel profile", ge=0, le=30,
+    )
+    profile_direct_only: bool | None = setting(
+        "Direct flights only", "Skip itineraries with a layover.", group="Travel profile",
+    )
+    profile_likes: str | None = setting(
+        "Likes", "One per line (beach with shade, old towns).", widget="longtext", group="Travel profile", max_length=2000,
+    )
+    profile_dislikes: str | None = setting(
+        "Dislikes", "One per line (no long drives with kids).", widget="longtext", group="Travel profile", max_length=2000,
+    )
+    profile_notes: str | None = setting(
+        "Other notes", "Kids' needs, loyalty programmes, passport validity.",
+        widget="longtext", group="Travel profile", max_length=4000,
     )
     # Read-only: the Home place's address and city. Sending it (or the two fields it replaced) is refused, so an old
     # client fails loudly instead of being ignored.

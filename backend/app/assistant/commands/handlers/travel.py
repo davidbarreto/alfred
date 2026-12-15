@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import build_model, optional_int, parse_ids, parse_int, parse_tags, require_int
+from app.assistant.commands.handlers._utils import build_model, optional_int, parse_bool, parse_ids, parse_int, parse_tags, require_int
 from app.features.location.cities.schemas import CityFilters
 from app.features.location.cities.service import CityService
 from app.features.location.countries.service import CountryService
@@ -22,6 +22,9 @@ from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.recap.service import TripRecapService
 from app.features.location.errors import LocationConflictError
 from app.features.location.places.service import PlaceService
+from app.features.travel.profile.service import TravelProfileService
+from app.features.travel.settings_schemas import TravelSettingsUpdate
+from app.features.travel.settings_service import TravelSettingsService
 from app.features.travel.places.schemas import TravelPlaceCreate, TravelPlaceRead, TravelPlaceUpdate
 from app.features.travel.places.service import TravelPlaceService
 from app.features.travel.stays.schemas import StayCreate, StayRead, StayUpdate
@@ -60,6 +63,9 @@ class TravelServices:
     base_places: PlaceService | None = None
     # Calendar events during a trip that are not part of it.
     snooze: TripSnoozeService | None = None
+    # The travel profile and the settings it is stored in.
+    profile: TravelProfileService | None = None
+    settings: TravelSettingsService | None = None
 
 
 def _bad_request(detail: str) -> HTTPException:
@@ -316,7 +322,7 @@ async def handle_travel(cmd_type: str, command: str, arguments: dict[str, Any], 
     logger.debug("handle_travel: %s.%s args_keys=%s", cmd_type, command, list(arguments.keys()))
     handlers = {
         "travel_trip": _trip, "travel_leg": _leg, "travel_stay": _stay, "travel_traveler": _traveler, "travel_visit": _visit,
-        "travel_link": _web_link,
+        "travel_link": _web_link, "travel_profile": _profile,
     }
     handler = handlers.get(cmd_type)
     if handler is None:
@@ -518,6 +524,46 @@ async def _trip(command: str, arguments: dict[str, Any], services: TravelService
         }
 
     raise _bad_request(f"Unknown trip command: {command}")
+
+
+_PROFILE_FIELDS = {
+    "people": "profile_people", "airports": "profile_airports", "max_hours_kids": "profile_max_flight_hours_kids",
+    "max_hours_adults": "profile_max_flight_hours_adults", "direct_only": "profile_direct_only",
+    "likes": "profile_likes", "dislikes": "profile_dislikes", "notes": "profile_notes",
+}
+
+
+async def _profile(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:
+    if command == "get":
+        return (await services.profile.get()).model_dump(mode="json")
+
+    if command == "pto":
+        start, end = _text(arguments, "start"), _text(arguments, "end")
+        if not start or not end:
+            raise _bad_request("start and end (YYYY-MM-DD) are required")
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+        if last < first:
+            raise _bad_request("end must not be before start")
+        return (await services.profile.pto_needed(first, last)).model_dump(mode="json")
+
+    if command == "set":
+        fields: dict[str, Any] = {}
+        for key, field in _PROFILE_FIELDS.items():
+            if key not in arguments:
+                continue
+            if key == "direct_only":
+                fields[field] = parse_bool(arguments[key], key)
+            elif key.startswith("max_hours"):
+                fields[field] = parse_int(arguments[key], key) or 0
+            else:
+                # An empty value clears a text field; "\n" in a one-line value separates the lines.
+                fields[field] = (_text(arguments, key) or "").replace("\\n", "\n")
+        if not fields:
+            raise _bad_request("Nothing to set: pass at least one of --" + ", --".join(k.replace("_", "-") for k in _PROFILE_FIELDS))
+        await services.settings.update(build_model(TravelSettingsUpdate, **fields))
+        return {"message": "Travel profile updated: " + ", ".join(sorted(fields)), "profile": (await services.profile.get()).model_dump(mode="json")}
+
+    raise _bad_request(f"Unknown profile command: {command}")
 
 
 async def _traveler(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:

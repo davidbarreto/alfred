@@ -60,6 +60,14 @@ DEFAULTS: dict[str, int | float | bool] = {
     "day_effort_limit": DEFAULT_DAY_EFFORT_LIMIT,
     "charge_link_lead_days": DEFAULT_CHARGE_LINK_LEAD_DAYS,
     "charge_link_tail_days": DEFAULT_CHARGE_LINK_TAIL_DAYS,
+    "profile_people": "",
+    "profile_airports": "",
+    "profile_max_flight_hours_kids": 0,
+    "profile_max_flight_hours_adults": 0,
+    "profile_direct_only": False,
+    "profile_likes": "",
+    "profile_dislikes": "",
+    "profile_notes": "",
 }
 
 

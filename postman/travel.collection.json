@@ -5303,6 +5303,322 @@
       }
     },
     {
+      "name": "94e - Set The Travel Profile",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Profile saved', () => { pm.expect(j.profile_people).to.include('child 2019'); pm.expect(j.profile_max_flight_hours_kids).to.eql(4); pm.expect(j.profile_direct_only).to.eql(true); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/settings",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "settings"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"profile_people\": \"partner 1985\\nchild 2019\",\n  \"profile_airports\": \"lis, opo\",\n  \"profile_max_flight_hours_kids\": 4,\n  \"profile_direct_only\": true,\n  \"profile_likes\": \"beach\\nold towns\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94f - Profile Hours Out Of Range (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/settings",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "settings"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"profile_max_flight_hours_kids\": 99\n}"
+        }
+      }
+    },
+    {
+      "name": "94g - Get The Travel Profile",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('People have ages and airports are upper case', () => { pm.expect(j.people.length).to.eql(2); pm.expect(j.people[0].age).to.be.a('number'); pm.expect(j.airports).to.eql(['LIS','OPO']); });",
+              "pm.test('Likes are lines and the derived facts are there', () => { pm.expect(j.likes).to.eql(['beach','old towns']); pm.expect(j.budget).to.have.property('budget_set'); pm.expect(j.free_windows).to.be.an('array'); pm.expect(j.trips_per_year).to.be.an('array'); pm.expect(j.notes_for_skill).to.be.an('array'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/profile",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "profile"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94h - Days Off A Trip Needs",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Workdays are Monday to Friday', () => { pm.expect(j.workdays).to.eql(5); pm.expect(j.pto_days_needed).to.be.at.most(5); pm.expect(j.days.length).to.eql(j.pto_days_needed); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/profile/pto?start=2031-04-07&end=2031-04-13",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "profile",
+            "pto"
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "2031-04-07"
+            },
+            {
+              "key": "end",
+              "value": "2031-04-13"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "94i - Days Off With The Dates Reversed (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/profile/pto?start=2031-04-13&end=2031-04-07",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "profile",
+            "pto"
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "2031-04-13"
+            },
+            {
+              "key": "end",
+              "value": "2031-04-07"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "94j - Execute: travel profile get",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Same shape as the route', () => { const r = pm.response.json().result; pm.expect(r.people).to.be.an('array'); pm.expect(r.budget).to.have.property('year'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"travel_profile\",\n  \"command\": \"get\",\n  \"args\": {},\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94k - Execute: travel profile set clears a field",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Likes cleared', () => pm.expect(pm.response.json().result.profile.likes).to.eql([]));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"travel_profile\",\n  \"command\": \"set\",\n  \"args\": {\n    \"likes\": \"\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94l - Restore The Travel Profile",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Cleared', () => { const j = pm.response.json(); pm.expect(j.profile_people).to.eql(''); pm.expect(j.profile_direct_only).to.eql(false); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/settings",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "settings"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"profile_people\": \"\",\n  \"profile_airports\": \"\",\n  \"profile_max_flight_hours_kids\": 0,\n  \"profile_direct_only\": false,\n  \"profile_likes\": \"\"\n}"
+        }
+      }
+    },
+    {
       "name": "95 - Get Checklist Template",
       "event": [
         {

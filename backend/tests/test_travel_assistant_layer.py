@@ -11,7 +11,7 @@ from app.features.core.embeddings.user_context import USER_CONTEXT_SOURCE_TYPES
 from app.features.travel.notes_index import NOTE_SOURCE_TYPES, TravelNoteIndex, note_text
 from unittest.mock import AsyncMock, MagicMock
 
-_TRAVEL_GROUPS = ("travel_trip", "travel_leg", "travel_stay", "travel_traveler", "travel_visit", "travel_link")
+_TRAVEL_GROUPS = ("travel_trip", "travel_leg", "travel_stay", "travel_traveler", "travel_visit", "travel_link", "travel_profile")
 
 
 class TestRegistry:

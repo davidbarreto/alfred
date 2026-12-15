@@ -397,6 +397,16 @@ _TRAVELER_OVERVIEW = (
     "limited_walking, no_stairs, heat_sensitive, no_heights; sending needs replaces the list, an empty value clears it. "
     "trip is an id, a name or next. The trip's free-text travelers field stays for display: fill both."
 )
+_PROFILE_OVERVIEW = (
+    "The travel profile holds the defaults every trip idea starts from: people who may travel (one per line, relation and "
+    "birth year, ages computed), departure airports (IATA, in order), the longest flight with and without kids (0 = no "
+    "limit), direct flights only, likes, dislikes and notes. get also returns the year's travel money (the monthly "
+    "budget on the finance tag 'travel' times 12, minus this year's spend and what upcoming trips still cost), trips and "
+    "nights per year, the season split of the last three years and the free windows of the next 12 months: school "
+    "breaks (calendar events tagged 'school holidays'), days off (all-day events tagged 'pto') and long weekends from "
+    "public holidays, each with the days off it would take. Values to set are text; an empty value clears one; "
+    "a literal \\n in a one-line value separates lines. pto takes start and end (YYYY-MM-DD)."
+)
 _STAY_OVERVIEW = (
     "A stay is a lodging period. Give place (an existing place, id or name) or hotel (a name, with optional city/country/"
     "maps_url, reused if a place with that name and city exists; a new hotel goes in city and country, or the home "
@@ -432,6 +442,11 @@ LEG_FLAGS = {
     "--departs": "departs", "--arrives": "arrives", "--departs-tz": "departs_tz", "--arrives-tz": "arrives_tz",
     "--carrier": "carrier", "--number": "number", "--ref": "booking_ref", "--url": "booking_url", "--seat": "seat",
     "--notes": "notes",
+}
+PROFILE_FLAGS = {
+    "--people": "people", "--airports": "airports", "--max-hours-kids": "max_hours_kids",
+    "--max-hours-adults": "max_hours_adults", "--direct-only": "direct_only", "--likes": "likes",
+    "--dislikes": "dislikes", "--notes": "notes",
 }
 TRAVELER_FLAGS = {"--age": "age", "--birth-year": "birth_year", "--needs": "needs"}
 STAY_FLAGS = {
@@ -1988,6 +2003,28 @@ COMMAND_DEFINITIONS = {
             "flags": {},
             "requires_args": True,
             "arg_keys": ["id"],
+        },
+    },
+    "travel_profile": {
+        "get": {
+            "description": "The travel profile and what planning needs from it: people with ages, airports, likes, the year's travel money, trips per year, free windows",
+            "details": _PROFILE_OVERVIEW,
+            "aliases": ["/travelprofile"],
+            "flags": {},
+        },
+        "set": {
+            "description": "Set travel profile defaults: --people, --airports, --max-hours-kids, --max-hours-adults, --direct-only, --likes, --dislikes, --notes",
+            "details": _PROFILE_OVERVIEW,
+            "aliases": ["/travelprofileset"],
+            "flags": PROFILE_FLAGS,
+        },
+        "pto": {
+            "description": "Days off a trip needs: workdays between two dates minus public holidays and planned days off",
+            "details": _PROFILE_OVERVIEW,
+            "aliases": ["/tripptodays"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["start", "end"],
         },
     },
     "travel_stay": {

@@ -156,3 +156,17 @@ class TestDeleteContact:
         mock_service.delete_contact.return_value = None
         response = client.delete("/organizer/contacts/999", headers=AUTH)
         assert response.status_code == 204
+
+
+class TestGoogleContactsSyncNotAuthorized:
+    def test_sync_without_authorization_is_503_not_500(self):
+        from app.dependencies import get_contact_service
+        from app.main import app
+
+        app.dependency_overrides[get_contact_service] = lambda: None
+        try:
+            response = TestClient(app).post("/integration/google-contacts/sync", headers=AUTH)
+        finally:
+            app.dependency_overrides.clear()
+        assert response.status_code == 503
+        assert "oauth/url" in response.json()["detail"]

@@ -80,5 +80,10 @@ async def oauth_callback(
 
 @router.post("/sync", dependencies=[Depends(require_auth)])
 async def sync_contacts(service: ContactServiceDep) -> dict[str, int]:
+    if service is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Contacts is not authorized. Authorize via GET /integration/google-contacts/oauth/url.",
+        )
     count = await service.sync()
     return {"synced": count}

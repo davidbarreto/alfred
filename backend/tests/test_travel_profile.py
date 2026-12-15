@@ -84,6 +84,8 @@ def _service(**overrides) -> TravelProfileService:
         SimpleNamespace(kind="trip", amount=None, date=date(2026, 12, 20)),
         SimpleNamespace(kind="birthday", amount=None, date=date(2026, 12, 22)),
     ])
+    service._ideas = AsyncMock()
+    service._ideas.get_booked_without_trip.return_value = []
     service._insights = AsyncMock()
     service._insights.get_insights.return_value = SimpleNamespace(years=[SimpleNamespace(year=2025, trips=3, nights=14)])
     service._trips = AsyncMock()

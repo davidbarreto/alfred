@@ -397,6 +397,23 @@ _TRAVELER_OVERVIEW = (
     "limited_walking, no_stairs, heat_sensitive, no_heights; sending needs replaces the list, an empty value clears it. "
     "trip is an id, a name or next. The trip's free-text travelers field stays for display: fill both."
 )
+_IDEA_OVERVIEW = (
+    "A trip idea is a trip not yet booked, kept apart from trips. status: idea, shortlisted, booked (only through book "
+    "<id> <trip>), dropped (with a reason). Where: --cities (comma-separated ids or names; a name in several countries is "
+    "refused) and/or --region. When: --from/--to (a window, YYYY-MM-DD) with --nights-min/--nights-max, or --season "
+    "(winter, spring, summer, autumn) with --year. strategy: plan (default), price_target (book when the whole trip costs "
+    "at most --target-price EUR), budget_first (the budget is fixed, the destination open) or below_normal (book when "
+    "--target-discount percent under the normal price). --travelers is free text picked from the travel profile's people; "
+    "--budget is the confirmed trip budget, --estimate with --breakdown and --estimated-on (the day the prices were seen) "
+    "the cost estimate. --airports, --max-hours, --direct-only, --likes, --dislikes, --profile-notes override the profile "
+    "for this idea only; an empty value goes back to the profile's. --tags are trip tags. Passing --cities or --tags "
+    "replaces the list. get returns the effective_profile (each value and whether it comes from the idea or the profile) "
+    "and the price figures. price logs one observation with --flights, --stay and/or --other in EUR (the total is their "
+    "sum), --depart/--return, --date (default today), --city, --source (google_flights_alert, booking, web, user, "
+    "travelpayouts), --url, --note; prices lists them with the figures: lowest, latest, normal price (the median of "
+    "comparable observations, none under 5) and whether the target is met. Alfred never searches or books: the skill "
+    "does the searching and records what it found."
+)
 _PROFILE_OVERVIEW = (
     "The travel profile holds the defaults every trip idea starts from: people who may travel (one per line, relation and "
     "birth year, ages computed), departure airports (IATA, in order), the longest flight with and without kids (0 = no "
@@ -454,8 +471,20 @@ STAY_FLAGS = {
     "--check-in": "check_in", "--check-out": "check_out", "--tz": "tz", "--ref": "booking_ref", "--url": "booking_url",
     "--notes": "notes", "--grade": "grade", "--trip": "trip",
 }
+IDEA_FLAGS = {
+    "--cities": "cities", "--region": "region", "--from": "from", "--to": "to", "--nights-min": "nights_min",
+    "--nights-max": "nights_max", "--season": "season", "--year": "year", "--strategy": "strategy",
+    "--target-price": "target_price", "--target-discount": "target_discount_pct", "--travelers": "travelers",
+    "--budget": "budget", "--estimate": "estimate", "--breakdown": "estimate_breakdown", "--estimated-on": "estimated_on",
+    "--notes": "notes", "--tags": "tags", "--source": "source", "--airports": "airports", "--max-hours": "max_flight_hours",
+    "--direct-only": "direct_only", "--likes": "likes", "--dislikes": "dislikes", "--profile-notes": "profile_notes",
+}
+IDEA_PRICE_FLAGS = {
+    "--flights": "flights", "--stay": "stay", "--other": "other", "--depart": "depart", "--return": "return",
+    "--date": "date", "--city": "city", "--source": "source", "--url": "url", "--note": "note",
+}
 LINK_FLAGS = {
-    "--trip": "trip", "--place": "place", "--city": "city", "--country": "country", "--title": "title", "--kind": "kind",
+    "--trip": "trip", "--place": "place", "--city": "city", "--country": "country", "--idea": "idea", "--title": "title", "--kind": "kind",
     "--notes": "notes", "--url": "url",
 }
 VISIT_FLAGS = {
@@ -2000,6 +2029,84 @@ COMMAND_DEFINITIONS = {
         "delete": {
             "description": "Delete a traveller by ID",
             "aliases": ["/travelerdelete"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+    },
+    "travel_idea": {
+        "list": {
+            "description": "List trip ideas (active by default): --status, --strategy, --season, --year, --city, --tag, --target-met",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/ideas"],
+            "flags": {"--status": "status", "--strategy": "strategy", "--season": "season", "--year": "year",
+                      "--city": "city", "--tag": "tag", "--target-met": "target_met", **FLAG_LIMIT},
+        },
+        "get": {
+            "description": "Show an idea by ID: details, the profile as this idea sees it, prices and their figures",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/idea"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "add": {
+            "description": "Add a trip idea: a title, then where, when, strategy, travellers, budget (see details)",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/ideaadd"],
+            "flags": IDEA_FLAGS,
+            "requires_args": True,
+            "arg_keys": ["title"],
+        },
+        "update": {
+            "description": "Update an idea by ID (any field; an empty value clears it)",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/ideaupdate"],
+            "flags": {**IDEA_FLAGS, "--title": "title", "--status": "status"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "shortlist": {
+            "description": "Shortlist an idea by ID",
+            "aliases": ["/ideashortlist"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "drop": {
+            "description": "Drop an idea by ID, with --reason",
+            "aliases": ["/ideadrop"],
+            "flags": {"--reason": "reason"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "book": {
+            "description": "Mark an idea booked as a trip: idea id, then the trip (id, name or next)",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/ideabook"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id", "trip"],
+        },
+        "delete": {
+            "description": "Delete an idea by ID with its prices and links",
+            "aliases": ["/ideadelete"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "price": {
+            "description": "Log a price seen for an idea: --flights/--stay/--other EUR, --depart/--return, --source, --url, --note",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/ideaprice"],
+            "flags": IDEA_PRICE_FLAGS,
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "prices": {
+            "description": "The prices logged for an idea with the lowest, latest, normal price and target status",
+            "details": _IDEA_OVERVIEW,
+            "aliases": ["/ideaprices"],
             "flags": {},
             "requires_args": True,
             "arg_keys": ["id"],

@@ -20,7 +20,7 @@ NOW = datetime(2026, 11, 15, tzinfo=timezone.utc)
 
 def _link(**kw):
     base = dict(
-        id=1, trip_id=1, place_id=None, url="https://example.com/a", kind="website", title="Title", description=None,
+        id=1, trip_id=1, place_id=None, city_id=None, country_id=None, idea_id=None, url="https://example.com/a", kind="website", title="Title", description=None,
         image_url=None, notes=None, created_at=NOW, updated_at=NOW,
     )
     base.update(kw)

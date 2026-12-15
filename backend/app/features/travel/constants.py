@@ -26,6 +26,21 @@ TravelerNeed: TypeAlias = Literal["wheelchair", "stroller", "limited_walking", "
 WEB_LINK_KINDS = ("website", "instagram", "tiktok", "video", "article", "map", "booking", "other")
 WebLinkKind: TypeAlias = Literal["website", "instagram", "tiktok", "video", "article", "map", "booking", "other"]
 
+# Trip ideas (docs/modules/travel.md): where an idea is in its life, how the user is arriving at a trip, who recorded it
+# and where a price came from.
+IDEA_STATUSES = ("idea", "shortlisted", "booked", "dropped")
+IdeaStatus: TypeAlias = Literal["idea", "shortlisted", "booked", "dropped"]
+# What `update` may set: booking goes through `book`, which needs the trip.
+IdeaStatusUpdate: TypeAlias = Literal["idea", "shortlisted", "dropped"]
+IDEA_STRATEGIES = ("plan", "price_target", "budget_first", "below_normal")
+IdeaStrategy: TypeAlias = Literal["plan", "price_target", "budget_first", "below_normal"]
+IDEA_SOURCES = ("advisor", "user")
+IdeaSource: TypeAlias = Literal["advisor", "user"]
+IDEA_SEASONS = ("winter", "spring", "summer", "autumn")
+IdeaSeason: TypeAlias = Literal["winter", "spring", "summer", "autumn"]
+PRICE_SOURCES = ("google_flights_alert", "booking", "web", "user", "travelpayouts")
+PriceSource: TypeAlias = Literal["google_flights_alert", "booking", "web", "user", "travelpayouts"]
+
 TRIP_STATUS_FILTERS = ("current", "upcoming", "ongoing", "past", "all")
 TripStatusFilter: TypeAlias = Literal["current", "upcoming", "ongoing", "past", "all"]
 

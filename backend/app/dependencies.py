@@ -160,6 +160,7 @@ from app.features.location.map.service import MapService
 from app.features.location.residences.service import ResidenceService
 from app.features.travel.cities.hooks import TravelLocationHooks
 from app.features.travel.cities.service import TravelCityService
+from app.features.travel.ideas.service import IdeaService
 from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.profile.service import TravelProfileService
 from app.features.travel.legs.service import LegService
@@ -907,6 +908,9 @@ def get_travel_tag_service(session: AsyncSession = Depends(get_session)) -> Trav
 def get_travel_settings_service(session: AsyncSession = Depends(get_session)) -> TravelSettingsService:
     return TravelSettingsService(session)
 
+def get_idea_service(session: AsyncSession = Depends(get_session)) -> IdeaService:
+    return IdeaService(session)
+
 def get_travel_profile_service(session: AsyncSession = Depends(get_session)) -> TravelProfileService:
     return TravelProfileService(session, get_planning_holiday_provider())
 
@@ -934,6 +938,7 @@ def get_travel_services(session: AsyncSession = Depends(get_session)) -> TravelS
         web_links=get_web_link_service(session), cities=get_city_service(session),
         countries=get_country_service(session), snooze=get_trip_snooze_service(session),
         profile=get_travel_profile_service(session), settings=get_travel_settings_service(session),
+        ideas=get_idea_service(session),
     )
 
 def get_place_services(session: AsyncSession = Depends(get_session)) -> PlaceServices:
@@ -1127,6 +1132,7 @@ MapServiceDep = Annotated[MapService, Depends(get_map_service)]
 CoverServiceDep = Annotated[CoverService, Depends(get_cover_service)]
 TravelCityServiceDep = Annotated[TravelCityService, Depends(get_travel_city_service)]
 TravelSettingsServiceDep = Annotated[TravelSettingsService, Depends(get_travel_settings_service)]
+IdeaServiceDep = Annotated[IdeaService, Depends(get_idea_service)]
 TravelProfileServiceDep = Annotated[TravelProfileService, Depends(get_travel_profile_service)]
 VisitServiceDep = Annotated[VisitService, Depends(get_visit_service)]
 TransactionLinkServiceDep = Annotated[TransactionLinkService, Depends(get_transaction_link_service)]

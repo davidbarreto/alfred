@@ -8,6 +8,7 @@ from app.features.travel.errors import TravelConflictError, TravelNotFoundError
 from app.features.travel.notes_index import WEB_LINK_NOTE, TravelNoteIndex
 from app.features.location.cities.repository import CityRepository
 from app.features.location.countries.repository import CountryRepository
+from app.features.travel.ideas.repository import IdeaRepository
 from app.features.travel.places.repository import TravelPlaceRepository
 from app.features.travel.trips.repository import TripRepository
 from app.features.travel.links.kind import display_domain, guess_kind, is_social
@@ -29,6 +30,7 @@ class WebLinkService:
         self._place_repo = TravelPlaceRepository(session)
         self._city_repo = CityRepository(session)
         self._country_repo = CountryRepository(session)
+        self._idea_repo = IdeaRepository(session)
         self._preview = preview_client
         self._notes = TravelNoteIndex(embedding_service)
 
@@ -56,6 +58,12 @@ class WebLinkService:
             raise TravelNotFoundError(f"Country {country_id} not found")
         return country.name
 
+    async def _idea_title(self, idea_id: int) -> str:
+        idea = await self._idea_repo.get_idea(idea_id)
+        if idea is None:
+            raise TravelNotFoundError(f"Idea {idea_id} not found")
+        return idea.title
+
     async def _preview_for(self, url: str, kind: str) -> LinkPreview:
         """Social platforms answer scrapers with a login wall, so they are saved without a fetch."""
         if is_social(kind):
@@ -69,6 +77,8 @@ class WebLinkService:
             parent = await self._place_name(link.place_id)
         elif link.city_id:
             parent = await self._city_name(link.city_id)
+        elif link.idea_id:
+            parent = await self._idea_title(link.idea_id)
         else:
             parent = await self._country_name(link.country_id)
         return f"Link for {parent} ({link.title or display_domain(link.url)})"
@@ -91,6 +101,10 @@ class WebLinkService:
     async def get_country_links(self, country_id: int) -> list[WebLinkRead]:
         await self._country_name(country_id)
         return [WebLinkRead.model_validate(link) for link in await self._repo.get_links(country_id=country_id)]
+
+    async def get_idea_links(self, idea_id: int) -> list[WebLinkRead]:
+        await self._idea_title(idea_id)
+        return [WebLinkRead.model_validate(link) for link in await self._repo.get_links(idea_id=idea_id)]
 
     async def get_link(self, link_id: int) -> WebLinkRead | None:
         link = await self._repo.get_link(link_id)
@@ -126,6 +140,10 @@ class WebLinkService:
     async def create_country_link(self, country_id: int, data: WebLinkCreate) -> WebLinkRead:
         await self._country_name(country_id)
         return await self._create({"country_id": country_id}, data)
+
+    async def create_idea_link(self, idea_id: int, data: WebLinkCreate) -> WebLinkRead:
+        await self._idea_title(idea_id)
+        return await self._create({"idea_id": idea_id}, data)
 
     async def update_link(self, link_id: int, data: WebLinkUpdate) -> WebLinkRead | None:
         current = await self._repo.get_link(link_id)

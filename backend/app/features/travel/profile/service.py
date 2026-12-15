@@ -11,6 +11,7 @@ from app.features.finance.transactions.repository import TransactionRepository
 from app.features.finance.upcoming.service import UpcomingService
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.calendar_events.service import CalendarEventService
+from app.features.travel.ideas.repository import IdeaRepository
 from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.profile import free_time
 from app.features.travel.profile.schemas import (
@@ -65,6 +66,7 @@ class TravelProfileService:
         self._upcoming = UpcomingService(session)
         self._trips = TripRepository(session)
         self._insights = TravelInsightsService(session)
+        self._ideas = IdeaRepository(session)
         self._events = CalendarEventService(provider=None, session=session)
         self._holidays = holidays
 
@@ -174,12 +176,19 @@ class TravelProfileService:
             (i.amount for i in upcoming.items if i.kind == "trip" and i.amount is not None and i.date.year == today.year),
             Decimal(0),
         )
+        # Ideas booked but not yet a trip hold their confirmed budget (an idea that became a trip is already priced above).
+        booked = sum(
+            (i.budget_eur for i in await self._ideas.get_booked_without_trip() if i.budget_eur is not None), Decimal(0)
+        )
+        facts.committed_booked_ideas_eur = booked.quantize(_CENT)
         facts.budget_set = True
         facts.monthly_budget_eur = target.amount.quantize(_CENT)
         facts.year_budget_eur = (target.amount * 12).quantize(_CENT)
         facts.spent_this_year_eur = spent.quantize(_CENT)
         facts.committed_upcoming_eur = committed.quantize(_CENT)
-        facts.left_eur = (facts.year_budget_eur - facts.spent_this_year_eur - facts.committed_upcoming_eur).quantize(_CENT)
+        facts.left_eur = (
+            facts.year_budget_eur - facts.spent_this_year_eur - facts.committed_upcoming_eur - facts.committed_booked_ideas_eur
+        ).quantize(_CENT)
         return facts
 
     async def _trips_per_year(self) -> list[YearTrips]:

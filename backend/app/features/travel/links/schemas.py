@@ -48,6 +48,7 @@ class WebLinkRead(BaseModel):
     place_id: int | None
     city_id: int | None = None
     country_id: int | None = None
+    idea_id: int | None = None
     url: str
     kind: WebLinkKind
     title: str | None

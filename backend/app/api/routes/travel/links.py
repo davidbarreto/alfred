@@ -80,6 +80,24 @@ async def create_country_link(country_id: int, request: WebLinkCreate, service: 
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
 
+@router.get("/ideas/{idea_id}/links", response_model=list[WebLinkRead])
+async def get_idea_links(idea_id: int, service: WebLinkServiceDep) -> list[WebLinkRead]:
+    try:
+        return await service.get_idea_links(idea_id)
+    except TravelNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.post("/ideas/{idea_id}/links", response_model=WebLinkRead, status_code=status.HTTP_201_CREATED)
+async def create_idea_link(idea_id: int, request: WebLinkCreate, service: WebLinkServiceDep) -> WebLinkRead:
+    try:
+        return await service.create_idea_link(idea_id, request)
+    except TravelNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except TravelConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+
+
 @router.get("/links/{link_id}", response_model=WebLinkRead)
 async def get_link(link_id: int, service: WebLinkServiceDep) -> WebLinkRead:
     link = await service.get_link(link_id)

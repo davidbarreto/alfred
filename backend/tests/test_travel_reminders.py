@@ -219,6 +219,8 @@ class TestTravelReminderService:
         svc._repo = AsyncMock()
         svc._trips = AsyncMock()
         svc._settings = AsyncMock()
+        svc._ideas = AsyncMock()
+        svc._ideas.get_ideas.return_value = []
         svc._repo.get_trips_in_window.return_value = [SimpleNamespace(id=1), SimpleNamespace(id=2)]
         svc._trips.get_trip_detail.side_effect = [_trip(), None]
         svc._settings.get.return_value = SETTINGS

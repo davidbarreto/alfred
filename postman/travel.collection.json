@@ -5619,6 +5619,1403 @@
       }
     },
     {
+      "name": "94m - Create An Idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "const j = pm.response.json(); pm.environment.set('travel_idea_id', j.id);",
+              "pm.test('Starts as an idea with the plan strategy', () => { pm.expect(j.status).to.eql('idea'); pm.expect(j.strategy).to.eql('plan'); pm.expect(j.tags).to.eql(['city break']); pm.expect(j.figures.count).to.eql(0); });",
+              "pm.test('Has the effective profile', () => { pm.expect(j.effective_profile.airports.source).to.eql('profile'); pm.expect(j.effective_profile).to.have.property('with_kids'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Seville weekend (postman)\",\n  \"window_start\": \"2031-03-10\",\n  \"window_end\": \"2031-03-20\",\n  \"nights_min\": 3,\n  \"nights_max\": 4,\n  \"travelers\": \"partner, child\",\n  \"budget_eur\": \"900.00\",\n  \"tags\": [\n    \"City Break\"\n  ],\n  \"source\": \"user\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94n - Idea With Half A Window (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"x\",\n  \"window_start\": \"2031-03-10\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94o - Idea With An Unknown Strategy (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"x\",\n  \"strategy\": \"bogus\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94p - Idea With An Unknown City (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"x\",\n  \"city_ids\": [\n    999999999\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "94q - Get The Idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Detail has prices and the profile as this idea sees it', () => { const j = pm.response.json(); pm.expect(j.prices).to.eql([]); pm.expect(j.effective_profile.notes.source).to.eql('profile'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94r - Override The Profile And Set A Price Target",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Override is the idea\\'s own', () => { const j = pm.response.json(); pm.expect(j.strategy).to.eql('price_target'); pm.expect(Number(j.target_price_eur)).to.eql(400); pm.expect(j.effective_profile.airports.source).to.eql('idea'); pm.expect(j.effective_profile.airports.value).to.eql(['OPO']); pm.expect(j.effective_profile.max_flight_hours.value).to.eql(null); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"strategy\": \"price_target\",\n  \"target_price_eur\": \"400.00\",\n  \"airports\": \"opo\",\n  \"max_flight_hours\": 0\n}"
+        }
+      }
+    },
+    {
+      "name": "94s - Booking Is Not A Status Update (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"booked\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94t - Window Half Cleared Is Refused (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"window_start\": null\n}"
+        }
+      }
+    },
+    {
+      "name": "94u - Log A Price Over The Target",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "const j = pm.response.json(); pm.environment.set('travel_idea_price_id', j.id);",
+              "pm.test('Total is the sum of the parts and the nights are worked out', () => { pm.expect(Number(j.total_eur)).to.eql(450); pm.expect(j.nights).to.eql(4); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"observed_on\": \"2031-01-10\",\n  \"depart_date\": \"2031-03-12\",\n  \"return_date\": \"2031-03-16\",\n  \"flights_eur\": \"150.00\",\n  \"stay_eur\": \"300.00\",\n  \"source\": \"booking\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94v - A Price Without A Part (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source\": \"web\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94w - A Price Returning Before It Departs (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"flights_eur\": \"10.00\",\n  \"depart_date\": \"2031-03-16\",\n  \"return_date\": \"2031-03-12\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94x - A Price For An Unknown Idea (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/999999999/prices",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "999999999",
+            "prices"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"flights_eur\": \"10.00\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94y - Log A Flight-Only Price Under The Target",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('A flight-only price is a price', () => pm.expect(Number(pm.response.json().total_eur)).to.eql(80));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"observed_on\": \"2031-01-20\",\n  \"flights_eur\": \"80.00\",\n  \"source\": \"google_flights_alert\",\n  \"note\": \"Google says low\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94z - The Prices And Their Figures",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('Lowest, latest and target', () => { pm.expect(j.prices.length).to.eql(2); pm.expect(Number(j.figures.lowest.total_eur)).to.eql(80); pm.expect(Number(j.figures.latest.total_eur)).to.eql(80); pm.expect(j.figures.target_met).to.eql(true); });",
+              "pm.test('Too few observations for a normal price', () => { pm.expect(j.figures.normal_eur).to.eql(null); pm.expect(j.figures.normal_enough).to.eql(false); pm.expect(j.figures.notes.join(' ')).to.include('Not enough data'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94za - List Ideas With The Target Met",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Our idea is in', () => pm.expect(pm.response.json().map(i => i.id)).to.include(Number(pm.environment.get('travel_idea_id'))));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas?target_met=true",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ],
+          "query": [
+            {
+              "key": "target_met",
+              "value": "true"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zb - List Ideas By Strategy And Tag",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Found by strategy and tag', () => pm.expect(pm.response.json().map(i => i.id)).to.include(Number(pm.environment.get('travel_idea_id'))));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas?strategy=price_target&tag=city%20break",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ],
+          "query": [
+            {
+              "key": "strategy",
+              "value": "price_target"
+            },
+            {
+              "key": "tag",
+              "value": "city%20break"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zc - List Ideas With A Bad Status (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas?status=bogus",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "bogus"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zd - Save A Deal Page On The Idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.environment.set('travel_idea_link_id', pm.response.json().id);",
+              "pm.test('Owned by the idea', () => pm.expect(pm.response.json().idea_id).to.eql(Number(pm.environment.get('travel_idea_id'))));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/links",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "links"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"url\": \"https://example.com/deal-postman\",\n  \"kind\": \"booking\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94ze - The Same Deal Page Again (409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/links",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "links"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"url\": \"https://example.com/deal-postman\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94zf - List The Idea's Links",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('One link', () => pm.expect(pm.response.json().length).to.eql(1));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/links",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "links"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zg - Links Of An Unknown Idea (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/999999999/links",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "999999999",
+            "links"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zh - Execute: shortlist the idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Shortlisted', () => pm.expect(pm.response.json().result.message).to.include('shortlisted'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"travel_idea\",\n  \"command\": \"shortlist\",\n  \"args\": {\n    \"id\": \"{{travel_idea_id}}\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94zi - Execute: drop the idea with a reason",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"travel_idea\",\n  \"command\": \"drop\",\n  \"args\": {\n    \"id\": \"{{travel_idea_id}}\",\n    \"reason\": \"too far\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94zj - Dropped Ideas Are Not Active",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Left out of the default list', () => pm.expect(pm.response.json().map(i => i.id)).to.not.include(Number(pm.environment.get('travel_idea_id'))));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zk - Dropped Ideas Keep Their Reason",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Reason kept', () => { const j = pm.response.json(); pm.expect(j.status).to.eql('dropped'); pm.expect(j.dropped_reason).to.eql('too far'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zl - Execute: list every idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Summaries', () => { const r = pm.response.json().result; pm.expect(r.count).to.be.at.least(1); pm.expect(r.ideas[0]).to.have.property('target_met'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"travel_idea\",\n  \"command\": \"list\",\n  \"args\": {\n    \"status\": \"all\"\n  },\n  \"source\": \"mcp\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94zm - Create A Trip To Book The Idea As",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.environment.set('travel_idea_trip_id', pm.response.json().id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Seville weekend trip (idea postman)\",\n  \"start_date\": \"2031-03-12\",\n  \"end_date\": \"2031-03-16\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94zn - Book The Idea Against An Unknown Trip (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/book",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "book"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trip_id\": 999999999\n}"
+        }
+      }
+    },
+    {
+      "name": "94zo - Book The Idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Booked as that trip', () => { const j = pm.response.json(); pm.expect(j.status).to.eql('booked'); pm.expect(j.trip_id).to.eql(Number(pm.environment.get('travel_idea_trip_id'))); pm.expect(j.dropped_reason).to.eql(null); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/book",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "book"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trip_id\": \"{{travel_idea_trip_id}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "94zp - An Idea Never Appears Among The Trips",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Only the real trip', () => pm.expect(pm.response.json().length).to.eql(1));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips?status=all&q=idea%20postman",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "all"
+            },
+            {
+              "key": "q",
+              "value": "idea%20postman"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zq - Delete The Trip: The Idea Forgets It",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/trips/{{travel_idea_trip_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "trips",
+            "{{travel_idea_trip_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zr - The Idea Is Still Booked Without A Trip",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Trip forgotten', () => { const j = pm.response.json(); pm.expect(j.status).to.eql('booked'); pm.expect(j.trip_id).to.eql(null); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zs - Delete A Price",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices/{{travel_idea_price_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices",
+            "{{travel_idea_price_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zt - Delete The Price Again (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}/prices/{{travel_idea_price_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}",
+            "prices",
+            "{{travel_idea_price_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zu - Delete The Idea",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zv - The Idea's Link Went With It",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/links/{{travel_idea_link_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "links",
+            "{{travel_idea_link_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "94zw - Get The Deleted Idea (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/travel/ideas/{{travel_idea_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "ideas",
+            "{{travel_idea_id}}"
+          ]
+        }
+      }
+    },
+    {
       "name": "95 - Get Checklist Template",
       "event": [
         {

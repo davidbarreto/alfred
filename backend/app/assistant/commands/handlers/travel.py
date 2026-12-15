@@ -22,6 +22,8 @@ from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.recap.service import TripRecapService
 from app.features.location.errors import LocationConflictError
 from app.features.location.places.service import PlaceService
+from app.features.travel.ideas.schemas import IdeaCreate, IdeaDetail, IdeaFilters, IdeaRead, IdeaUpdate, PriceCreate
+from app.features.travel.ideas.service import IdeaService
 from app.features.travel.profile.service import TravelProfileService
 from app.features.travel.settings_schemas import TravelSettingsUpdate
 from app.features.travel.settings_service import TravelSettingsService
@@ -66,6 +68,7 @@ class TravelServices:
     # The travel profile and the settings it is stored in.
     profile: TravelProfileService | None = None
     settings: TravelSettingsService | None = None
+    ideas: IdeaService | None = None
 
 
 def _bad_request(detail: str) -> HTTPException:
@@ -218,7 +221,7 @@ def _visit_summary(visit: VisitRead) -> dict[str, Any]:
 
 # ---- links -------------------------------------------------------------------
 
-_OWNERS = ("trip", "place", "city", "country")
+_OWNERS = ("trip", "place", "city", "country", "idea")
 
 
 def _link_summary(link: WebLinkRead) -> dict[str, Any]:
@@ -257,7 +260,7 @@ async def _link_owner(arguments: dict[str, Any], services: TravelServices) -> tu
     if len(given) == 2 and {k for k, _ in given} == {"city", "country"}:
         given = [g for g in given if g[0] == "city"]
     if len(given) != 1:
-        raise _bad_request("Give exactly one of trip, place, city or country (an id or a name)")
+        raise _bad_request("Give exactly one of trip, place, city, country or idea (an id or a name; an idea is an id)")
     kind, ref = given[0]
     if kind == "trip":
         return kind, (await _find_trip(services, ref)).id
@@ -265,6 +268,10 @@ async def _link_owner(arguments: dict[str, Any], services: TravelServices) -> tu
         return kind, (await _find_place(services, ref)).id
     if kind == "city":
         return kind, await _find_city(services, ref, _text(arguments, "country"))
+    if kind == "idea":
+        if not _is_id(ref):
+            raise _bad_request("idea is an id")
+        return kind, int(ref)
     return kind, await _find_country(services, ref)
 
 
@@ -322,7 +329,7 @@ async def handle_travel(cmd_type: str, command: str, arguments: dict[str, Any], 
     logger.debug("handle_travel: %s.%s args_keys=%s", cmd_type, command, list(arguments.keys()))
     handlers = {
         "travel_trip": _trip, "travel_leg": _leg, "travel_stay": _stay, "travel_traveler": _traveler, "travel_visit": _visit,
-        "travel_link": _web_link, "travel_profile": _profile,
+        "travel_link": _web_link, "travel_profile": _profile, "travel_idea": _idea,
     }
     handler = handlers.get(cmd_type)
     if handler is None:
@@ -564,6 +571,145 @@ async def _profile(command: str, arguments: dict[str, Any], services: TravelServ
         return {"message": "Travel profile updated: " + ", ".join(sorted(fields)), "profile": (await services.profile.get()).model_dump(mode="json")}
 
     raise _bad_request(f"Unknown profile command: {command}")
+
+
+_IDEA_TEXT = ("region", "season", "strategy", "travelers", "estimate_breakdown", "notes", "source", "airports", "likes", "dislikes", "profile_notes", "dropped_reason")
+_IDEA_MONEY = ("target_price", "budget", "estimate")
+_IDEA_RENAMED = {"target_price": "target_price_eur", "budget": "budget_eur", "estimate": "estimated_cost_eur"}
+
+
+def _idea_summary(idea: IdeaRead) -> dict[str, Any]:
+    figures = idea.figures
+    when = f"{idea.window_start} to {idea.window_end}" if idea.window_start else " ".join(str(x) for x in (idea.season, idea.year) if x) or None
+    return {
+        "id": idea.id, "title": idea.title, "status": idea.status, "strategy": idea.strategy, "when": when,
+        "cities": [f"{c.name} ({c.country.name})" for c in idea.cities], "region": idea.region,
+        "budget_eur": idea.budget_eur, "estimated_cost_eur": idea.estimated_cost_eur, "estimated_on": idea.estimated_on,
+        "target_price_eur": idea.target_price_eur, "target_discount_pct": idea.target_discount_pct,
+        "latest_price_eur": figures.latest.total_eur if figures and figures.latest else None,
+        "target_met": figures.target_met if figures else None, "trip_id": idea.trip_id, "tags": idea.tags,
+    }
+
+
+def _idea_fields(arguments: dict[str, Any]) -> dict[str, Any]:
+    """The idea fields passed as arguments; an empty value is kept as None, which clears it on update."""
+    fields: dict[str, Any] = _present(arguments, _IDEA_TEXT)
+    for key in _IDEA_MONEY:
+        if key in arguments:
+            fields[_IDEA_RENAMED[key]] = _text(arguments, key)
+    for key in ("nights_min", "nights_max", "year", "max_flight_hours", "target_discount_pct"):
+        if key in arguments:
+            fields[key] = parse_int(arguments[key], key)
+    if "direct_only" in arguments:
+        fields["direct_only"] = None if _text(arguments, "direct_only") is None else parse_bool(arguments["direct_only"], "direct_only")
+    for key, field in (("from", "window_start"), ("to", "window_end"), ("estimated_on", "estimated_on")):
+        if key in arguments:
+            text = _text(arguments, key)
+            fields[field] = date.fromisoformat(text) if text else None
+    return fields
+
+
+async def _idea_city_ids(arguments: dict[str, Any], services: TravelServices) -> list[int] | None:
+    if "cities" not in arguments:
+        return None
+    return [await _find_city(services, ref.strip(), None) for ref in (_text(arguments, "cities") or "").split(",") if ref.strip()]
+
+
+async def _idea(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:
+    if command == "list":
+        filters = IdeaFilters(
+            status=_text(arguments, "status") or "active", strategy=_text(arguments, "strategy"), season=_text(arguments, "season"),
+            year=parse_int(arguments.get("year"), "year") if "year" in arguments else None,
+            city=await _find_city(services, _text(arguments, "city"), None) if _text(arguments, "city") else None,
+            tag=parse_tags(_text(arguments, "tag")) or None,
+            target_met=parse_bool(arguments["target_met"], "target_met") if "target_met" in arguments else None,
+            limit=optional_int(arguments, "limit", 50), offset=0,
+        )
+        ideas = await services.ideas.get_ideas(filters)
+        return {"count": len(ideas), "ideas": [_idea_summary(i) for i in ideas]}
+
+    if command == "get":
+        idea = await services.ideas.get_idea(require_int(arguments, "id"))
+        if idea is None:
+            raise _not_found("Idea", arguments.get("id"))
+        return idea.model_dump(mode="json")
+
+    if command == "add":
+        title = _text(arguments, "title")
+        fields = _idea_fields(arguments)
+        fields = {k: v for k, v in fields.items() if v is not None}
+        city_ids = await _idea_city_ids(arguments, services) or []
+        data = build_model(IdeaCreate, title=title, city_ids=city_ids, tags=parse_tags(_text(arguments, "tags")), **fields)
+        idea = await services.ideas.create_idea(data)
+        return {"id": idea.id, "message": f"Idea {idea.id} added: {idea.title}"}
+
+    if command == "update":
+        idea_id = require_int(arguments, "id")
+        fields = _idea_fields(arguments)
+        if "title" in arguments:
+            fields["title"] = _text(arguments, "title")
+        if "status" in arguments:
+            fields["status"] = _text(arguments, "status")
+        city_ids = await _idea_city_ids(arguments, services)
+        if city_ids is not None:
+            fields["city_ids"] = city_ids
+        if "tags" in arguments:
+            fields["tags"] = parse_tags(_text(arguments, "tags"))
+        if not fields:
+            raise _bad_request("Nothing to update")
+        idea = await services.ideas.update_idea(idea_id, build_model(IdeaUpdate, **fields))
+        if idea is None:
+            raise _not_found("Idea", idea_id)
+        return {"id": idea.id, "message": f"Idea {idea.id} updated"}
+
+    if command in ("shortlist", "drop"):
+        idea_id = require_int(arguments, "id")
+        fields: dict[str, Any] = {"status": "shortlisted" if command == "shortlist" else "dropped"}
+        if command == "drop":
+            fields["dropped_reason"] = _text(arguments, "reason")
+        idea = await services.ideas.update_idea(idea_id, build_model(IdeaUpdate, **fields))
+        if idea is None:
+            raise _not_found("Idea", idea_id)
+        return {"id": idea.id, "message": f"Idea {idea.id} {idea.status}"}
+
+    if command == "book":
+        idea_id = require_int(arguments, "id")
+        trip = await _find_trip(services, _text(arguments, "trip") or "")
+        idea = await services.ideas.book_idea(idea_id, trip.id)
+        if idea is None:
+            raise _not_found("Idea", idea_id)
+        return {"id": idea.id, "message": f"Idea {idea.id} booked as trip {trip.id}"}
+
+    if command == "delete":
+        idea_id = require_int(arguments, "id")
+        if not await services.ideas.delete_idea(idea_id):
+            raise _not_found("Idea", idea_id)
+        return {"message": f"Idea {idea_id} deleted"}
+
+    if command == "price":
+        idea_id = require_int(arguments, "id")
+        fields = {}
+        for key, field in (("flights", "flights_eur"), ("stay", "stay_eur"), ("other", "other_eur")):
+            if key in arguments and _text(arguments, key) is not None:
+                fields[field] = _text(arguments, key)
+        for key, field in (("depart", "depart_date"), ("return", "return_date"), ("date", "observed_on")):
+            if _text(arguments, key):
+                fields[field] = date.fromisoformat(_text(arguments, key))
+        for key in ("source", "url", "note"):
+            if _text(arguments, key):
+                fields[key] = _text(arguments, key)
+        if _text(arguments, "city"):
+            fields["city_id"] = await _find_city(services, _text(arguments, "city"), None)
+        price = await services.ideas.add_price(idea_id, build_model(PriceCreate, **fields))
+        return {"id": price.id, "message": f"Price {price.total_eur} EUR logged on idea {idea_id}", "total_eur": price.total_eur}
+
+    if command == "prices":
+        found = await services.ideas.get_prices(require_int(arguments, "id"))
+        if found is None:
+            raise _not_found("Idea", arguments.get("id"))
+        return {"prices": [p.model_dump(mode="json") for p in found[0]], "figures": found[1].model_dump(mode="json")}
+
+    raise _bad_request(f"Unknown idea command: {command}")
 
 
 async def _traveler(command: str, arguments: dict[str, Any], services: TravelServices) -> Any:

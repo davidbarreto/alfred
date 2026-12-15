@@ -9,6 +9,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.travel.ideas.repository import IdeaRepository
+from app.features.travel.ideas.schemas import IdeaFilters
+from app.features.travel.ideas.service import figures_for
+from app.features.travel.ideas.tables import TripIdea
 from app.features.travel.recap.builder import build_recap
 from app.features.travel.settings_schemas import TravelSettingsRead
 from app.features.travel.trips.repository import TripRepository
@@ -106,9 +110,35 @@ def build_travel_reminders(
     return reminders
 
 
+# A price meets the target: one reminder per price, and only while the observation is this fresh.
+IDEA_PRICE_FRESH_DAYS = 2
+IDEA_REMINDER_DEDUP_DAYS = 14
+
+
+def build_idea_reminders(ideas: list[TripIdea], today: date) -> list[TravelReminder]:
+    """One reminder for a price that meets an open idea's target (the latest price, seen in the last days). The price id
+    is the entity, so each price is announced once however many hours the scheduler runs."""
+    reminders: list[TravelReminder] = []
+    for idea in ideas:
+        if idea.status not in ("idea", "shortlisted"):
+            continue
+        figures = figures_for(idea)
+        latest = figures.latest
+        if not figures.target_met or latest is None or (today - latest.observed_on).days > IDEA_PRICE_FRESH_DAYS:
+            continue
+        dates = f" for {latest.depart_date:%d %b}" + (f" to {latest.return_date:%d %b}" if latest.return_date else "") if latest.depart_date else ""
+        reminders.append(TravelReminder(
+            "travel_idea_target_met", latest.id,
+            f"Idea '{idea.title}': {latest.total_eur:.0f} EUR{dates} meets your target (see /travel/ideas/{idea.id})",
+            dedup_days=IDEA_REMINDER_DEDUP_DAYS,
+        ))
+    return reminders
+
+
 class TravelReminderService:
     def __init__(self, session: AsyncSession) -> None:
         self._repo = TripRepository(session)
+        self._ideas = IdeaRepository(session)
         self._trips = TripService(session)
         self._settings = self._trips.settings_service
 
@@ -118,5 +148,6 @@ class TravelReminderService:
         trips = await self._repo.get_trips_in_window(today - timedelta(days=LOOKBEHIND_DAYS), today + timedelta(days=LOOKAHEAD_DAYS))
         details = [d for d in [await self._trips.get_trip_detail(t.id) for t in trips] if d is not None]
         reminders = build_travel_reminders(details, now, today, await self._settings.get())
+        reminders += build_idea_reminders(await self._ideas.get_ideas(IdeaFilters()), today)
         logger.debug("Travel reminders: trips=%d candidates=%d", len(details), len(reminders))
         return reminders

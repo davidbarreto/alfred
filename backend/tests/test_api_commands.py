@@ -359,3 +359,28 @@ class TestRespondToCommands:
         text = "z" * 10000
         result = _cap_response_length(text)
         assert len(result) < 4096
+
+
+class TestIntentTestRoute:
+    def test_returns_ranking(self, client):
+        with patch(
+            "app.assistant.intents.intent_test_service.score_all_examples",
+            new=AsyncMock(return_value=[(1, 0.8), (2, 0.3)]),
+        ):
+            response = client.post("/commands/intent-test", json={"text": "hello", "limit": 1}, headers=AUTH)
+        assert response.status_code == 200
+        result = response.json()["results"][0]
+        assert result["outcome"] == "command"
+        assert len(result["matches"]) == 1
+
+    def test_unknown_expect_is_400(self, client):
+        response = client.post("/commands/intent-test", json={"text": "hello", "expect": "nope.nope"}, headers=AUTH)
+        assert response.status_code == 400
+        assert "task.add" in response.json()["detail"]
+
+    def test_text_and_texts_together_is_422(self, client):
+        response = client.post("/commands/intent-test", json={"text": "a", "texts": ["b"]}, headers=AUTH)
+        assert response.status_code == 422
+
+    def test_requires_auth(self, client):
+        assert client.post("/commands/intent-test", json={"text": "a"}).status_code == 403

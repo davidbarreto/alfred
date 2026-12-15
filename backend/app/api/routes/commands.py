@@ -26,6 +26,8 @@ from app.assistant.commands.schemas import (
 )
 from app.assistant.intents.extraction_service import extract_args
 from app.assistant.intents.intent_service import get_operation_type
+from app.assistant.intents.intent_test_schemas import IntentTestRequest, IntentTestResponse
+from app.assistant.intents.intent_test_service import UnknownIntentError
 from app.assistant.prompts import RESPOND_SYSTEM_PROMPT
 from app.config import get_settings
 from app.api.auth import require_auth
@@ -46,6 +48,7 @@ from app.dependencies import (
     GlobalPauseServiceDep,
     CatchupServiceDep,
     GrammarScopeServiceDep,
+    IntentTestServiceDep,
     InterviewProcessServiceDep,
     InterviewStoryServiceDep,
     InterviewPrepQuestionServiceDep,
@@ -119,6 +122,15 @@ async def detect_command(
         commands=commands,
         raw_text=request.text,
     )
+
+
+@router.post("/intent-test", response_model=IntentTestResponse)
+async def test_intent_matching(request: IntentTestRequest, service: IntentTestServiceDep) -> IntentTestResponse:
+    """Score text against every intent example (read-only, no LLM, no execution)."""
+    try:
+        return await service.test(request)
+    except UnknownIntentError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/extract", response_model=CommandExtractResponse)

@@ -114,3 +114,53 @@ class TestHandleAssistant:
         result = await handle_assistant("focus", {}, task_service, event_service, note_service)
 
         assert result["events_today"][0]["title"] == "Standup"
+
+
+class TestIntentTest:
+    @pytest.mark.asyncio
+    async def test_returns_first_result_as_json(self, task_service, event_service, note_service):
+        from app.assistant.intents.intent_test_schemas import IntentTestResponse, IntentTestResult
+
+        result = IntentTestResult(
+            text="hi", outcome="no_command", threshold=0.7, shortlist_floor=0.4,
+            total_examples=0, matches=[], by_intent=[],
+        )
+        svc = AsyncMock()
+        svc.test.return_value = IntentTestResponse(results=[result])
+
+        out = await handle_assistant(
+            "intent_test", {"text": "hi", "limit": "3", "expect": " task.add "},
+            task_service, event_service, note_service, intent_test_service=svc,
+        )
+
+        request = svc.test.call_args.args[0]
+        assert (request.text, request.limit, request.expect) == ("hi", 3, "task.add")
+        assert out["outcome"] == "no_command"
+
+    @pytest.mark.asyncio
+    async def test_blank_text_is_400(self, task_service, event_service, note_service):
+        with pytest.raises(HTTPException) as exc:
+            await handle_assistant("intent_test", {"text": " "}, task_service, event_service, note_service, intent_test_service=AsyncMock())
+        assert exc.value.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_bad_limit_is_400(self, task_service, event_service, note_service):
+        with pytest.raises(HTTPException) as exc:
+            await handle_assistant("intent_test", {"text": "a", "limit": "x"}, task_service, event_service, note_service, intent_test_service=AsyncMock())
+        assert exc.value.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_unknown_expect_is_400(self, task_service, event_service, note_service):
+        from app.assistant.intents.intent_test_service import UnknownIntentError
+
+        svc = AsyncMock()
+        svc.test.side_effect = UnknownIntentError("Unknown intent 'x'")
+        with pytest.raises(HTTPException) as exc:
+            await handle_assistant("intent_test", {"text": "a", "expect": "x"}, task_service, event_service, note_service, intent_test_service=svc)
+        assert exc.value.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_without_service_is_503(self, task_service, event_service, note_service):
+        with pytest.raises(HTTPException) as exc:
+            await handle_assistant("intent_test", {"text": "a"}, task_service, event_service, note_service)
+        assert exc.value.status_code == 503

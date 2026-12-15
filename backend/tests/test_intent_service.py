@@ -193,3 +193,20 @@ class TestMetricOperationType:
 
         for intent in ("metric.start", "metric.stop", "metric.log"):
             assert get_operation_type([intent]) == "write"
+
+
+class TestScoreAllExamples:
+    @pytest.mark.asyncio
+    async def test_searches_all_examples_without_a_threshold(self, mock_provider, mock_repo):
+        from app.assistant.intents.intent_examples import INTENT_EXAMPLES
+        from app.assistant.intents.intent_service import score_all_examples
+
+        mock_repo.search = AsyncMock(return_value=[(_make_embedding(source_id=2), 0.9), (_make_embedding(source_id=3), -0.1)])
+
+        scored = await score_all_examples("anything", AsyncMock())
+
+        assert scored == [(2, 0.9), (3, -0.1)]
+        kwargs = mock_repo.search.call_args.kwargs
+        assert kwargs["limit"] == len(INTENT_EXAMPLES)
+        assert kwargs["threshold"] == -1.0
+        assert kwargs["source_types"] == ["intent_example"]

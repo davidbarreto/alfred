@@ -39,6 +39,7 @@ from app.assistant.commands.handlers.reminder import handle_reminder
 from app.assistant.commands.handlers.shopping import handle_shopping
 from app.assistant.commands.handlers.task import handle_task
 from app.assistant.commands.handlers.track import handle_track
+from app.assistant.intents.intent_test_service import IntentTestService
 from app.assistant.commands.handlers.watcher import handle_alert, handle_watcher
 from app.assistant.commands.handlers.weather import handle_weather
 from app.assistant.commands.handlers.working_memory import handle_working_memory
@@ -222,6 +223,7 @@ async def execute(
     if cmd_type == "assistant":
         return await handle_assistant(
             command, arguments, task_service=task_service, event_service=event_service, note_service=note_service,
+            intent_test_service=IntentTestService(session) if session is not None else None,
         )
 
     if cmd_type == "reminder":

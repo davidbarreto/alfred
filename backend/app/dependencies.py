@@ -2,6 +2,7 @@ from datetime import date
 from functools import lru_cache
 from typing import Annotated
 from fastapi import Depends, HTTPException, status
+from app.assistant.intents.intent_test_service import IntentTestService
 from app.config import get_settings
 from app.integrations.notion.client import NotionClient
 from app.integrations.notion.provider import NotionProvider
@@ -577,6 +578,9 @@ def get_language_settings_service(session: AsyncSession = Depends(get_session)) 
 def get_chat_settings_service(session: AsyncSession = Depends(get_session)) -> ChatSettingsService:
     return ChatSettingsService(session)
 
+def get_intent_test_service(session: AsyncSession = Depends(get_session)) -> IntentTestService:
+    return IntentTestService(session)
+
 def get_cs_settings_service(session: AsyncSession = Depends(get_session)) -> CsSettingsService:
     return CsSettingsService(session)
 
@@ -1051,6 +1055,7 @@ WeatherSettingsServiceDep = Annotated[WeatherSettingsService, Depends(get_weathe
 BriefingSettingsServiceDep = Annotated[BriefingSettingsService, Depends(get_briefing_settings_service)]
 LanguageSettingsServiceDep = Annotated[LanguageSettingsService, Depends(get_language_settings_service)]
 ChatSettingsServiceDep = Annotated[ChatSettingsService, Depends(get_chat_settings_service)]
+IntentTestServiceDep = Annotated[IntentTestService, Depends(get_intent_test_service)]
 CsSettingsServiceDep = Annotated[CsSettingsService, Depends(get_cs_settings_service)]
 MetricsSettingsServiceDep = Annotated[MetricsSettingsService, Depends(get_metrics_settings_service)]
 GlobalPauseServiceDep = Annotated[GlobalPauseService, Depends(get_global_pause_service)]

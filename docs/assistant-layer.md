@@ -41,6 +41,10 @@ Typed text and Telegram voice go through intent detection (`app/assistant/intent
 
 **Misrouted phrases are fixed by adding examples, not by changing resolver logic.** Sparse examples are the usual cause of misclassification.
 
+### Testing intent matching
+
+`POST /commands/intent-test` (`text` or up to 50 `texts`, `limit` default 10, optional `expect` intent) scores a phrase against **every** example with no threshold, using the same provider and search as `detect_intent` (`score_all_examples`). Read-only: no LLM call, nothing executed, the text is never logged above DEBUG. Each result has the `outcome` (`command` at or above `intent_threshold`, `shortlist` between the floor and the threshold, else `no_command`), both thresholds, the top `limit` ranked `matches`, `by_intent` (best example of each intent with its rank in the full ranking, so a near miss shows) and, with `expect`, that intent's best score, rank and gap to the winner (an unknown `expect` is a 400 listing the valid intents). Code: `intents/intent_test_service.py`. Surfaces: the portal page `/insights/intents` (linked from Insights and from the Intent detection group in `/settings`; a GET form, one phrase per line) and the MCP command `assistant intent_test` (one phrase per call, `--limit`, `--expect`; not in the Telegram menu). Workflow: test the phrase, add examples to `intent_examples.py`, redeploy, test again.
+
 ## Memory
 
 `memory` (`list`, `search`, `add`, `update`, `forget`; MCP `alfred_memory`) is how Claude and the advisor skills save facts about the user. `add` goes through `MemoryService.upsert`, so a near-duplicate is reinforced (the reply's `created` says which); `forget` sets `active=false` and never deletes. `list` and `search` show active memories unless `active=false`, filter by `topic`, and `search` takes `semantic=true`. The resolver leaves typed memory text as written (no date or priority extraction). Not in the Telegram menu: Telegram users just tell Alfred in chat. Handler: `handlers/memory.py`.

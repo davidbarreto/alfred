@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Intent matching{% endblock %}
+
+{% block content %}
+<div class="page space-y-4">
+  <a href="/insights/" class="text-xs text-[#378ADD] hover:underline">← Insights</a>
+  <h1 class="text-base font-semibold text-gray-900">Intent matching</h1>
+  <p class="text-xs text-gray-400">Scores a phrase against every intent example, the same match Telegram uses. Nothing is run or saved. To fix a misroute, add examples to <code>intent_examples.py</code> and redeploy.</p>
+
+  <form method="get" action="/insights/intents" class="space-y-3 border-b border-gray-200 pb-4">
+    <div>
+      <label class="text-xs text-gray-500 mb-1 block" for="intent-q">Phrases (one per line, up to 50)</label>
+      <textarea id="intent-q" name="q" rows="4" placeholder="When is Ana's birthday?"
+        class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">{{ q }}</textarea>
+    </div>
+    <div class="filter-bar">
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block" for="intent-expect">Expected intent (optional)</label>
+        <input id="intent-expect" type="text" name="expect" value="{{ expect }}" placeholder="contact.birthday"
+          class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 mb-1 block" for="intent-show">Rows per phrase</label>
+        <input id="intent-show" type="number" min="1" name="show" value="{{ show }}" placeholder="{{ 'all' if show_all else '10' }}"
+          class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]" />
+      </div>
+      <div class="flex items-end gap-2 filter-wide">
+        <button type="submit" class="btn btn-sm btn-primary">Test</button>
+        {% if q %}<a href="/insights/intents" class="btn btn-sm btn-ghost text-gray-500">Clear</a>{% endif %}
+      </div>
+    </div>
+  </form>
+
+  {% if error %}
+  <p class="text-sm text-[#E24B4A]">{{ error }}</p>
+  {% endif %}
+
+  {% for r in results %}
+  <section class="card bg-white border border-gray-200">
+    <div class="card-body p-4 space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-medium text-gray-900 break-words">{{ r.text }}</h2>
+        {% if r.outcome == "command" %}
+        <span class="badge badge-sm border-0 bg-[#EAF3DE] text-[#3B6D11]">command</span>
+        {% elif r.outcome == "shortlist" %}
+        <span class="badge badge-sm border-0 bg-[#FAEEDA] text-[#854F0B]">shortlist</span>
+        {% else %}
+        <span class="badge badge-sm border-0 bg-gray-100 text-gray-500">no command</span>
+        {% endif %}
+      </div>
+
+      {% if r.expected %}
+      <p class="text-xs text-gray-600">
+        Expected <strong>{{ r.expected.intent }}</strong>: best example scores {{ "%.3f"|format(r.expected.best_similarity) }},
+        rank {{ r.expected.best_rank }}{% if r.expected.gap_to_winner %}, {{ "%.3f"|format(r.expected.gap_to_winner) }} behind the winner{% else %}, it is the winner{% endif %}.
+      </p>
+      {% endif %}
+
+      <div class="table-scroll">
+        <table class="table table-sm min-w-[32rem]">
+          <thead><tr><th>#</th><th>Score</th><th>Example</th><th>Intent</th></tr></thead>
+          <tbody>
+            {% set ns = namespace(above_threshold=true, above_floor=true) %}
+            {% for m in r.matches %}
+              {% if ns.above_threshold and m.similarity < r.threshold %}
+              {% set ns.above_threshold = false %}
+              <tr><td colspan="4" class="text-[10px] uppercase tracking-wide text-[#639922] border-y border-dashed border-gray-300">Command match from {{ r.threshold }}</td></tr>
+              {% endif %}
+              {% if ns.above_floor and m.similarity < r.shortlist_floor %}
+              {% set ns.above_floor = false %}
+              <tr><td colspan="4" class="text-[10px] uppercase tracking-wide text-[#BA7517] border-y border-dashed border-gray-300">Shortlist from {{ r.shortlist_floor }}</td></tr>
+              {% endif %}
+            <tr {% if r.expected and m.intent == r.expected.intent %}class="font-medium"{% endif %}>
+              <td class="text-gray-400">{{ m.rank }}</td>
+              <td class="tabular-nums {% if m.similarity >= r.threshold %}text-[#639922]{% elif m.similarity >= r.shortlist_floor %}text-[#BA7517]{% else %}text-gray-500{% endif %}">{{ "%.3f"|format(m.similarity) }}</td>
+              <td class="text-gray-800">{{ m.phrase }}</td>
+              <td class="text-gray-500">{{ m.intent }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if r.total_examples > r.matches|length %}
+      <p class="text-xs text-gray-400">
+        Showing {{ r.matches|length }} of {{ r.total_examples }} examples.
+        {% if single %}<a href="/insights/intents?{{ full_qs }}" class="text-[#378ADD] hover:underline">See all {{ r.total_examples }} →</a>
+        {% else %}Test a single phrase to see the full ranking.{% endif %}
+      </p>
+      {% endif %}
+
+      <details>
+        <summary class="text-xs text-[#378ADD] cursor-pointer">Best example per intent ({{ r.by_intent|length }})</summary>
+        <div class="table-scroll mt-2">
+          <table class="table table-sm min-w-[32rem]">
+            <thead><tr><th>Intent</th><th>Score</th><th>Rank</th><th>Best example</th><th>Examples</th></tr></thead>
+            <tbody>
+              {% for b in r.by_intent %}
+              <tr {% if r.expected and b.intent == r.expected.intent %}class="font-medium"{% endif %}>
+                <td class="text-gray-800">{{ b.intent }}</td>
+                <td class="tabular-nums">{{ "%.3f"|format(b.best_similarity) }}</td>
+                <td class="text-gray-400">{{ b.best_rank }}</td>
+                <td class="text-gray-600">{{ b.best_phrase }}</td>
+                <td class="text-gray-400">{{ b.examples }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

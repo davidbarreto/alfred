@@ -573,6 +573,61 @@ async def embeddings_page(request: Request):
     })
 
 
+_INTENT_TEST_MAX_PHRASES = 50
+_INTENT_TEST_DEFAULT_SHOW = 10
+_INTENT_TEST_ALL = 10_000
+
+
+def _intent_error(exc: httpx.HTTPError) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        try:
+            detail = exc.response.json().get("detail")
+        except ValueError:
+            detail = None
+        if isinstance(detail, str):
+            return detail
+        return f"The backend rejected the request ({exc.response.status_code})."
+    return "Could not reach the backend."
+
+
+@router.get("/intents", response_class=HTMLResponse)
+async def intents_page(request: Request):
+    """Score phrases against every intent example. GET so a test is a shareable link."""
+    text = request.query_params.get("q", "")
+    expect = request.query_params.get("expect", "").strip()
+    show = request.query_params.get("show", "").strip()
+    phrases = [line.strip() for line in text.splitlines() if line.strip()]
+    show_all = show == "all"
+    try:
+        limit = _INTENT_TEST_ALL if show_all else max(1, int(show or _INTENT_TEST_DEFAULT_SHOW))
+    except ValueError:
+        limit = _INTENT_TEST_DEFAULT_SHOW
+
+    results: list[dict] = []
+    error = ""
+    if len(phrases) > _INTENT_TEST_MAX_PHRASES:
+        error = f"At most {_INTENT_TEST_MAX_PHRASES} phrases at a time ({len(phrases)} given)."
+    elif phrases:
+        body: dict = {"texts": phrases, "limit": limit}
+        if expect:
+            body["expect"] = expect
+        try:
+            results = (await api.post("/commands/intent-test", json=body, timeout=60.0))["results"]
+        except httpx.HTTPError as exc:
+            error = _intent_error(exc)
+
+    return templates.TemplateResponse(request, "intents.html", {
+        "q": text,
+        "expect": expect,
+        "show": "" if show_all else (show or str(_INTENT_TEST_DEFAULT_SHOW)),
+        "results": results,
+        "error": error,
+        "single": len(phrases) == 1,
+        "show_all": show_all,
+        "full_qs": urlencode({k: v for k, v in {"q": text, "expect": expect, "show": "all"}.items() if v}),
+    })
+
+
 @router.get("/messages", response_class=HTMLResponse)
 async def messages_page(request: Request):
     offset = max(0, int(request.query_params.get("offset", "0")))

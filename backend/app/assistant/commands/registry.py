@@ -1061,7 +1061,24 @@ COMMAND_DEFINITIONS = {
                 "what should i tackle next", "give me a focus suggestion",
             ],
             "flags": {},
-        }
+        },
+        "intent_test": {
+            "description": "Score a phrase against every intent example to see how natural-language routing would treat it",
+            "aliases": ["/intenttest"],
+            "details": (
+                "Read-only: no LLM call, nothing executed or saved. Scores are cosine similarity (0 to 1) of the phrase "
+                "against every example in intent_examples.py, the same match Telegram uses. The result has `outcome` "
+                "(command: top score >= threshold, runs that intent; shortlist: between floor and threshold, an LLM picks "
+                "among the top intents; no_command: below the floor, falls to chat), the current `threshold` and "
+                "`shortlist_floor`, `matches` (the top --limit examples, default 10, with rank), and `by_intent` (best "
+                "example of every intent with its rank in the full ranking, so a near miss shows). --expect <intent> adds "
+                "`expected` with that intent's best score, rank and gap to the winner. Workflow: test the phrase, add "
+                "examples for the expected intent to intent_examples.py, redeploy, test again. One phrase per call."
+            ),
+            "flags": {**FLAG_LIMIT, "--expect": "expect"},
+            "requires_args": True,
+            "arg_keys": ["text"],
+        },
     },
     "reminder": {
         "set": {

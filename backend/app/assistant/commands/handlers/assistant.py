@@ -3,6 +3,9 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.assistant.commands.handlers._utils import build_model
+from app.assistant.intents.intent_test_schemas import IntentTestRequest
+from app.assistant.intents.intent_test_service import IntentTestService, UnknownIntentError
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.calendar_events.service import CalendarEventService
 from app.features.organizer.notes.schemas import NoteFilters
@@ -23,8 +26,12 @@ async def handle_assistant(
     task_service: TaskService,
     event_service: CalendarEventService,
     note_service: NoteService,
+    intent_test_service: IntentTestService | None = None,
 ) -> Any:
     logger.debug("handle_assistant: command=%s args_keys=%s", command, list(arguments.keys()))
+
+    if command == "intent_test":
+        return await _intent_test(arguments, intent_test_service)
 
     if command != "focus":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown assistant command: {command}")
@@ -54,3 +61,19 @@ async def handle_assistant(
             "event_count": len(todays_events),
         },
     }
+
+
+async def _intent_test(arguments: dict[str, Any], service: IntentTestService | None) -> Any:
+    if service is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Intent test needs a database session")
+    fields: dict[str, Any] = {"text": str(arguments.get("text", ""))}
+    if arguments.get("limit") not in (None, ""):
+        fields["limit"] = arguments["limit"]
+    if arguments.get("expect"):
+        fields["expect"] = str(arguments["expect"]).strip()
+    request = build_model(IntentTestRequest, **fields)
+    try:
+        response = await service.test(request)
+    except UnknownIntentError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return response.results[0].model_dump(mode="json")

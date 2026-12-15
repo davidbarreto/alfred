@@ -3510,6 +3510,162 @@
           "raw": "{\n  \"type\": \"contact\",\n  \"command\": \"birthdays\",\n  \"args\": {\n    \"period\": \"decade\"\n  },\n  \"source\": \"mcp\"\n}"
         }
       }
+    },
+    {
+      "name": "56 - Intent test: ranking for one phrase",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json().results[0];",
+              "pm.test('Ranks only the limit', () => pm.expect(r.matches.length).to.eql(5));",
+              "pm.test('Ranks are 1-based and sorted', () => r.matches.forEach((m, i) => { pm.expect(m.rank).to.eql(i + 1); if (i) pm.expect(m.similarity).to.be.at.most(r.matches[i - 1].similarity); }));",
+              "pm.test('Carries thresholds and outcome', () => { pm.expect(r.threshold).to.be.a('number'); pm.expect(r.shortlist_floor).to.be.a('number'); pm.expect(['command', 'shortlist', 'no_command']).to.include(r.outcome); });",
+              "pm.test('Lists every intent once', () => { const names = r.by_intent.map(b => b.intent); pm.expect(new Set(names).size).to.eql(names.length); });",
+              "pm.test('Expected intent reports rank and gap', () => { pm.expect(r.expected.intent).to.eql('task.add'); pm.expect(r.expected.best_rank).to.be.at.least(1); pm.expect(r.expected.gap_to_winner).to.be.at.least(0); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/intent-test",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "intent-test"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Add a task to buy groceries\",\n  \"limit\": 5,\n  \"expect\": \"task.add\"\n}"
+        }
+      }
+    },
+    {
+      "name": "57 - Intent test: batch of phrases",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('One result per phrase', () => pm.expect(pm.response.json().results.length).to.eql(2));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/intent-test",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "intent-test"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"texts\": [\n    \"Add a task to buy groceries\",\n    \"What is the weather like\"\n  ],\n  \"limit\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "58 - Intent test: unknown expect intent is 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+              "pm.test('Lists valid intents', () => pm.expect(pm.response.json().detail).to.include('task.add'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/intent-test",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "intent-test"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"hello\",\n  \"expect\": \"nope.nope\"\n}"
+        }
+      }
+    },
+    {
+      "name": "59 - Intent test: text and texts together is 422",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/intent-test",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "intent-test"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"a\",\n  \"texts\": [\n    \"b\"\n  ]\n}"
+        }
+      }
     }
   ]
 }

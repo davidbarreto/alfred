@@ -85,6 +85,23 @@ async def detect_intent(text: str, session: AsyncSession) -> IntentResult:
     return IntentResult(intent=intent, confidence=round(similarity, 4))
 
 
+async def score_all_examples(text: str, session: AsyncSession) -> list[tuple[int, float]]:
+    """Every intent example as (example id, cosine similarity), best first, with no threshold.
+
+    Uses the same provider and search as detect_intent, so a ranking built from it is what
+    detection sees. Negative similarities are included.
+    """
+    vector = await _provider.embed(text)
+    repo = EmbeddingRepository(session)
+    results = await repo.search(
+        query_vector=vector,
+        source_types=["intent_example"],
+        limit=len(INTENT_EXAMPLES),
+        threshold=-1.0,
+    )
+    return [(embedding.source_id, similarity) for embedding, similarity in results]
+
+
 async def get_top_intent_candidates(text: str, session: AsyncSession, limit: int) -> list[IntentResult]:
     """Top-N distinct intents by embedding similarity (best-scoring example per intent),
     for the shortlist+LLM fallback when no single intent clears the confidence threshold."""

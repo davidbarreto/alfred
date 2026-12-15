@@ -931,3 +931,116 @@ class TestInsightsPageMcpUsage:
         resp = self._get_page(client, mock_api, [_cmd_execution(source="telegram")])
 
         assert 'id="chart-mcp-commands"' not in resp.text
+
+
+def _intent_result(text="when is ana's birthday", outcome="shortlist", total=3, expected=None):
+    return {
+        "text": text, "outcome": outcome, "threshold": 0.7, "shortlist_floor": 0.4, "total_examples": total,
+        "matches": [
+            {"rank": 1, "similarity": 0.75, "example_id": 1, "phrase": "Show my contacts", "intent": "contact.list"},
+            {"rank": 2, "similarity": 0.55, "example_id": 2, "phrase": "Birthday of Rui", "intent": "contact.birthday"},
+            {"rank": 3, "similarity": 0.2, "example_id": 3, "phrase": "Weather today", "intent": "weather.current"},
+        ],
+        "by_intent": [
+            {"intent": "contact.list", "best_similarity": 0.75, "best_phrase": "Show my contacts", "best_rank": 1, "examples": 4},
+            {"intent": "contact.birthday", "best_similarity": 0.55, "best_phrase": "Birthday of Rui", "best_rank": 2, "examples": 6},
+        ],
+        "expected": expected,
+    }
+
+
+class TestIntentsPage:
+    def test_empty_form_does_not_call_the_backend(self, client, mock_api):
+        resp = client.get("/insights/intents")
+
+        assert resp.status_code == 200
+        mock_api["post"].assert_not_called()
+
+    def test_posts_one_phrase_per_line_with_limit_and_expect(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result("a"), _intent_result("b")]}
+
+        resp = client.get("/insights/intents", params={"q": "a\n\n b \n", "expect": "contact.birthday", "show": "3"})
+
+        assert resp.status_code == 200
+        path = mock_api["post"].call_args.args[0]
+        body = mock_api["post"].call_args.kwargs["json"]
+        assert path == "/commands/intent-test"
+        assert body == {"texts": ["a", "b"], "limit": 3, "expect": "contact.birthday"}
+
+    def test_renders_scores_threshold_dividers_and_outcome(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result()]}
+
+        resp = client.get("/insights/intents", params={"q": "x"})
+
+        assert "shortlist" in resp.text
+        assert "0.750" in resp.text and "0.550" in resp.text
+        assert "Command match from 0.7" in resp.text
+        assert "Shortlist from 0.4" in resp.text
+        assert "Best example per intent" in resp.text
+
+    def test_shows_expected_rank_and_gap(self, client, mock_api):
+        expected = {"intent": "contact.birthday", "best_similarity": 0.55, "best_rank": 2, "gap_to_winner": 0.2}
+        mock_api["post"].return_value = {"results": [_intent_result(expected=expected)]}
+
+        resp = client.get("/insights/intents", params={"q": "x", "expect": "contact.birthday"})
+
+        assert "rank 2" in resp.text
+        assert "0.200 behind the winner" in resp.text
+
+    def test_single_phrase_links_to_the_full_ranking(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result(total=400)]}
+
+        resp = client.get("/insights/intents", params={"q": "x"})
+
+        assert "See all 400" in resp.text
+        assert "show=all" in resp.text
+
+    def test_show_all_asks_for_every_row(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result(total=3)]}
+
+        client.get("/insights/intents", params={"q": "x", "show": "all"})
+
+        assert mock_api["post"].call_args.kwargs["json"]["limit"] >= 400
+
+    def test_batch_has_no_see_all_link(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result(total=400), _intent_result(total=400)]}
+
+        resp = client.get("/insights/intents", params={"q": "a\nb"})
+
+        assert "See all" not in resp.text
+        assert "Test a single phrase" in resp.text
+
+    def test_bad_limit_falls_back_to_default(self, client, mock_api):
+        mock_api["post"].return_value = {"results": [_intent_result()]}
+
+        client.get("/insights/intents", params={"q": "x", "show": "abc"})
+
+        assert mock_api["post"].call_args.kwargs["json"]["limit"] == 10
+
+    def test_too_many_phrases_is_refused_without_calling_the_backend(self, client, mock_api):
+        resp = client.get("/insights/intents", params={"q": "\n".join(f"p{i}" for i in range(51))})
+
+        assert "At most 50 phrases" in resp.text
+        mock_api["post"].assert_not_called()
+
+    def test_backend_400_detail_is_shown(self, client, mock_api):
+        request = httpx.Request("POST", "http://api/commands/intent-test")
+        response = httpx.Response(400, json={"detail": "Unknown intent 'x'. Valid intents: task.add"}, request=request)
+        mock_api["post"].side_effect = httpx.HTTPStatusError("bad", request=request, response=response)
+
+        resp = client.get("/insights/intents", params={"q": "a", "expect": "x"})
+
+        assert resp.status_code == 200
+        assert "Unknown intent" in resp.text
+
+    def test_unreachable_backend_is_reported(self, client, mock_api):
+        mock_api["post"].side_effect = httpx.ConnectError("down")
+
+        resp = client.get("/insights/intents", params={"q": "a"})
+
+        assert "Could not reach the backend" in resp.text
+
+    def test_entry_points_link_here(self, client, mock_api):
+        mock_api["get"].return_value = []
+        resp = client.get("/insights/")
+        assert "/insights/intents" in resp.text

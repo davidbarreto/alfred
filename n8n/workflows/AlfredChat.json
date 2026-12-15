@@ -266,7 +266,7 @@
                         },
                         {
                             "name": "args",
-                            "value": "={{ $('Needs Args Extraction').item.json.commands.args }}"
+                            "value": "={{ $('Extract Args').isExecuted ? $('Extract Args').item.json.args : $('Needs Args Extraction').item.json.commands.args }}"
                         },
                         {
                             "name": "message_id",

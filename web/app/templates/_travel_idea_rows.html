@@ -1,0 +1,24 @@
+{# Trip ideas as rows: needs `ideas`. The title is the link (the row has no other links). #}
+{% for i in ideas %}
+<div class="relative flex flex-row items-start justify-between gap-3 py-2 hover:bg-gray-50" id="idea-{{ i.id }}">
+  <div class="space-y-0.5 min-w-0">
+    <p class="text-sm font-medium text-gray-900"><a href="/travel/ideas/{{ i.id }}" class="after:absolute after:inset-0">{{ i.title }}</a></p>
+    <p class="text-xs text-gray-500">
+      {% if i.cities %}<i class="ti ti-map-pin"></i> {{ i.cities | map(attribute='name') | join(', ') }}{% elif i.region %}<i class="ti ti-map-pin"></i> {{ i.region }}{% endif %}
+      {% if i.window_start %} · {{ i.window_start | short_date }} → {{ i.window_end | short_date }}{% elif i.season %} · {{ i.season }}{% if i.year %} {{ i.year }}{% endif %}{% endif %}
+    </p>
+    <p class="text-xs text-gray-500">
+      {% if i.budget_eur %}budget {{ i.budget_eur | money(0) }} €{% endif %}
+      {% if i.figures and i.figures.latest %}{% if i.budget_eur %} · {% endif %}last price {{ i.figures.latest.total_eur | money(0) }} €{% endif %}
+      {% if i.target_price_eur %} · target {{ i.target_price_eur | money(0) }} €{% elif i.target_discount_pct %} · target {{ i.target_discount_pct }}% under normal{% endif %}
+    </p>
+  </div>
+  <div class="flex flex-col items-end gap-1 shrink-0">
+    <span class="px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap
+      {% if i.status == 'shortlisted' %}text-blue-700 bg-blue-50{% elif i.status == 'booked' %}text-green-700 bg-green-50{% else %}text-gray-500 bg-gray-100{% endif %}">{{ i.status }}</span>
+    {% if i.figures and i.figures.target_met %}<span class="px-2 py-0.5 rounded-full text-[11px] text-green-700 bg-green-50" title="The latest price meets the target">target met</span>{% endif %}
+  </div>
+</div>
+{% else %}
+<p class="text-sm text-gray-400">No ideas here yet.</p>
+{% endfor %}

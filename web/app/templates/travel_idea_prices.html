@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set active_page = "travel" %}
+{% block title %}Prices: {{ idea.title }}{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl mx-auto">
+  <a href="/travel/ideas/{{ idea.id }}" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> {{ idea.title }}</a>
+  <div class="page-head"><h1 class="text-base font-semibold text-gray-900">Prices <span class="text-xs font-normal text-gray-400">{{ prices | length }}</span></h1></div>
+  <div class="card bg-white">
+    <div class="card-body p-5 divide-y divide-gray-100">
+      {% for p in prices %}
+      <div class="py-2 text-sm">
+        <p class="text-gray-900">{{ p.total_eur | money(0) }} €
+          <span class="text-xs text-gray-400">{% if p.flights_eur %}flights {{ p.flights_eur | money(0) }}{% endif %}{% if p.stay_eur %} · stay {{ p.stay_eur | money(0) }}{% endif %}{% if p.other_eur %} · other {{ p.other_eur | money(0) }}{% endif %}</span></p>
+        <p class="text-xs text-gray-500">{% if p.depart_date %}{{ p.depart_date | short_date }}{% if p.return_date %} → {{ p.return_date | short_date }} ({{ p.nights }} nights){% endif %} · {% endif %}seen {{ p.observed_on | short_date }} · {{ p.source | replace('_', ' ') }}{% if p.url %} · <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="text-[#378ADD] hover:underline">source</a>{% endif %}</p>
+        {% if p.note %}<p class="text-xs text-gray-500">{{ p.note }}</p>{% endif %}
+      </div>
+      {% else %}<p class="text-sm text-gray-400">No price logged yet.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

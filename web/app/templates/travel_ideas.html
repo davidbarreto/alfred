@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% set active_page = "travel" %}
+{% block title %}Trip ideas{% endblock %}
+
+{% block content %}
+<div class="page space-y-6 max-w-3xl mx-auto">
+  <a href="/travel" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> Travel</a>
+  <div class="page-head">
+    <h1 class="text-base font-semibold text-gray-900">Trip ideas <span class="text-xs font-normal text-gray-400">{{ ideas | length }}</span></h1>
+    <div class="page-actions">
+      <button type="button" class="btn btn-sm btn-outline gap-1" onclick="document.getElementById('new-idea').classList.toggle('hidden')"><i class="ti ti-plus"></i>New idea</button>
+    </div>
+  </div>
+
+  <div id="new-idea" class="card bg-white hidden">
+    <div class="card-body p-5">
+      <form id="new-idea-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Title</span>
+          <input name="title" required maxlength="200" placeholder="Ski week with the kids" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Cities (names or ids, comma-separated)</span>
+          <input name="cities" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Or a region</span>
+          <input name="region" maxlength="100" placeholder="Alps" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Window from</span>
+          <input name="window_start" type="date" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Window to</span>
+          <input name="window_end" type="date" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Nights from</span>
+          <input name="nights_min" type="number" min="1" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Nights to</span>
+          <input name="nights_max" type="number" min="1" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Or a season</span>
+          <select name="season" class="select select-sm select-bordered w-full"><option value="">-</option>{% for s in seasons %}<option>{{ s }}</option>{% endfor %}</select></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Year</span>
+          <input name="year" type="number" min="2000" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Strategy</span>
+          <select name="strategy" class="select select-sm select-bordered w-full">{% for key, label in strategies.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Who goes</span>
+          <input name="travelers" placeholder="partner, child" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Budget (€)</span>
+          <input name="budget_eur" type="number" min="0" step="0.01" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Target price (€, whole trip)</span>
+          <input name="target_price_eur" type="number" min="0" step="0.01" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Tags</span>
+          <input name="tags" class="input input-sm input-bordered w-full" data-tag-input data-no-budget-warning data-known='{{ all_tags | tojson }}'></label>
+        <div class="sm:col-span-2 flex items-center gap-3">
+          <button type="submit" class="btn btn-sm btn-outline">Add idea</button>
+          <span id="new-idea-error" class="text-xs text-red-600"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <form method="get" class="flex flex-wrap items-end gap-3">
+    <label class="space-y-1"><span class="block text-xs text-gray-500">Show</span>
+      <select name="status" class="select select-sm select-bordered" onchange="this.form.submit()">
+        {% for key, label in statuses.items() %}<option value="{{ key }}" {{ 'selected' if status == key }}>{{ label }}</option>{% endfor %}
+      </select></label>
+    {% if city %}<input type="hidden" name="city" value="{{ city }}"><a href="/travel/ideas?status={{ status }}" class="btn btn-xs btn-ghost">Clear city filter</a>{% endif %}
+  </form>
+
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      {% if not available %}<p class="text-sm text-gray-400">Ideas are unavailable right now.</p>
+      {% else %}<div class="divide-y divide-gray-100">{% include "_travel_idea_rows.html" %}</div>{% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('new-idea-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  const body = { tags: (form.get('tags') || '').split(',').map(t => t.trim()).filter(Boolean), source: 'user' };
+  for (const key of ['title', 'cities', 'region', 'window_start', 'window_end', 'season', 'strategy', 'travelers']) {
+    if (form.get(key)) body[key] = form.get(key);
+  }
+  for (const key of ['nights_min', 'nights_max', 'year']) if (form.get(key)) body[key] = Number(form.get(key));
+  for (const key of ['budget_eur', 'target_price_eur']) if (form.get(key)) body[key] = form.get(key);
+  const error = document.getElementById('new-idea-error');
+  error.textContent = '';
+  const res = await fetch('/travel/ideas', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { error.textContent = data.error || 'Something went wrong.'; return; }
+  location.href = `/travel/ideas/${data.id}`;
+});
+</script>
+{% endblock %}

@@ -76,7 +76,7 @@ def _detail(**kw):
 
 
 def _route(mock_api, routes):
-    routes = {"/travel/trips/1/other-events": [], "/travel/trips/1/links": [], "/travel/places/3/links": [], "/travel/cities/1/links": [], "/travel/countries/1/links": [], "/travel/trips/1/forecast": None, "/travel/trips/1/while-away": None, "/travel/trips/1/unlinked-transactions": [], "/travel/trips/1/tagged-transactions": {"transactions": [], "cost": None}, "/organizer/notes": [], "/organizer/locations": [], "/travel/tags": [], "/finance/tags": [], **routes}
+    routes = {"/travel/trips/1/other-events": [], "/travel/trips/1/links": [], "/travel/places/3/links": [], "/travel/cities/1/links": [], "/travel/countries/1/links": [], "/travel/trips/1/forecast": None, "/travel/trips/1/while-away": None, "/travel/trips/1/unlinked-transactions": [], "/travel/trips/1/tagged-transactions": {"transactions": [], "cost": None}, "/organizer/notes": [], "/organizer/locations": [], "/travel/tags": [], "/travel/ideas": [], "/finance/tags": [], **routes}
 
     async def get(path, params=None):
         for prefix in sorted(routes, key=len, reverse=True):

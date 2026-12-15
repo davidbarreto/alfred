@@ -73,6 +73,16 @@
       {% endset %}
       {% if home %}{{ places_card }}{% if trips %}{{ trips_card }}{% endif %}{% else %}{{ trips_card }}{{ places_card }}{% endif %}
 
+      {% if ideas %}
+      <div class="card bg-white" id="city-ideas">
+        <div class="card-body p-5 space-y-1">
+          <h2 class="text-sm font-semibold text-gray-900">Trip ideas <span class="text-xs font-normal text-gray-400">{{ ideas_total }}</span></h2>
+          <div class="divide-y divide-gray-100">{% include "_travel_idea_rows.html" %}</div>
+          {% if ideas_total > ideas | length %}<a href="/travel/ideas?city={{ city.id }}&status=all" class="text-xs text-[#378ADD] hover:underline">See all {{ ideas_total }} ideas</a>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+
       {% if legs %}
       <div class="card bg-white" id="city-legs">
         <div class="card-body p-5 space-y-1">

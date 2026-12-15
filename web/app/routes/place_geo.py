@@ -166,13 +166,14 @@ def _albums(trips: list[dict]) -> list[dict]:
 
 @router.get("/cities/{city_id}", response_class=HTMLResponse)
 async def city_page(request: Request, city_id: int):
-    (city, travel), places, links, countries, home_city_id, legs = await asyncio.gather(
+    (city, travel), places, links, countries, home_city_id, legs, ideas = await asyncio.gather(
         _city(city_id),
         safe_get("/location/places", params={"city_id": city_id, "active": "true", "limit": _ALL}, default=[]),
         safe_get(f"/travel/cities/{city_id}/links", default=[]),
         safe_get("/location/countries", default=[]),
         _home_city_id(),
         safe_get(f"/travel/cities/{city_id}/legs", params={"limit": _CARD_LIMIT}, default=[]),
+        safe_get("/travel/ideas", params={"city": city_id, "limit": 500}, default=[]),
     )
     if city is None:
         return _not_found(request, "city")
@@ -186,6 +187,7 @@ async def city_page(request: Request, city_id: int):
         "trips": trips[:_CARD_LIMIT], "trips_total": len(trips),
         "legs": (legs or [])[:_CARD_LIMIT], "legs_total": travel.get("leg_count", 0),
         "albums": _albums(trips)[:_CARD_LIMIT], "albums_total": len(_albums(trips)),
+        "ideas": (ideas or [])[:_CARD_LIMIT], "ideas_total": len(ideas or []),
         "web_links": links or [], "link_kinds": LINK_KINDS, "links_preview": LINKS_PREVIEW,
         "countries": countries or [], "today": local_today().isoformat(), "groups": MAP_GROUP_LABELS, "statuses": MAP_STATUS_LABELS,
     })

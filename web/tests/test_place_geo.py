@@ -48,7 +48,7 @@ def _place(id, name="Cafe Example", kind="cafe"):
 
 
 def _route(mock_api, routes):
-    routes = {"/finance/tags": [], **routes}
+    routes = {"/finance/tags": [], "/travel/ideas": [], **routes}
 
     async def get(path, params=None):
         key = path if path in routes else next((p for p in sorted(routes, key=len, reverse=True) if path.startswith(p)), None)

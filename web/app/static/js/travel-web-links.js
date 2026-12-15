@@ -1,8 +1,8 @@
 // Add / edit / delete links on the trip page, the place page and the links pages
 // (see templates/_travel_web_link_dialog.html and _travel_web_link_row.html).
-// Owners: trip, place, city or country.
+// Owners: trip, place, city, country or idea.
 // Buttons: .add-web-link (data-owner-kind, data-owner-id), .edit-web-link (data-item), .delete-web-link (data-id).
-const OWNER_PATHS = { trip: 'trips', place: 'places', city: 'cities', country: 'countries' };
+const OWNER_PATHS = { trip: 'trips', place: 'places', city: 'cities', country: 'countries', idea: 'ideas' };
 
 function initWebLinks() {
   const dialog = document.getElementById('web-link-dialog');
@@ -11,7 +11,7 @@ function initWebLinks() {
   const title = document.getElementById('web-link-title');
   const autoOption = document.getElementById('web-link-auto');
   const error = form.querySelector('.form-error');
-  let owner = null;   // { kind: 'trip'|'place'|'city'|'country', id } when adding
+  let owner = null;   // { kind: 'trip'|'place'|'city'|'country'|'idea', id } when adding
   let editing = null; // the link being edited
 
   async function send(method, url, body) {

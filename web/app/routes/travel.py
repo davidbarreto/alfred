@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import app.client as api
 from app.config import get_settings
+from app.routes.travel_ideas import IDEAS_PREVIEW
 from app.shared.forward import forward, safe_get
 from app.shared.link_groups import LINK_KINDS, LINKS_PREVIEW, link_groups
 from app.shared.map_csv import map_csv_response
@@ -128,12 +129,14 @@ async def trips_page(request: Request):
     tags = await safe_get("/travel/tags", default=[])
     finance_tags = await safe_get("/finance/tags", default=[])
     settings = await safe_get("/travel/settings")
+    ideas = await safe_get("/travel/ideas", params={"limit": 500}, default=[])
     locations = await safe_get("/travel/trips/locations", default={"cities": [], "countries": []})
     context = _list_context(request, trips, 0, filters)
     response = templates.TemplateResponse(request, "travel.html", {
         **context, "filters": filters, "statuses": _STATUSES, "all_tags": [t["name"] for t in tags or []],
         "finance_tags": [t["name"] for t in finance_tags or []],
         "settings": settings, "locations": locations,
+        "ideas": ideas[:IDEAS_PREVIEW], "ideas_total": len(ideas),
     })
     return _remember_filters(response, filters)
 

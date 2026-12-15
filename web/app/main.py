@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.routes import (
     auth, briefing, contacts, dashboard, overload, pause, tasks, tasks_insights, shopping, shopping_insights,
     calendar, notes, finance, finance_health, finance_planning, chat, insights, language, watcher, cs, study, interviews, interview_prep, metrics,
-    activities, routines, plan, travel, place_geo, place_map, places, settings,
+    activities, routines, plan, travel, travel_ideas, place_geo, place_map, places, settings,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -71,6 +71,7 @@ app.include_router(watcher.router)
 app.include_router(cs.router)
 app.include_router(study.router)
 app.include_router(metrics.router)
+app.include_router(travel_ideas.router)  # before travel: /travel/ideas is not a trip id
 app.include_router(travel.router)
 app.include_router(activities.router)
 app.include_router(routines.router)

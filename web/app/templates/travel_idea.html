@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% set active_page = "travel" %}
+{% block title %}{{ idea.title if idea else 'Idea not found' }}{% endblock %}
+
+{% block content %}
+{% if not idea %}
+<div class="page"><p class="text-sm text-gray-500">This idea does not exist. <a href="/travel/ideas" class="text-[#378ADD] hover:underline">Back to the ideas</a></p></div>
+{% else %}
+{% set f = idea.figures %}
+{% set ep = idea.effective_profile %}
+<div class="page space-y-4">
+  <a href="/travel/ideas" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> Trip ideas</a>
+
+  <div class="page-head">
+    <div class="space-y-1">
+      <h1 class="text-base font-semibold text-gray-900">{{ idea.title }}</h1>
+      <p class="flex flex-wrap gap-1.5">
+        <span class="px-2 py-0.5 rounded-full text-xs font-medium {% if idea.status == 'shortlisted' %}text-blue-700 bg-blue-50{% elif idea.status == 'booked' %}text-green-700 bg-green-50{% else %}text-gray-500 bg-gray-100{% endif %}">{{ idea.status }}</span>
+        <span class="px-2 py-0.5 rounded-full text-xs text-gray-600 bg-gray-100">{{ strategies[idea.strategy] }}</span>
+        {% for tag in idea.tags %}<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600">{{ tag }}</span>{% endfor %}
+      </p>
+    </div>
+    <div class="page-actions">
+      <button type="button" class="btn btn-sm btn-outline gap-1" id="edit-idea"><i class="ti ti-pencil"></i>Edit</button>
+      {% if idea.status in ('idea', 'dropped', 'booked') %}<button type="button" class="btn btn-sm btn-outline" data-status="shortlisted">Shortlist</button>{% endif %}
+      {% if idea.status in ('idea', 'shortlisted') %}<button type="button" class="btn btn-sm btn-outline" id="drop-idea">Drop</button>{% endif %}
+      {% if idea.status in ('dropped', 'booked', 'shortlisted') %}<button type="button" class="btn btn-sm btn-ghost" data-status="idea">Back to idea</button>{% endif %}
+      {% if idea.status != 'booked' %}<button type="button" class="btn btn-sm btn-primary gap-1" id="book-idea"><i class="ti ti-plane"></i>Booked: create the trip</button>{% endif %}
+    </div>
+  </div>
+  {% if idea.status == 'dropped' and idea.dropped_reason %}<p class="text-xs text-gray-500">Dropped: {{ idea.dropped_reason }}</p>{% endif %}
+  {% if idea.trip_id %}<p class="text-sm"><i class="ti ti-plane text-gray-400"></i> Booked as <a href="/travel/{{ idea.trip_id }}" class="text-[#378ADD] hover:underline">trip {{ idea.trip_id }}</a></p>
+  {% elif idea.status == 'booked' %}<p class="text-xs text-gray-500">Booked; its trip has been deleted.</p>{% endif %}
+
+  <div class="split">
+    <div class="card-stack">
+      <div class="card bg-white" id="idea-about">
+        <div class="card-body p-5 space-y-1 text-sm">
+          <h2 class="text-sm font-semibold text-gray-900">About</h2>
+          <p class="text-gray-700"><span class="text-gray-400">Where:</span>
+            {% if idea.cities %}{% for c in idea.cities %}<a href="/places/cities/{{ c.id }}" class="text-[#378ADD] hover:underline">{{ c.name }}</a> <span class="text-xs text-gray-400">{{ c.country.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}{% elif idea.region %}{{ idea.region }}{% else %}<span class="text-gray-400">open</span>{% endif %}</p>
+          <p class="text-gray-700"><span class="text-gray-400">When:</span>
+            {% if idea.window_start %}{{ idea.window_start | short_date }} → {{ idea.window_end | short_date }}{% elif idea.season %}{{ idea.season }} {{ idea.year or '' }}{% else %}<span class="text-gray-400">open</span>{% endif %}
+            {% if idea.nights_min or idea.nights_max %} · {{ idea.nights_min or '?' }}{% if idea.nights_max and idea.nights_max != idea.nights_min %}–{{ idea.nights_max }}{% endif %} nights{% endif %}</p>
+          <p class="text-gray-700"><span class="text-gray-400">Who goes:</span> {{ idea.travelers or '—' }}
+            {% if ep and ep.travelers %}<span class="text-xs text-gray-400">({{ ep.travelers | map(attribute='relation') | join(', ') }} · ages {{ ep.travelers | map(attribute='age') | join(', ') }} at the start)</span>{% endif %}</p>
+          <p class="text-gray-700"><span class="text-gray-400">Budget:</span> {% if idea.budget_eur %}{{ idea.budget_eur | money(0) }} €{% else %}<span class="text-gray-400">not confirmed</span>{% endif %}</p>
+          <p class="text-gray-700"><span class="text-gray-400">Estimate:</span>
+            {% if idea.estimated_cost_eur %}{{ idea.estimated_cost_eur | money(0) }} €{% if idea.estimated_on %} <span class="text-xs text-gray-400">prices seen {{ idea.estimated_on | short_date }}</span>{% endif %}{% else %}<span class="text-gray-400">none</span>{% endif %}</p>
+          {% if idea.estimate_breakdown %}<p class="text-xs text-gray-500 whitespace-pre-line">{{ idea.estimate_breakdown }}</p>{% endif %}
+          {% if idea.target_price_eur %}<p class="text-gray-700"><span class="text-gray-400">Target:</span> {{ idea.target_price_eur | money(0) }} € for the whole trip</p>
+          {% elif idea.target_discount_pct %}<p class="text-gray-700"><span class="text-gray-400">Target:</span> {{ idea.target_discount_pct }}% under the normal price</p>{% endif %}
+          {% if idea.notes %}<p class="text-gray-700 whitespace-pre-line"><span class="text-gray-400">Notes:</span> {{ idea.notes }}</p>{% endif %}
+          <p class="text-xs text-gray-400">Added by {{ idea.source }}</p>
+        </div>
+      </div>
+
+      <div class="card bg-white" id="idea-profile">
+        <div class="card-body p-5 space-y-1 text-sm">
+          <h2 class="text-sm font-semibold text-gray-900">Profile for this idea</h2>
+          <p class="text-xs text-gray-400">The travel profile's defaults; an idea's own value is marked. Change defaults in <a href="/settings#travel" class="text-[#378ADD] hover:underline">Settings</a>.</p>
+          {% macro row(label, field, text) %}
+          <p class="text-gray-700"><span class="text-gray-400">{{ label }}:</span> {{ text }}
+            {% if field.source == 'idea' %}<span class="px-1.5 py-0.5 rounded-full text-[11px] bg-blue-50 text-blue-700">this idea</span>{% endif %}</p>
+          {% endmacro %}
+          {% if ep %}
+          {{ row('Airports', ep.airports, (ep.airports.value | join(', ')) or '—') }}
+          {{ row('Longest flight', ep.max_flight_hours, (ep.max_flight_hours.value ~ ' h') if ep.max_flight_hours.value else 'no limit') }}
+          {{ row('Direct only', ep.direct_only, 'yes' if ep.direct_only.value else 'no') }}
+          {{ row('Likes', ep.likes, (ep.likes.value | join('; ')) or '—') }}
+          {{ row('Dislikes', ep.dislikes, (ep.dislikes.value | join('; ')) or '—') }}
+          {% if ep.notes.value %}{{ row('Notes', ep.notes, ep.notes.value) }}{% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card-stack">
+      <div class="card bg-white" id="idea-prices">
+        <div class="card-body p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-gray-900">Prices <span class="text-xs font-normal text-gray-400">{{ prices_total }}</span></h2>
+            <button type="button" class="btn btn-xs btn-outline" id="log-price">Log a price</button>
+          </div>
+          {% if f and f.count %}
+          <div class="grid grid-cols-2 gap-2 text-sm">
+            <div><p class="text-xs text-gray-400">Latest</p><p class="font-medium text-gray-900">{{ f.latest.total_eur | money(0) }} €</p><p class="text-xs text-gray-400">{{ f.latest.observed_on | short_date }}</p></div>
+            <div><p class="text-xs text-gray-400">Lowest</p><p class="font-medium text-gray-900">{{ f.lowest.total_eur | money(0) }} €</p><p class="text-xs text-gray-400">{{ f.lowest.observed_on | short_date }}</p></div>
+            <div><p class="text-xs text-gray-400">Normal</p>
+              {% if f.normal_eur %}<p class="font-medium text-gray-900">{{ f.normal_eur | money(0) }} €</p><p class="text-xs text-gray-400">{{ f.normal_basis_count }} observations{% if f.latest_vs_normal_pct is not none %} · latest {{ '%+.1f' | format(f.latest_vs_normal_pct | float) }}%{% endif %}</p>
+              {% else %}<p class="text-gray-400">not enough data</p><p class="text-xs text-gray-400">{{ f.normal_basis_count }} of 5 comparable</p>{% endif %}</div>
+            <div><p class="text-xs text-gray-400">Target</p>
+              {% if f.target_met is none %}<p class="text-gray-400">none set</p>
+              {% elif f.target_met %}<p class="font-medium text-green-700">met</p>{% else %}<p class="text-gray-700">not met</p>{% endif %}</div>
+          </div>
+          {% for note in f.notes %}<p class="text-xs text-gray-400">{{ note }}</p>{% endfor %}
+          {% endif %}
+          <div class="divide-y divide-gray-100">
+            {% for p in prices %}
+            <div class="flex items-start justify-between gap-2 py-2 text-sm" id="price-{{ p.id }}">
+              <div class="min-w-0">
+                <p class="text-gray-900">{{ p.total_eur | money(0) }} €
+                  <span class="text-xs text-gray-400">
+                    {% if p.flights_eur %}flights {{ p.flights_eur | money(0) }}{% endif %}{% if p.stay_eur %} · stay {{ p.stay_eur | money(0) }}{% endif %}{% if p.other_eur %} · other {{ p.other_eur | money(0) }}{% endif %}
+                  </span></p>
+                <p class="text-xs text-gray-500">{% if p.depart_date %}{{ p.depart_date | short_date }}{% if p.return_date %} → {{ p.return_date | short_date }} ({{ p.nights }} nights){% endif %} · {% endif %}seen {{ p.observed_on | short_date }} · {{ p.source | replace('_', ' ') }}{% if p.url %} · <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="text-[#378ADD] hover:underline">source</a>{% endif %}</p>
+                {% if p.note %}<p class="text-xs text-gray-500">{{ p.note }}</p>{% endif %}
+              </div>
+              <button type="button" class="btn btn-xs btn-ghost text-red-600 delete-price" data-id="{{ p.id }}" aria-label="Delete price"><i class="ti ti-trash"></i></button>
+            </div>
+            {% else %}<p class="text-sm text-gray-400">No price logged yet.</p>{% endfor %}
+          </div>
+          {% if prices_total > prices | length %}<a href="/travel/ideas/{{ idea.id }}/prices" class="text-xs text-[#378ADD] hover:underline">See all {{ prices_total }} prices</a>{% endif %}
+        </div>
+      </div>
+
+      {% include "_travel_web_links_card.html" %}
+    </div>
+  </div>
+
+  <div><button type="button" class="btn btn-xs btn-ghost text-red-600" id="delete-idea">Delete this idea</button></div>
+</div>
+
+<dialog id="price-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-lg space-y-3" id="price-form">
+    <h3 class="text-sm font-semibold">Log a price</h3>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Flights (€)</span><input name="flights_eur" type="number" min="0" step="0.01" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Stay (€)</span><input name="stay_eur" type="number" min="0" step="0.01" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Other (€)</span><input name="other_eur" type="number" min="0" step="0.01" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Depart</span><input name="depart_date" type="date" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Return</span><input name="return_date" type="date" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Seen on</span><input name="observed_on" type="date" class="input input-sm input-bordered w-full"></label>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Source</span>
+        <select name="source" class="select select-sm select-bordered w-full">{% for s in price_sources %}<option value="{{ s }}" {{ 'selected' if s == 'user' }}>{{ s | replace('_', ' ') }}</option>{% endfor %}</select></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Address</span><input name="url" type="url" placeholder="https://" class="input input-sm input-bordered w-full"></label>
+    </div>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Note (what is included)</span><input name="note" class="input input-sm input-bordered w-full"></label>
+    <div class="flex items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-outline">Save</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-close>Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<dialog id="edit-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-2xl space-y-3" id="edit-form">
+    <h3 class="text-sm font-semibold">Edit idea</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Title</span><input name="title" required maxlength="200" value="{{ idea.title }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Cities (names or ids, comma-separated)</span><input name="cities" value="{{ city_text }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Region</span><input name="region" maxlength="100" value="{{ idea.region or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Window from</span><input name="window_start" type="date" value="{{ idea.window_start or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Window to</span><input name="window_end" type="date" value="{{ idea.window_end or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Nights from</span><input name="nights_min" type="number" min="1" value="{{ idea.nights_min or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Nights to</span><input name="nights_max" type="number" min="1" value="{{ idea.nights_max or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Season</span>
+        <select name="season" class="select select-sm select-bordered w-full"><option value="">-</option>{% for s in seasons %}<option {{ 'selected' if idea.season == s }}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Year</span><input name="year" type="number" min="2000" value="{{ idea.year or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Strategy</span>
+        <select name="strategy" class="select select-sm select-bordered w-full">{% for key, label in strategies.items() %}<option value="{{ key }}" {{ 'selected' if idea.strategy == key }}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Who goes</span><input name="travelers" value="{{ idea.travelers or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Budget (€)</span><input name="budget_eur" type="number" min="0" step="0.01" value="{{ idea.budget_eur or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Target price (€)</span><input name="target_price_eur" type="number" min="0" step="0.01" value="{{ idea.target_price_eur or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Target: % under normal</span><input name="target_discount_pct" type="number" min="1" max="90" value="{{ idea.target_discount_pct or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Estimate (€)</span><input name="estimated_cost_eur" type="number" min="0" step="0.01" value="{{ idea.estimated_cost_eur or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Estimate prices seen on</span><input name="estimated_on" type="date" value="{{ idea.estimated_on or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Estimate breakdown</span><textarea name="estimate_breakdown" rows="2" class="textarea textarea-bordered w-full text-sm">{{ idea.estimate_breakdown or '' }}</textarea></label>
+      <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Notes</span><textarea name="notes" rows="2" class="textarea textarea-bordered w-full text-sm">{{ idea.notes or '' }}</textarea></label>
+      <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Tags</span>
+        <input name="tags" value="{{ idea.tags | join(', ') }}" class="input input-sm input-bordered w-full" data-tag-input data-no-budget-warning data-known='{{ all_tags | tojson }}'></label>
+    </div>
+    <p class="text-xs text-gray-400 pt-1">Overrides of the travel profile for this idea. Leave empty to use the profile's value.</p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Airports</span><input name="airports" value="{{ idea.airports or '' }}" placeholder="LIS, OPO" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Longest flight (h; 0 = no limit)</span><input name="max_flight_hours" type="number" min="0" max="30" value="{{ '' if idea.max_flight_hours is none else idea.max_flight_hours }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Direct flights only</span>
+        <select name="direct_only" class="select select-sm select-bordered w-full">
+          <option value="">Profile's value</option><option value="true" {{ 'selected' if idea.direct_only is true }}>Yes</option><option value="false" {{ 'selected' if idea.direct_only is false }}>No</option></select></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Likes (one per line)</span><textarea name="likes" rows="2" class="textarea textarea-bordered w-full text-sm">{{ idea.likes or '' }}</textarea></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Dislikes (one per line)</span><textarea name="dislikes" rows="2" class="textarea textarea-bordered w-full text-sm">{{ idea.dislikes or '' }}</textarea></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Other notes</span><textarea name="profile_notes" rows="2" class="textarea textarea-bordered w-full text-sm">{{ idea.profile_notes or '' }}</textarea></label>
+    </div>
+    <div class="flex items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-outline">Save</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-close>Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<dialog id="book-dialog" class="modal">
+  <form method="dialog" class="modal-box max-w-md space-y-3" id="book-form">
+    <h3 class="text-sm font-semibold">Booked: create the trip</h3>
+    <p class="text-xs text-gray-500">Creates a trip from this idea and marks the idea booked. Add the legs and stays on the trip, or with the trips skill.</p>
+    <label class="space-y-1 block"><span class="block text-xs text-gray-500">Trip name</span><input name="name" required maxlength="200" value="{{ idea.title }}" class="input input-sm input-bordered w-full"></label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="space-y-1"><span class="block text-xs text-gray-500">Start</span><input name="start_date" type="date" required value="{{ idea.window_start or '' }}" class="input input-sm input-bordered w-full"></label>
+      <label class="space-y-1"><span class="block text-xs text-gray-500">End</span><input name="end_date" type="date" required value="{{ idea.window_end or '' }}" class="input input-sm input-bordered w-full"></label>
+    </div>
+    <div class="flex items-center gap-3">
+      <button type="submit" class="btn btn-sm btn-primary">Create the trip</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-close>Cancel</button>
+      <span class="text-xs text-red-600 form-error"></span>
+    </div>
+  </form>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+{% include "_travel_web_link_dialog.html" %}
+<script id="idea-data" type="application/json">{{ {'id': idea.id, 'travelers': idea.travelers, 'tags': idea.tags} | tojson }}</script>
+<script src="/static/js/travel-web-links.js?v={{ static_version }}"></script>
+<script src="/static/js/travel-idea.js?v={{ static_version }}"></script>
+<script>initWebLinks(); initIdea();</script>
+{% endif %}
+{% endblock %}

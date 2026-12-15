@@ -29,7 +29,7 @@ def mock_provider():
 
 @pytest.fixture(autouse=True)
 def no_names():
-    with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(side_effect=lambda text, session: text)):
+    with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=[])):
         yield
 
 
@@ -224,9 +224,9 @@ class TestDetectIntentMasking:
         # id=2 task.add scores low on the original, id=374 contact.birthday high on the masked text
         mock_repo.search = AsyncMock(side_effect=[
             [(_make_embedding(source_id=2), 0.5)],
-            [(_make_embedding(source_id=374), 0.91)],
+            [(_make_embedding(source_id=409), 0.91)],
         ])
-        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="masked")):
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=["masked"])):
             result = await detect_intent("original", AsyncMock(), threshold=0.7)
 
         assert result.intent == "contact.birthday"
@@ -253,19 +253,44 @@ class TestDetectIntentMasking:
     @pytest.mark.asyncio
     async def test_unchanged_text_is_not_embedded_twice(self, mock_provider, mock_repo):
         mock_repo.search = AsyncMock(return_value=[(_make_embedding(source_id=2), 0.5)])
-        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="original")):
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=[])):
             result = await detect_intent("original", AsyncMock(), threshold=0.7)
 
         assert result.confidence == 0.5
         assert mock_provider.embed.await_count == 1
 
     @pytest.mark.asyncio
+    async def test_second_variant_is_tried_when_the_first_still_misses(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(side_effect=[
+            [(_make_embedding(source_id=2), 0.5)],
+            [(_make_embedding(source_id=2), 0.6)],
+            [(_make_embedding(source_id=409), 0.9)],
+        ])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=["as person", "as place"])):
+            result = await detect_intent("original", AsyncMock(), threshold=0.7)
+
+        assert result.confidence == 0.9
+        assert mock_provider.embed.await_count == 3
+
+    @pytest.mark.asyncio
+    async def test_second_variant_is_skipped_when_the_first_matches(self, mock_provider, mock_repo):
+        mock_repo.search = AsyncMock(side_effect=[
+            [(_make_embedding(source_id=2), 0.5)],
+            [(_make_embedding(source_id=409), 0.8)],
+        ])
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=["as person", "as place"])):
+            result = await detect_intent("original", AsyncMock(), threshold=0.7)
+
+        assert result.confidence == 0.8
+        assert mock_provider.embed.await_count == 2
+
+    @pytest.mark.asyncio
     async def test_worse_masked_score_is_ignored(self, mock_provider, mock_repo):
         mock_repo.search = AsyncMock(side_effect=[
             [(_make_embedding(source_id=2), 0.5)],
-            [(_make_embedding(source_id=374), 0.3)],
+            [(_make_embedding(source_id=409), 0.3)],
         ])
-        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="masked")):
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=["masked"])):
             result = await detect_intent("original", AsyncMock(), threshold=0.7)
 
         assert result.intent == "task.add"
@@ -275,9 +300,9 @@ class TestDetectIntentMasking:
     async def test_candidates_keep_the_best_score_of_text_and_masked_text(self, mock_provider, mock_repo):
         mock_repo.search = AsyncMock(side_effect=[
             [(_make_embedding(source_id=2), 0.5)],
-            [(_make_embedding(source_id=374), 0.6), (_make_embedding(source_id=2), 0.4)],
+            [(_make_embedding(source_id=409), 0.6), (_make_embedding(source_id=2), 0.4)],
         ])
-        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value="masked")):
+        with patch("app.assistant.intents.intent_service.mask_names", new=AsyncMock(return_value=["masked"])):
             result = await get_top_intent_candidates("original", AsyncMock(), limit=3)
 
         assert [(r.intent, r.confidence) for r in result] == [("contact.birthday", 0.6), ("task.add", 0.5)]

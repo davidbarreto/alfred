@@ -6,7 +6,6 @@ from datetime import date, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.organizer.contacts.name_index import invalidate_name_index
 from app.features.organizer.contacts.name_match import best_matches, search_matches
 from app.features.organizer.contacts.notification_settings.service import ContactBirthdaySettingsService
 from app.features.organizer.contacts.repository import ContactRepository
@@ -19,6 +18,7 @@ from app.features.organizer.contacts.schemas import (
 )
 from app.integrations.google_contacts.client import GoogleContactsClient
 from app.shared.protocols.storage import StorageProvider
+from app.shared.utils.name_index import invalidate_name_index
 
 logger = logging.getLogger(__name__)
 

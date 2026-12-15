@@ -368,7 +368,7 @@ class TestIntentTestRoute:
             new=AsyncMock(return_value=[(1, 0.8), (2, 0.3)]),
         ), patch(
             "app.assistant.intents.intent_test_service.mask_names",
-            new=AsyncMock(side_effect=lambda text, session: text),
+            new=AsyncMock(return_value=[]),
         ):
             response = client.post("/commands/intent-test", json={"text": "hello", "limit": 1}, headers=AUTH)
         assert response.status_code == 200

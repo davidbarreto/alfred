@@ -64,3 +64,17 @@ class TestUpsertRefresh:
 
         session.commit.assert_awaited_once()
         session.refresh.assert_not_awaited()
+
+
+class TestDeleteMissing:
+    @pytest.mark.asyncio
+    async def test_deletes_other_ids_of_the_source_type_and_commits(self):
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=MagicMock(rowcount=3))
+
+        removed = await EmbeddingRepository(session).delete_missing("intent_example", [1, 2])
+
+        assert removed == 3
+        sql = str(session.execute.await_args.args[0].compile(compile_kwargs={"literal_binds": True}))
+        assert "source_type = 'intent_example'" in sql and "NOT IN (1, 2)" in sql
+        session.commit.assert_awaited_once()

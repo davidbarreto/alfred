@@ -15,6 +15,7 @@ from app.features.location.errors import LocationConflictError, LocationNotFound
 from app.features.location.hooks import LocationHooks
 from app.features.location.residences.repository import ResidenceRepository
 from app.shared.protocols.audio import FileStorage
+from app.shared.utils.name_index import invalidate_name_index
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ class CityResolver:
             return found
         city = await self._cities.create_city(name, country.id)
         await self._hooks.city_created(city)
+        invalidate_name_index()
         logger.info("City created: id=%d name=%r country_id=%d", city.id, city.name, country.id)
         if self._enricher is not None:
             self._enricher.schedule(city.id)
@@ -120,6 +122,7 @@ class CityService:
         if "latitude" in sent:
             changes["latitude"], changes["longitude"] = sent["latitude"], sent["longitude"]
         await self._repo.update(city, changes)
+        invalidate_name_index()
         logger.info("City updated: id=%d fields=%s", city_id, list(changes.keys()))
         return CityRead.model_validate(city)
 
@@ -140,6 +143,7 @@ class CityService:
         except IntegrityError as exc:
             await self._repo.rollback()
             raise LocationConflictError("The city is still in use") from exc
+        invalidate_name_index()
         logger.info("City deleted: id=%d", city_id)
         await after_delete()
         if self._storage is not None:

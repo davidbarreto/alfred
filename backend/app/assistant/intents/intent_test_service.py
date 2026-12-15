@@ -66,14 +66,15 @@ class IntentTestService:
         original_top = scored[0][1] if scored else 0.0
         masked_text: str | None = None
         masked_top: float | None = None
-        masked = await mask_names(text, self._session)
-        if masked != text:
-            masked_text = masked
-            masked_scored = await self._scored(masked)
-            masked_top = masked_scored[0][1] if masked_scored else 0.0
-            # Detection only tries the masked text when the original misses the threshold.
-            if original_top < threshold and masked_top > original_top:
-                scored = masked_scored
+        masked_scored: list[tuple[int, float]] = []
+        for variant in await mask_names(text, self._session):
+            variant_scored = await self._scored(variant)
+            variant_top = variant_scored[0][1] if variant_scored else 0.0
+            if masked_top is None or variant_top > masked_top:
+                masked_text, masked_top, masked_scored = variant, variant_top, variant_scored
+        # Detection only tries the masked text when the original misses the threshold.
+        if masked_top is not None and original_top < threshold and masked_top > original_top:
+            scored = masked_scored
 
         best: dict[str, IntentBest] = {}
         matches: list[IntentMatch] = []

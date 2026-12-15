@@ -12,6 +12,9 @@ class CityRepository:
     async def get_city(self, city_id: int) -> City | None:
         return await self._session.get(City, city_id)
 
+    async def names(self) -> list[str]:
+        return list((await self._session.scalars(select(City.name))).all())
+
     async def get_cities(self, filters: CityFilters) -> list[City]:
         stmt = select(City)
         if filters.country_id is not None:

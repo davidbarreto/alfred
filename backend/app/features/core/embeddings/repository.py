@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.core.embeddings.tables import Embedding
@@ -116,6 +116,14 @@ class EmbeddingRepository:
             select(Embedding.source_type).distinct().order_by(Embedding.source_type)
         )
         return list(result.scalars().all())
+
+    async def delete_missing(self, source_type: str, keep_source_ids: list[int]) -> int:
+        """Drop the embeddings of this source type whose source id is not in the list; returns how many."""
+        result = await self._session.execute(
+            delete(Embedding).where(Embedding.source_type == source_type, Embedding.source_id.not_in(keep_source_ids))
+        )
+        await self._session.commit()
+        return result.rowcount or 0
 
     async def delete(self, embedding_id: int) -> bool:
         embedding = await self.get(embedding_id)

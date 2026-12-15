@@ -82,7 +82,7 @@ Alfred's long-term knowledge about you and the short-term context it carries.
 - **Working memory** holds short-lived context items (a `key`, its content, an optional `expires_at`), for example the CS weak spots loaded for the next few hours. List and delete them at `/insights/working-memory`, via the `working_memory` list command, or `/core/working-memory`.
 - **Embeddings** (`/core/embeddings`) are a derived index of memories and other sources; `POST /core/embeddings/backfill` rebuilds them for notes, tasks and unexpired memories. Inspect calls in the portal at `/insights/embeddings`.
 - **Intent tester** (`POST /commands/intent-test`, portal `/insights/intents`, MCP `assistant intent_test`) shows how a phrase scores against every intent example; see [assistant-layer.md](assistant-layer.md#testing-intent-matching).
-- **Name masking in intent detection:** a phrase that misses the threshold is matched again with contact names replaced by a fixed placeholder, so "When is <any contact>'s birthday?" matches like the examples do; the tester shows both scores. See [assistant-layer.md](assistant-layer.md#name-masking).
+- **Name masking in intent detection:** a phrase that misses the threshold is matched again with contact, place and city names replaced by fixed placeholders, so "When is <any contact>'s birthday?" or "weather in <any city>" matches like the examples do; the tester shows both scores. See [assistant-layer.md](assistant-layer.md#name-masking).
 
 ## Chat and assistant
 

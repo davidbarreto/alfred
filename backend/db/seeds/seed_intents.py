@@ -46,7 +46,9 @@ async def _seed() -> None:
             )
             print(f"[{i:>3}/{total}] {example.intent:<35} {example.text[:55]}")
 
-    print(f"\nDone — upserted {total} intent examples into core.embeddings.")
+        removed = await repo.delete_missing(SOURCE_TYPE, [example.id for example in INTENT_EXAMPLES])
+
+    print(f"\nDone — upserted {total} intent examples into core.embeddings, dropped {removed} stale ones.")
 
 
 if __name__ == "__main__":

@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
-# Examples may write a person's name as this marker; embedding expands it to the placeholder that
-# phrases get in place of every contact name (see name_masking.py), so names never reach the index.
-PERSON_MARKER = "{person}"
-PERSON_PLACEHOLDER = "Casey"
+# Examples write a name as {person}, {place} or {city}; embedding expands the marker to that kind's
+# placeholder, the same one a phrase gets in place of every name Alfred knows (name_masking.py), so
+# real names never reach the index.
+PLACEHOLDER_BY_KIND = {"person": "Casey", "place": "Cafe Example", "city": "Lisbon"}
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,10 @@ class IntentExample:
 
     @property
     def embed_text(self) -> str:
-        return self.text.replace(PERSON_MARKER, PERSON_PLACEHOLDER)
+        text = self.text
+        for kind, placeholder in PLACEHOLDER_BY_KIND.items():
+            text = text.replace("{" + kind + "}", placeholder)
+        return text
 
 
 INTENT_EXAMPLES: list[IntentExample] = [
@@ -27,7 +30,7 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=3,  text="Create a to-do: review the pull requests", intent="task.add"),
     IntentExample(id=4,  text="I need to schedule a dentist appointment", intent="task.add"),
     IntentExample(id=5,  text="Don't forget to pay the electricity bill", intent="task.add"),
-    IntentExample(id=6,  text="Add buy flights to Paris to my task list", intent="task.add"),
+    IntentExample(id=6,  text="Add buy flights to {city} to my task list", intent="task.add"),
     IntentExample(id=7,  text="Remind me to send the weekly report on Friday", intent="task.add"),
     IntentExample(id=8,  text="Task: prepare slides for the Monday presentation", intent="task.add"),
     IntentExample(id=9,  text="I have to renew my passport", intent="task.add"),
@@ -328,22 +331,22 @@ INTENT_EXAMPLES: list[IntentExample] = [
 
     # --- weather.current ---
     IntentExample(id=247, text="Check the weather for me today", intent="weather.current"),
-    IntentExample(id=248, text="How is the weather in Paris today?", intent="weather.current"),
-    IntentExample(id=249, text="Will it rain in Lisbon tomorrow?", intent="weather.current"),
-    IntentExample(id=250, text="What's the forecast for London?", intent="weather.current"),
+    IntentExample(id=248, text="How is the weather in {city} today?", intent="weather.current"),
+    IntentExample(id=249, text="Will it rain in {city} tomorrow?", intent="weather.current"),
+    IntentExample(id=250, text="What's the forecast for {city}?", intent="weather.current"),
     IntentExample(id=251, text="Do I need an umbrella today?", intent="weather.current"),
-    IntentExample(id=252, text="How cold is it in Berlin right now?", intent="weather.current"),
-    IntentExample(id=253, text="What's the weather in New York this weekend?", intent="weather.current"),
-    IntentExample(id=266, text="What's the weather forecast for tomorrow in Porto?", intent="weather.current"),
-    IntentExample(id=267, text="How is the weather tomorrow in Porto?", intent="weather.current"),
-    IntentExample(id=268, text="What's the weather like tomorrow in Lisbon?", intent="weather.current"),
-    IntentExample(id=269, text="Will it be sunny tomorrow in Madrid?", intent="weather.current"),
-    IntentExample(id=270, text="What's the forecast for tomorrow in Rome?", intent="weather.current"),
-    IntentExample(id=271, text="Tell me the weather forecast for Porto tomorrow", intent="weather.current"),
-    IntentExample(id=272, text="Is it going to rain tomorrow in London?", intent="weather.current"),
-    IntentExample(id=273, text="What's the temperature tomorrow in Amsterdam?", intent="weather.current"),
+    IntentExample(id=252, text="How cold is it in {city} right now?", intent="weather.current"),
+    IntentExample(id=253, text="What's the weather in {city} this weekend?", intent="weather.current"),
+    IntentExample(id=266, text="What's the weather forecast for tomorrow in {city}?", intent="weather.current"),
+    IntentExample(id=267, text="How is the weather tomorrow in {city}?", intent="weather.current"),
+    IntentExample(id=268, text="What's the weather like tomorrow in {city}?", intent="weather.current"),
+    IntentExample(id=269, text="Will it be sunny tomorrow in {city}?", intent="weather.current"),
+    IntentExample(id=270, text="What's the forecast for tomorrow in {city}?", intent="weather.current"),
+    IntentExample(id=271, text="Tell me the weather forecast for {city} tomorrow", intent="weather.current"),
+    IntentExample(id=272, text="Is it going to rain tomorrow in {city}?", intent="weather.current"),
+    IntentExample(id=273, text="What's the temperature tomorrow in {city}?", intent="weather.current"),
     IntentExample(id=274, text="How will the weather be tomorrow?", intent="weather.current"),
-    IntentExample(id=275, text="Give me the weather forecast for next week in Porto", intent="weather.current"),
+    IntentExample(id=275, text="Give me the weather forecast for next week in {city}", intent="weather.current"),
 
     # --- reminder.set ---
     IntentExample(id=254, text="Remind me to take my pills in 30 minutes", intent="reminder.set"),
@@ -421,10 +424,10 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=325, text="Am I travelling anywhere soon?", intent="travel_trip.list"),
 
     # --- travel_trip.get ---
-    IntentExample(id=326, text="Show me my trip to Rome", intent="travel_trip.get"),
-    IntentExample(id=327, text="What's the plan for the Stockholm trip?", intent="travel_trip.get"),
+    IntentExample(id=326, text="Show me my trip to {city}", intent="travel_trip.get"),
+    IntentExample(id=327, text="What's the plan for the {city} trip?", intent="travel_trip.get"),
     IntentExample(id=328, text="Give me the details of my December trip", intent="travel_trip.get"),
-    IntentExample(id=329, text="What flights and hotels do I have booked for the Lisbon trip?", intent="travel_trip.get"),
+    IntentExample(id=329, text="What flights and hotels do I have booked for the {city} trip?", intent="travel_trip.get"),
     IntentExample(id=330, text="When do I need to leave for the airport on my next trip?", intent="travel_trip.get"),
     IntentExample(id=331, text="What's the itinerary for my holiday?", intent="travel_trip.get"),
 
@@ -447,10 +450,10 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=345, text="List the places I've graded", intent="place.list"),
 
     # --- place.grade ---
-    IntentExample(id=346, text="Give Cafe Example a 4", intent="place.grade"),
+    IntentExample(id=346, text="Give {place} a 4", intent="place.grade"),
     IntentExample(id=347, text="The sushi place was great, 5 out of 5", intent="place.grade"),
     IntentExample(id=348, text="Rate the bakery on my street 3 stars", intent="place.grade"),
-    IntentExample(id=349, text="We had dinner at Trattoria Example yesterday, I'd give it a 4", intent="place.grade"),
+    IntentExample(id=349, text="We had dinner at {place} yesterday, I'd give it a 4", intent="place.grade"),
     IntentExample(id=350, text="Grade the new burger place 2, too greasy", intent="place.grade"),
     IntentExample(id=351, text="I liked the museum we went to on Saturday, 4 stars", intent="place.grade"),
 
@@ -488,7 +491,7 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=141, text="What's the weather like today?", intent="weather.current"),
     IntentExample(id=142, text="Tell me a joke", intent="unknown"),
     IntentExample(id=143, text="How is the stock market doing?", intent="unknown"),
-    IntentExample(id=144, text="What time is it in Tokyo?", intent="unknown"),
+    IntentExample(id=144, text="What time is it in {city}?", intent="unknown"),
     IntentExample(id=145, text="Translate hello to French", intent="unknown"),
     IntentExample(id=146, text="Who won the football match last night?", intent="unknown"),
     IntentExample(id=147, text="What's the capital of Brazil?", intent="unknown"),
@@ -499,10 +502,8 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=152, text="What's the latest news?", intent="unknown"),
 
     # --- contacts ---
-    IntentExample(id=374, text="When is Boris's birthday?", intent="contact.birthday"),
-    IntentExample(id=375, text="When is Vera's birthday?", intent="contact.birthday"),
     IntentExample(id=376, text="When was {person} born?", intent="contact.birthday"),
-    IntentExample(id=377, text="Когда день рождения у Бориса?", intent="contact.birthday"),
+    IntentExample(id=377, text="Когда день рождения у {person}?", intent="contact.birthday"),
     IntentExample(id=378, text="What date is my mom's birthday?", intent="contact.birthday"),
     IntentExample(id=379, text="How old is {person} turning?", intent="contact.birthday"),
     IntentExample(id=380, text="Who has a birthday today?", intent="contact.birthdays"),
@@ -521,11 +522,9 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=393, text="Remind me to congratulate {person} on her birthday", intent="task.add"),
     IntentExample(id=394, text="What did I note about {person}?", intent="recall.search"),
     IntentExample(id=395, text="What do I know about {person}?", intent="recall.search"),
-    IntentExample(id=396, text="Remind me to call Taylor tomorrow", intent="task.add"),
     IntentExample(id=397, text="Call {person} on Friday", intent="task.add"),
     IntentExample(id=398, text="Who am I meeting on Thursday?", intent="event.list"),
     IntentExample(id=399, text="Who do I have a meeting with today?", intent="event.list"),
-    IntentExample(id=400, text="When is Вера's birthday?", intent="contact.birthday"),
     IntentExample(id=401, text="When is {person} birthday", intent="contact.birthday"),
     IntentExample(id=402, text="What's the number of {person}?", intent="contact.search"),
     IntentExample(id=403, text="I need {person}'s phone number", intent="contact.search"),
@@ -535,8 +534,6 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=407, text="Remind me to phone {person} on Friday", intent="task.add"),
     IntentExample(id=408, text="Send {person} a message tomorrow", intent="task.add"),
     IntentExample(id=409, text="When is {person}'s birthday?", intent="contact.birthday"),
-    IntentExample(id=410, text="When is Morgan's birthday?", intent="contact.birthday"),
-    IntentExample(id=411, text="When is Jamie's birthday?", intent="contact.birthday"),
     IntentExample(id=412, text="When is my sister's birthday?", intent="contact.birthday"),
     IntentExample(id=413, text="What day is {person}'s birthday?", intent="contact.birthday"),
     IntentExample(id=414, text="When does {person} turn another year older?", intent="contact.birthday"),
@@ -545,7 +542,6 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=417, text="When is Tobias's birthday?", intent="contact.birthday"),
     IntentExample(id=418, text="When is Anouk's birthday?", intent="contact.birthday"),
     IntentExample(id=419, text="When is Soraya's birthday?", intent="contact.birthday"),
-    IntentExample(id=420, text="When is Dmitri's birthday", intent="contact.birthday"),
     IntentExample(id=421, text="Do you know when {person}'s birthday is?", intent="contact.birthday"),
     IntentExample(id=422, text="What is {person}'s birthday?", intent="contact.birthday"),
 ]

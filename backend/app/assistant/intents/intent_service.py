@@ -89,17 +89,19 @@ async def _best_match(text: str, session: AsyncSession) -> IntentResult:
 async def detect_intent(text: str, session: AsyncSession, threshold: float | None = None) -> IntentResult:
     """The best 1-NN match for the text.
 
-    With a threshold, a text that scores below it is tried again with the contact names in it replaced
-    by the examples' placeholder name (name_masking.py), and the better of the two scores wins.
+    With a threshold, a text that scores below it is tried again with the names in it replaced
+    by the examples' placeholders (name_masking.py; one more try when a name is two kinds), and the best score wins.
     """
     result = await _best_match(text, session)
     if threshold is None or result.confidence >= threshold:
         return result
-    masked = await mask_names(text, session)
-    if masked == text:
-        return result
-    masked_result = await _best_match(masked, session)
-    return masked_result if masked_result.confidence > result.confidence else result
+    for masked in await mask_names(text, session):
+        masked_result = await _best_match(masked, session)
+        if masked_result.confidence > result.confidence:
+            result = masked_result
+        if result.confidence >= threshold:
+            break
+    return result
 
 
 async def score_all_examples(text: str, session: AsyncSession) -> list[tuple[int, float]]:
@@ -125,10 +127,10 @@ async def get_top_intent_candidates(text: str, session: AsyncSession, limit: int
 
     Scores both the text and, when it has contact names, its masked form: each intent keeps its best score.
     """
-    masked = await mask_names(text, session)
+    variants = [text, *await mask_names(text, session)]
     repo = EmbeddingRepository(session)
     best_by_intent: dict[str, float] = {}
-    for variant in dict.fromkeys([text, masked]):
+    for variant in variants:
         vector = await _provider.embed(variant)
         results = await repo.search(
             query_vector=vector, source_types=["intent_example"], limit=limit * 3, threshold=0.0

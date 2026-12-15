@@ -42,6 +42,10 @@ class PlaceRepository:
     async def names(self) -> dict[int, str]:
         return {pid: name for pid, name in (await self._session.execute(select(Place.id, Place.name))).all()}
 
+    async def active_names_and_kinds(self) -> list[tuple[str, str]]:
+        rows = await self._session.execute(select(Place.name, Place.kind).where(Place.active.is_(True)))
+        return [(name, kind) for name, kind in rows.all()]
+
     async def get_home(self) -> Place | None:
         return await self._session.scalar(self._select().where(Place.kind == HOME_KIND))
 

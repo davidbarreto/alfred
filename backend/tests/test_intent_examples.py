@@ -1,7 +1,6 @@
 from app.assistant.intents.intent_examples import (
     INTENT_EXAMPLES,
-    PERSON_MARKER,
-    PERSON_PLACEHOLDER,
+    PLACEHOLDER_BY_KIND,
     IntentExample,
 )
 
@@ -106,19 +105,22 @@ class TestIntentExamples:
         duplicates = {i for i in ids if ids.count(i) > 1}
         assert not duplicates, f"Duplicate IDs: {duplicates}"
 
-    def test_ids_are_sequential_from_one(self):
-        ids = sorted(ex.id for ex in INTENT_EXAMPLES)
-        assert ids == list(range(1, len(INTENT_EXAMPLES) + 1))
+    def test_ids_are_positive(self):
+        assert all(ex.id > 0 for ex in INTENT_EXAMPLES)
 
-    def test_person_marker_is_expanded_for_embedding(self):
-        marked = [ex for ex in INTENT_EXAMPLES if PERSON_MARKER in ex.text]
-        assert marked, "no example uses the person marker"
-        for ex in marked:
-            assert PERSON_MARKER not in ex.embed_text
-            assert PERSON_PLACEHOLDER in ex.embed_text
+    def test_every_marker_is_expanded_for_embedding(self):
+        for kind, placeholder in PLACEHOLDER_BY_KIND.items():
+            marked = [ex for ex in INTENT_EXAMPLES if "{" + kind + "}" in ex.text]
+            assert marked, f"no example uses the {kind} marker"
+            for ex in marked:
+                assert placeholder in ex.embed_text
+
+    def test_no_marker_is_left_after_expansion(self):
+        for ex in INTENT_EXAMPLES:
+            assert "{" not in ex.embed_text and "}" not in ex.embed_text, ex.text
 
     def test_embed_text_is_text_without_a_marker(self):
-        plain = next(ex for ex in INTENT_EXAMPLES if PERSON_MARKER not in ex.text)
+        plain = next(ex for ex in INTENT_EXAMPLES if "{" not in ex.text)
         assert plain.embed_text == plain.text
 
     def test_no_duplicate_embed_text_per_intent(self):

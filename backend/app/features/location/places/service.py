@@ -17,6 +17,7 @@ from app.features.location.places.repository import PlaceRepository
 from app.features.location.places.schemas import PlaceCreate, PlaceFilters, PlaceRead, PlaceToday, PlaceUpdate
 from app.features.location.places.tables import Place
 from app.shared.protocols.holiday import HolidayProvider
+from app.shared.utils.name_index import invalidate_name_index
 from app.shared.utils.timezone import local_now, local_today
 
 logger = logging.getLogger(__name__)
@@ -219,6 +220,7 @@ class PlaceService:
     async def saved(self, place_id: int, created: bool) -> PlaceRead:
         """Commit a create (from `add`) or update, tell the hooks, and return the place as read."""
         await self._commit()
+        invalidate_name_index()
         place = await self._repo.get(place_id)
         assert place is not None
         if created:
@@ -281,6 +283,7 @@ class PlaceService:
         except IntegrityError as exc:
             await self._repo.rollback()
             raise LocationConflictError(f"{name!r} is still in use; archive it instead") from exc
+        invalidate_name_index()
         logger.info("Place deleted: id=%d name=%r kind=%s", place_id, name, kind)
         for run in after:
             await run()

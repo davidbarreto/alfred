@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import patch, AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -78,6 +78,17 @@ def service(holidays, home_snapshot, hooks):
     svc._repo.get.side_effect = lambda place_id: stored.get(place_id)
     svc.stored = stored
     return svc
+
+
+class TestNameIndex:
+    async def test_create_and_delete_forget_the_cached_names(self, service, hooks):
+        with patch("app.features.location.places.service.invalidate_name_index") as invalidate:
+            await service.create(PlaceCreate(name="Trattoria Rossi", kind="restaurant"))
+            assert invalidate.call_count == 1
+            service.stored[2] = _place(id=2)
+            hooks.before_place_delete.return_value = AsyncMock()
+            await service.delete(2)
+            assert invalidate.call_count == 2
 
 
 class TestCreate:

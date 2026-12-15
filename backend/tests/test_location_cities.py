@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import patch, AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -100,6 +100,12 @@ class TestResolveCity:
         assert await CityResolver(cities, countries, hooks).resolve_city("alpha", _country()) is existing
         cities.create_city.assert_not_awaited()
         hooks.city_created.assert_not_awaited()
+
+    async def test_a_new_city_forgets_the_cached_names(self, cities, countries, hooks):
+        cities.create_city.return_value = _city(id=4, name="Beta")
+        with patch("app.features.location.cities.service.invalidate_name_index") as invalidate:
+            await CityResolver(cities, countries, hooks).resolve_city("Beta", _country())
+        invalidate.assert_called_once()
 
     async def test_a_new_city_is_passed_to_the_hooks(self, cities, countries, hooks):
         cities.create_city.return_value = _city(id=4, name="Beta")
@@ -252,6 +258,13 @@ class TestDeletes:
         with pytest.raises(LocationConflictError, match="still in use"):
             await city_service.delete_city(1)
         after.assert_not_awaited()
+
+    async def test_a_deleted_city_forgets_the_cached_names(self, city_service, cities, hooks):
+        hooks.before_delete.return_value = AsyncMock()
+        cities.get_city.return_value = _city()
+        with patch("app.features.location.cities.service.invalidate_name_index") as invalidate:
+            await city_service.delete_city(1)
+        invalidate.assert_called_once()
 
     async def test_unknown_city_is_not_deleted(self, city_service, cities):
         cities.get_city.return_value = None

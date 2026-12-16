@@ -34,7 +34,9 @@ def test_the_skill_description_fits_the_limit(directory):
     assert len(description) < 1024, f"{directory.name}'s description is {len(description)} characters"
 
 
-@pytest.mark.parametrize("path", SKILL_FILES, ids=lambda p: f"{p.parent.name}/{p.name}")
+# Built here rather than with `ids=`: the API image ships no skills, and pytest hands an `ids` function its
+# "not set" marker for an empty list, which breaks collection of the whole run.
+@pytest.mark.parametrize("path", [pytest.param(p, id=f"{p.parent.name}/{p.name}") for p in SKILL_FILES])
 @pytest.mark.parametrize("name,pattern", [
     ("an IBAN", IBAN), ("a card or account number", LONG_NUMBER), ("an email address", EMAIL),
     ("a currency amount", CURRENCY_AMOUNT), ("a calendar date", DATE),

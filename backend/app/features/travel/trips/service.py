@@ -145,7 +145,7 @@ class TripService:
             legs=legs,
             stays=stays,
             people=people,
-            timeline=build_timeline(legs, stays, leave_at, home.address, warnings),
+            timeline=build_timeline(legs, stays, leave_at, home.address, warnings, visits=visits),
             warnings=warnings,
             leave_home_at=leave_at,
             visits=visits,

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_travel_macros.html" import cost_chip, tx_button, charges_url, warn_btn, info_btn, row_menu %}
 {% set active_page = "travel" %}
-{% block title %}{{ trip.name }}{% endblock %}
+{% block title %}{% if base == '/travel/current' %}Current trip{% else %}{{ trip.name }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="page space-y-4">
@@ -21,7 +21,7 @@
           {% if trip.travelers %}<p class="text-xs text-gray-500 whitespace-pre-line">{{ trip.travelers }}</p>{% endif %}
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          {% if trip.status == 'ongoing' %}<a class="btn btn-sm btn-primary" href="/travel/{{ trip.id }}/today"><i class="ti ti-sun"></i> Today</a>{% endif %}
+          {% if trip.status == 'ongoing' %}<a class="btn btn-sm btn-primary" href="{{ base }}/today"><i class="ti ti-sun"></i> Today</a>{% endif %}
           {% call row_menu(label='Trip actions', icon='ti-dots-vertical') %}
           <a href="/travel/{{ trip.id }}/print" target="_blank"><i class="ti ti-printer"></i> Print itinerary</a>
           <a href="/travel/{{ trip.id }}/recap"><i class="ti ti-list-details"></i> Recap</a>
@@ -130,10 +130,13 @@
   <div class="card-stack">
   <div class="card bg-white trip-section" id="timeline-card">
     <div class="card-body p-5 space-y-4" id="timeline">
-      <h2 class="text-sm font-semibold text-gray-900">Timeline</h2>
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-900">Timeline</h2>
+        <a class="text-xs text-[#378ADD] hover:underline" id="open-timeline" href="{{ base }}/timeline">Open timeline</a>
+      </div>
       {% include "_travel_timeline_days.html" %}
       {% if timeline_total > timeline_shown %}
-      <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/timeline">See all {{ timeline_total }} steps</a>
+      <a class="text-xs text-[#378ADD] hover:underline" href="{{ base }}/timeline">See all {{ timeline_total }} steps</a>
       {% endif %}
     </div>
   </div>
@@ -144,9 +147,9 @@
         <h2 class="text-sm font-semibold text-gray-900">Itinerary</h2>
         <div class="flex items-center gap-2">
           {% if trip.hidden_visit_count %}
-          <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}?all_visits=1">Show {{ trip.hidden_visit_count }} planned/missed</a>
+          <a class="text-xs text-[#378ADD] hover:underline" href="{{ base }}?all_visits=1">Show {{ trip.hidden_visit_count }} planned/missed</a>
           {% elif all_visits and trip.status == 'past' %}
-          <a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}">Hide planned/missed</a>
+          <a class="text-xs text-[#378ADD] hover:underline" href="{{ base }}">Hide planned/missed</a>
           {% endif %}
           <button class="btn btn-xs btn-outline" id="add-visit"><i class="ti ti-plus"></i> Add visit</button>
         </div>

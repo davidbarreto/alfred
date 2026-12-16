@@ -1,22 +1,25 @@
 """Pure functions: a trip's chronological timeline and its gap warnings. No DB or IO."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 from typing import Literal
 
 from pydantic import BaseModel
 
+from app.features.location.cities.schemas import CityRef
+from app.features.travel.constants import VisitStatus
 from app.features.travel.legs.schemas import LegRead
 from app.shared.utils.links import maps_directions_url, maps_search_url, place_maps_url
 from app.features.travel.places.schemas import TravelPlaceRead
 from app.features.travel.settings_schemas import DEFAULT_LONG_WAIT_HOURS, DEFAULT_TIGHT_CONNECTION_MIN
 from app.features.travel.stays.schemas import StayRead
-from app.features.travel.zones import to_local
+from app.features.travel.visits.schemas import VisitRead
+from app.features.travel.zones import to_local, to_utc
 from app.shared.utils.timezone import local_timezone
 
 # How far from check-in a leg is still considered "the arrival for that stay".
 ARRIVAL_WINDOW = timedelta(hours=24)
 
-TimelineKind = Literal["leg", "arrival", "check_in", "check_out", "leave_home"]
+TimelineKind = Literal["leg", "arrival", "check_in", "check_out", "leave_home", "visit"]
 WarningKind = Literal[
     "long_wait_before_check_in", "tight_connection", "arrives_after_check_out", "overlapping_legs",
     "uncovered_night", "no_return_leg",
@@ -44,6 +47,16 @@ class TimelineItem(BaseModel):
     sleep_hint: str | None = None
     # Messages of the trip warnings that point at this row, so the portal can highlight it.
     warnings: list[str] = []
+    # Where the row happens (a departure: where it leaves from); None when the city is not known.
+    city: CityRef | None = None
+    # Departures only: where the leg goes, so a city view shows the way in too.
+    to_city: CityRef | None = None
+    booking_ref: str | None = None
+    address: str | None = None
+    # Visit rows only. An untimed visit sits at the end of its day, with `timed` false.
+    status: VisitStatus | None = None
+    grade: int | None = None
+    timed: bool = True
 
 
 class TripWarning(BaseModel):
@@ -175,6 +188,7 @@ def _leg_item(leg: LegRead, stays: list[StayRead], home_address: str | None, is_
         kind="leg", at=leg.departs_at, local=leg.departs_local, timezone=leg.departs_tz,
         title=f"{leg.origin} \u2192 {leg.destination}", subtitle=" \u00b7 ".join(p for p in (leg.mode, ident) if p),
         ref_id=leg.id, links=links, transfer_label=label,
+        city=leg.origin_city, to_city=leg.destination_city, booking_ref=leg.booking_ref,
     )
 
 
@@ -194,6 +208,7 @@ def _arrival_item(leg: LegRead, stays: list[StayRead]) -> TimelineItem:
         kind="arrival", at=leg.arrives_at, local=leg.arrives_local, timezone=leg.arrives_tz,
         title=f"Arrive: {leg.destination}", subtitle=f"{leg.origin} \u2192 {leg.destination}", ref_id=leg.id,
         links=links, transfer_label=label,
+        city=leg.destination_city, booking_ref=leg.booking_ref,
     )
 
 
@@ -208,16 +223,41 @@ def _stay_items(stay: StayRead) -> list[TimelineItem]:
         "supermarket": maps_search_url(f"supermarket near {near}"),
         "atm": maps_search_url(f"ATM near {near}"),
     }
+    details = {"city": place.city, "booking_ref": stay.booking_ref, "address": place.address}
     return [
         TimelineItem(
             kind="check_in", at=stay.check_in_at, local=stay.check_in_local, timezone=stay.timezone,
-            title=f"Check in: {place.name}", subtitle=place.city.name, ref_id=stay.id, links=links,
+            title=f"Check in: {place.name}", subtitle=place.city.name, ref_id=stay.id, links=links, **details,
         ),
         TimelineItem(
             kind="check_out", at=stay.check_out_at, local=stay.check_out_local, timezone=stay.timezone,
-            title=f"Check out: {place.name}", subtitle=place.city.name, ref_id=stay.id, links=links,
+            title=f"Check out: {place.name}", subtitle=place.city.name, ref_id=stay.id, links=links, **details,
         ),
     ]
+
+
+def visit_zone(day: date, stays: list[StayRead], legs: list[LegRead]) -> str | None:
+    """The zone a visit's time is read in: the stay covering that day, else the latest arrival up to it."""
+    stay = next((s for s in stays if s.check_in_local.date() <= day <= s.check_out_local.date()), None)
+    if stay is not None:
+        return stay.timezone
+    before = [leg for leg in legs if leg.arrives_local.date() <= day]
+    return max(before, key=lambda leg: leg.arrives_at).arrives_tz if before else None
+
+
+# Where an untimed visit sorts: after everything else on its day.
+_END_OF_DAY = time(23, 59, 59)
+
+
+def _visit_item(visit: VisitRead, stays: list[StayRead], legs: list[LegRead], home: ZoneInfo) -> TimelineItem:
+    day = visit.visit_date
+    zone = visit_zone(day, stays, legs) or home.key
+    local = datetime.combine(day, visit.visit_time or _END_OF_DAY)
+    return TimelineItem(
+        kind="visit", at=to_utc(local, zone), local=local, timezone=zone, title=visit.place.name, subtitle=visit.notes,
+        ref_id=visit.id, links={"map": visit.place.maps_link}, city=visit.place.city, status=visit.status,
+        grade=visit.grade, timed=visit.visit_time is not None,
+    )
 
 
 def leave_home_at(legs: list[LegRead], leave_minutes: int) -> datetime | None:
@@ -245,6 +285,10 @@ _WARNING_ROWS = {
 
 def _flag_warnings(items: list[TimelineItem], warnings: list[TripWarning]) -> None:
     for warning in warnings:
+        if warning.visit_id is not None:
+            for item in items:
+                if item.kind == "visit" and item.ref_id == warning.visit_id:
+                    item.warnings.append(warning.message)
         for kind, id_field in _WARNING_ROWS.get(warning.kind, ()):
             ref_id = getattr(warning, id_field)
             for item in items:
@@ -259,7 +303,10 @@ def build_timeline(
     home_address: str | None = None,
     warnings: list[TripWarning] | None = None,
     home_zone: ZoneInfo | None = None,
+    visits: list[VisitRead] | None = None,
 ) -> list[TimelineItem]:
+    """Legs, arrivals, check-ins/outs, leaving home and the dated visits that were not missed, in time order."""
+    home = home_zone or local_timezone()
     first_id = min(legs, key=lambda leg: (leg.departs_at, leg.id)).id if legs else None
     items = [_leg_item(leg, stays, home_address, leg.id == first_id) for leg in legs]
     items.extend(_arrival_item(leg, stays) for leg in legs)
@@ -268,11 +315,16 @@ def build_timeline(
         items.append(TimelineItem(
             kind="leave_home", at=leave_home, local=to_local(leave_home, first.departs_tz), timezone=first.departs_tz,
             title="Leave home for the airport", subtitle=f"{first.origin} \u2192 {first.destination}", ref_id=first.id,
+            city=first.origin_city,
         ))
     for stay in stays:
         items.extend(_stay_items(stay))
+    items.extend(
+        _visit_item(visit, stays, legs, home)
+        for visit in visits or [] if visit.visit_date is not None and visit.status != "missed"
+    )
     _flag_warnings(items, warnings or [])
-    _add_home_offsets(items, home_zone or local_timezone())
+    _add_home_offsets(items, home)
     return sorted(items, key=lambda item: (item.at, item.ref_id))
 
 

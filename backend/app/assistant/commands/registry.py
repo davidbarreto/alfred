@@ -1926,7 +1926,7 @@ COMMAND_DEFINITIONS = {
             "arg_keys": ["trip"],
         },
         "today": {
-            "description": "What matters now on an ongoing trip: the next step with a countdown and today's visits to mark",
+            "description": "What matters now on an ongoing trip: the next step with a countdown, today's schedule and visits to mark",
             "details": "The trip argument is an id or name; omit it for the ongoing trip. Use travel_visit update to mark a visit visited or missed.",
             "aliases": ["/today"],
             "flags": {},

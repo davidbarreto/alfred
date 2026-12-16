@@ -1,20 +1,29 @@
 {% from "_travel_macros.html" import warn_btn, row_menu %}
-{# The timeline grouped by local day. `days` maps a date to its items. #}
+{# The timeline grouped by local day. `days` maps a date to its items. Optional: `fold_before` (a date: earlier days
+   start folded) and `mark_visits` (Visited / Missed buttons on planned visits). #}
 {% if not days %}
 <p class="text-sm text-gray-400">Nothing booked yet. Add flights and other tickets as legs, and hotels as stays.</p>
 {% endif %}
 {% set link_labels = [('directions', 'Transit', 'ti-bus'), ('drive', 'Taxi / car', 'ti-car'), ('walk', 'Walk', 'ti-walk'), ('check_flight', 'Check flight', 'ti-plane'), ('map', 'Map', 'ti-map-pin'), ('cafes', 'Cafes nearby', 'ti-coffee'), ('restaurants', 'Restaurants nearby', 'ti-tools-kitchen-2'), ('luggage', 'Luggage storage', 'ti-luggage'), ('pharmacy', 'Pharmacy', 'ti-pill'), ('supermarket', 'Supermarket', 'ti-shopping-cart'), ('atm', 'ATM', 'ti-cash')] %}
 {% for day, items in days.items() %}
-<div{% if day == today %} class="rounded-md bg-sky-50 border border-sky-200 -mx-2 px-2 py-1.5" data-today-row{% endif %}>
-  <p class="text-xs font-semibold {% if day == today %}text-sky-700{% else %}text-gray-500{% endif %} mb-1">{{ day | short_date }}{% if day == today %} · Today{% endif %}</p>
+{% set folded = fold_before is defined and fold_before and day < fold_before %}
+<{{ 'details' if folded else 'div' }}{% if day == today %} class="rounded-md bg-sky-50 border border-sky-200 -mx-2 px-2 py-1.5" data-today-row{% endif %}{% if folded %} data-folded-day{% endif %}>
+  <{{ 'summary' if folded else 'p' }} class="text-xs font-semibold {% if day == today %}text-sky-700{% else %}text-gray-500{% endif %} mb-1{{ ' cursor-pointer select-none' if folded }}">{{ day | short_date }}{% if day == today %} · Today{% endif %}{% if folded %} · {{ items | length }} done{% endif %}</{{ 'summary' if folded else 'p' }}>
   <ul class="space-y-2">
     {% for item in items %}
-    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}"{% if item.warnings %} data-warning-row{% endif %}>
-      <span class="w-11 shrink-0 text-xs font-medium text-gray-500 pt-0.5 tabular-nums">{{ item.local[11:16] }}</span>
-      <i class="ti {{ {'leg': 'ti-plane-departure', 'arrival': 'ti-plane-arrival', 'check_in': 'ti-login', 'check_out': 'ti-logout', 'leave_home': 'ti-door-exit'}[item.kind] }} {% if item.warnings %}text-amber-600{% else %}text-gray-400{% endif %} pt-0.5"></i>
+    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}"{% if item.warnings %} data-warning-row{% endif %}{% if item.is_next %} data-next{% endif %}{% if item.kind == 'visit' %} data-visit="{{ item.ref_id }}"{% endif %}>
+      <span class="w-11 shrink-0 text-xs font-medium text-gray-500 pt-0.5 tabular-nums">{{ 'any' if item.timed is sameas false else item.local[11:16] }}</span>
+      <i class="ti {{ {'leg': 'ti-plane-departure', 'arrival': 'ti-plane-arrival', 'check_in': 'ti-login', 'check_out': 'ti-logout', 'leave_home': 'ti-door-exit', 'visit': 'ti-map-pin'}[item.kind] }} {% if item.warnings %}text-amber-600{% else %}text-gray-400{% endif %} pt-0.5"></i>
       <div class="flex-1 min-w-0">
-        <p class="text-gray-900">{{ item.title }} {{ warn_btn(item.warnings) }}</p>
-        <p class="text-xs text-gray-400">{% if item.subtitle %}{{ item.subtitle }} · {% endif %}{{ item.timezone }}{% if item.home_offset %} ({{ item.home_offset }} vs home){% endif %}</p>
+        <p class="text-gray-900">{{ item.title }}
+          {% if item.is_next %}<span class="px-1.5 py-0.5 rounded-full text-[11px] text-blue-700 bg-blue-50">Next</span>{% endif %}
+          {% if item.status == 'visited' %}<i class="ti ti-check text-green-700" title="Visited"></i>{% endif %}
+          {% if item.grade %}<span class="text-xs text-amber-600">{{ item.grade }}/5</span>{% endif %}
+          {{ warn_btn(item.warnings) }}</p>
+        {% if item.subtitle or item.booking_ref or item.home_offset %}
+        <p class="text-xs text-gray-400">{% if item.subtitle %}{{ item.subtitle }}{% endif %}{% if item.booking_ref %}{{ ' · ' if item.subtitle }}<button type="button" class="underline decoration-dotted" data-copy="{{ item.booking_ref }}" title="Copy the booking reference">{{ item.booking_ref }}</button>{% endif %}{% if item.home_offset %}{{ ' · ' if item.subtitle or item.booking_ref }}{{ item.timezone }} ({{ item.home_offset }} vs home){% endif %}</p>
+        {% endif %}
+        {% if item.address %}<p class="text-xs text-gray-500">{{ item.address }}</p>{% endif %}
         {% if item.sleep_hint %}<p class="text-xs text-sky-700"><i class="ti ti-moon"></i> {{ item.sleep_hint }}</p>{% endif %}
         {% if item.transfer_label %}<p class="text-xs text-gray-500 pt-0.5">Getting there: {{ item.transfer_label }}</p>{% endif %}
         {% set shown = link_labels | selectattr(0, 'in', item.links.keys()) | selectattr(0, 'in', ['directions', 'map']) | list %}
@@ -29,9 +38,17 @@
           {% endif %}
         </div>
         {% endif %}
+        {% if mark_visits is defined and mark_visits and item.kind == 'visit' and item.status == 'planned' %}
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button class="btn btn-sm btn-outline mark" data-status="visited">Visited</button>
+          <button class="btn btn-sm btn-ghost mark" data-status="missed">Missed</button>
+          <select class="select select-sm select-bordered grade" aria-label="Grade"><option value="">Grade</option>{% for g in range(1, 6) %}<option value="{{ g }}">{{ g }}/5</option>{% endfor %}</select>
+          <input class="input input-sm input-bordered w-full note" placeholder="Quick note (optional)">
+        </div>
+        {% endif %}
       </div>
     </li>
     {% endfor %}
   </ul>
-</div>
+</{{ 'details' if folded else 'div' }}>
 {% endfor %}

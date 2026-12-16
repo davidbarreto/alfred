@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% set active_page = "travel" %}
-{% block title %}Today: {{ today.trip_name }}{% endblock %}
+{% block title %}{% if base == '/travel/current' %}Trip today{% else %}Today: {{ today.trip_name }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="page space-y-4 max-w-xl mx-auto">
 
-  <a href="/travel/{{ today.trip_id }}" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> {{ today.trip_name }}</a>
+  <a href="{{ base }}" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> {{ today.trip_name }}</a>
   <h1 class="text-base font-semibold text-gray-900">Today <span class="text-xs font-normal text-gray-400">{{ today.date | short_date }} · {{ today.timezone }}</span></h1>
 
   {% set item = today.next_item %}
@@ -27,35 +27,26 @@
     </div>
   </div>
 
-  <div class="card bg-white" id="today-visits">
+  <div class="card bg-white" id="today-day">
     <div class="card-body p-4 space-y-3">
-      <p class="text-xs font-semibold text-gray-500">Visits today{% if today.to_mark %} · {{ today.to_mark }} to mark{% endif %}</p>
-      {% for v in today.visits %}
-      <div class="space-y-1" data-visit="{{ v.id }}">
-        <p class="text-sm text-gray-900">
-          {% if v.visit_time %}<span class="text-gray-500">{{ v.visit_time[:5] }}</span> {% endif %}{{ v.place.name }}
-          <span class="px-1.5 py-0.5 rounded-full text-[11px] {% if v.status == 'visited' %}text-green-700 bg-green-50{% elif v.status == 'missed' %}text-red-700 bg-red-50{% else %}text-blue-700 bg-blue-50{% endif %}">{{ v.status }}</span>
-          {% if v.grade %}<span class="text-xs text-amber-600">{{ v.grade }}/5</span>{% endif %}
-        </p>
-        <p class="text-xs"><a class="text-[#378ADD] hover:underline" href="{{ v.place.maps_link }}" target="_blank" rel="noopener">Open in Maps</a></p>
-        {% if v.status == 'planned' %}
-        <div class="flex flex-wrap items-center gap-2">
-          <button class="btn btn-sm btn-outline mark" data-status="visited">Visited</button>
-          <button class="btn btn-sm btn-ghost mark" data-status="missed">Missed</button>
-          <select class="select select-sm select-bordered grade" aria-label="Grade"><option value="">Grade</option>{% for g in range(1, 6) %}<option value="{{ g }}">{{ g }}/5</option>{% endfor %}</select>
-        </div>
-        <input class="input input-sm input-bordered w-full note" placeholder="Quick note (optional)">
-        {% endif %}
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-semibold text-gray-500">The day{% if today.to_mark %} · {{ today.to_mark }} to mark{% endif %}</p>
+        <a class="text-xs text-[#378ADD] hover:underline" href="{{ base }}/timeline">Whole trip</a>
       </div>
+      {% if today['items'] %}
+      {% with days = {today.date: today['items']}, mark_visits = true %}{% include "_travel_timeline_days.html" %}{% endwith %}
       {% else %}
-      <p class="text-sm text-gray-400">No visits planned for today.</p>
-      {% endfor %}
+      <p class="text-sm text-gray-400">Nothing on today.</p>
+      {% endif %}
     </div>
   </div>
 </div>
+{% include "_travel_pop_dialog.html" %}
 
+<script src="/static/js/travel-ui.js?v={{ static_version }}"></script>
 <script>
-document.querySelectorAll('#today-visits [data-visit]').forEach((row) => {
+initTravelUi();
+document.querySelectorAll('#today-day [data-visit]').forEach((row) => {
   row.querySelectorAll('.mark').forEach((button) => button.addEventListener('click', async () => {
     const body = { status: button.dataset.status };
     const grade = row.querySelector('.grade')?.value;

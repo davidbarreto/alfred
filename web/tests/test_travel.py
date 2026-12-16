@@ -57,6 +57,13 @@ def _stay(id=7):
     }
 
 
+def _visit_row(id=11, local="2026-12-18T20:00:00", **kw):
+    row = {"kind": "visit", "at": f"{local}Z", "local": local, "timezone": "UTC", "title": "Cafe Example",
+           "ref_id": id, "links": {"map": "https://maps.example/c"}, "city": _city("Beta"), "status": "planned", "timed": True}
+    row.update(kw)
+    return row
+
+
 def _detail(**kw):
     detail = {
         **_trip(), "legs": [_leg()], "stays": [_stay()],
@@ -969,20 +976,45 @@ class TestCurrentTripLink:
 
         mock_api["get"].side_effect = get
 
-    def test_goes_to_the_ongoing_trip_first(self, client, mock_api):
-        self._trips(mock_api, [{"id": 4}], [{"id": 9}])
+    def _current(self, mock_api, ongoing, upcoming, **routes):
+        _route(mock_api, {"/travel/trips/4": _detail(status="ongoing"), "/travel/trips/4/costs": None, "/travel/places": [],
+                          "/travel/trips/4/links": [], "/travel/trips/4/other-events": [], "/travel/trips/4/forecast": None,
+                          "/travel/trips/4/while-away": None, "/travel/trips/4/unlinked-transactions": [],
+                          "/travel/trips/4/tagged-transactions": {"transactions": [], "cost": None}, **routes})
+        routed = mock_api["get"].side_effect
+
+        async def get(path, params=None):
+            if path == "/travel/trips":
+                return {"ongoing": ongoing, "upcoming": upcoming}.get(dict(params or []).get("status"), [])
+            return await routed(path, params=params)
+
+        mock_api["get"].side_effect = get
+
+    @pytest.mark.parametrize("ongoing,upcoming", [([{"id": 4}], [{"id": 9}]), ([], [{"id": 4}])])
+    def test_shows_the_current_trip_without_leaving_the_address(self, client, mock_api, ongoing, upcoming):
+        self._current(mock_api, ongoing, upcoming)
         response = client.get("/travel/current", follow_redirects=False)
-        assert response.status_code == 302 and response.headers["location"] == "/travel/4"
+        assert response.status_code == 200 and "Example trip" in response.text
+        assert 'href="/travel/current/timeline"' in response.text and 'href="/travel/current/today"' in response.text
+        assert "<title>Current trip" in response.text.replace("[DEV] ", "")
 
-    def test_falls_back_to_the_next_upcoming_trip(self, client, mock_api):
-        self._trips(mock_api, [], [{"id": 9}])
-        assert client.get("/travel/current", follow_redirects=False).headers["location"] == "/travel/9"
+    def test_timeline_filters_stay_on_the_current_address(self, client, mock_api):
+        self._current(mock_api, [{"id": 4}], [])
+        response = client.get("/travel/current/timeline?day=1", follow_redirects=False)
+        assert response.status_code == 200
+        assert 'href="/travel/current/timeline?day=2"' in response.text and "/travel/4/timeline" not in response.text
 
-    def test_today_variant_and_empty_fallback(self, client, mock_api):
-        self._trips(mock_api, [{"id": 4}], [])
-        assert client.get("/travel/current/today", follow_redirects=False).headers["location"] == "/travel/4/today"
-        self._trips(mock_api, [], [])
-        assert client.get("/travel/current", follow_redirects=False).headers["location"] == "/travel"
+    def test_today_variant_stays_on_its_address(self, client, mock_api):
+        today = {"trip_id": 4, "trip_name": "Example trip", "date": "2026-12-18", "timezone": "UTC", "next_item": None,
+                 "minutes_until_next": None, "visits": [], "items": [], "to_mark": 0}
+        self._current(mock_api, [{"id": 4}], [], **{"/travel/trips/4/today": today})
+        response = client.get("/travel/current/today", follow_redirects=False)
+        assert response.status_code == 200 and 'href="/travel/current/timeline"' in response.text
+
+    @pytest.mark.parametrize("path", ["/travel/current", "/travel/current/today", "/travel/current/timeline"])
+    def test_without_a_trip_goes_to_the_list(self, client, mock_api, path):
+        self._current(mock_api, [], [])
+        assert client.get(path, follow_redirects=False).headers["location"] == "/travel"
 
     def test_list_page_links_to_it(self, client, mock_api):
         _route(mock_api, {"/travel/trips": [], "/travel/tags": [], "/finance/tags": [], "/travel/settings": None,
@@ -995,7 +1027,7 @@ class TestTodayPage:
         item = {"kind": "leg", "at": "2026-12-18T10:00:00Z", "local": "2026-12-18T11:00:00", "timezone": "UTC",
                 "title": "Beta → Gamma", "subtitle": "train", "ref_id": 1, "links": {"directions": "https://maps.example/d"}}
         today = {"trip_id": 1, "trip_name": "Example trip", "date": "2026-12-18", "timezone": "UTC",
-                 "next_item": item, "minutes_until_next": 135, "visits": [_visit(11)], "to_mark": 1}
+                 "next_item": item, "minutes_until_next": 135, "visits": [_visit(11)], "items": [item, _visit_row(11)], "to_mark": 1}
         today.update(kw)
         return today
 
@@ -1006,9 +1038,9 @@ class TestTodayPage:
         assert "1 to mark" in html and "Visited" in html and "Transit" in html
 
     def test_empty_day(self, client, mock_api):
-        _route(mock_api, {"/travel/trips/1/today": self._today(next_item=None, minutes_until_next=None, visits=[], to_mark=0)})
+        _route(mock_api, {"/travel/trips/1/today": self._today(next_item=None, minutes_until_next=None, visits=[], items=[], to_mark=0)})
         html = client.get("/travel/1/today").text
-        assert "Nothing left on the timeline" in html and "No visits planned for today" in html
+        assert "Nothing left on the timeline" in html and "Nothing on today" in html
 
     def test_unknown_trip_redirects(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1/today": _status_error(404, "Trip not found")})
@@ -1366,20 +1398,24 @@ class TestWhileAway:
 
 class TestPrintPage:
     def test_day_by_day_with_flight_numbers_bookings_addresses_and_visits(self, client, mock_api):
-        detail = _detail(visits=[_visit(11, day="2026-12-18", notes="Corner table")])
-        detail["legs"][0]["booking_ref"] = "ABC123"
-        detail["stays"][0]["place"]["address"] = "Rua Exemplo 1"
-        detail["stays"][0]["booking_ref"] = "HTL789"
+        detail = _detail()
+        detail["timeline"][0]["booking_ref"] = "ABC123"
+        detail["timeline"][1].update(address="Rua Exemplo 1", booking_ref="HTL789")
+        detail["timeline"].append(_visit_row(11, subtitle="Corner table"))
+        detail["timeline"].append(_visit_row(12, "2026-12-18T23:59:59", title="Park Example", timed=False))
         _route(mock_api, {"/travel/trips/1": detail})
         html = client.get("/travel/1/print").text
         assert "XX 12" in html and "Booking ABC123" in html
         assert "Rua Exemplo 1" in html and "Booking HTL789" in html
         assert "Cafe Example" in html and "Corner table" in html and "20:00" in html
+        assert "Park Example" in html and "23:59" not in html
         assert "Save as PDF" in html
 
-    def test_missed_visits_are_left_out_and_unknown_trip_redirects(self, client, mock_api):
-        _route(mock_api, {"/travel/trips/1": _detail(visits=[_visit(11, status="missed")])})
-        assert "Cafe Example" not in client.get("/travel/1/print").text
+    def test_leave_home_is_not_printed_and_unknown_trip_redirects(self, client, mock_api):
+        detail = _detail()
+        detail["timeline"].append({**detail["timeline"][0], "kind": "leave_home", "title": "Leave home for the airport"})
+        _route(mock_api, {"/travel/trips/1": detail})
+        assert "Leave home" not in client.get("/travel/1/print").text
         _route(mock_api, {"/travel/trips/1": _status_error(404, "x")})
         assert client.get("/travel/1/print", follow_redirects=False).status_code == 302
 
@@ -1690,3 +1726,59 @@ class TestTripFormTagChips:
         html = client.get("/travel/1").text
         assert 'data-tag-input data-no-budget-warning data-known=\'["beach"]\'' in html
         assert 'data-tag-input data-known=\'["Travel"]\'' in html
+
+
+class TestTimelineViews:
+    """The full timeline: visits mixed in, day and city filters, city sections and opening at the next step."""
+
+    def _rows(self):
+        gamma = {**_city("Gamma"), "id": 2}
+        return [
+            {**_detail()["timeline"][0], "title": "Alpha → Beta", "local": "2026-12-17T06:00:00", "city": {**_city("Alpha"), "id": 3},
+             "to_city": _city("Beta"), "booking_ref": "REF1"},
+            _visit_row(11, "2026-12-18T10:00:00", title="Museum Example"),
+            _visit_row(12, "2026-12-19T23:59:59", title="Park Example", timed=False, city=gamma),
+        ]
+
+    def _get(self, client, mock_api, monkeypatch, query="", today=date(2026, 12, 1), **kw):
+        monkeypatch.setattr("app.routes.travel.local_today", lambda: today)
+        _route(mock_api, {"/travel/trips/1": _detail(timeline=self._rows(), warnings=[], **kw)})
+        return client.get(f"/travel/1/timeline{query}").text
+
+    def test_lists_visits_booking_refs_and_city_sections(self, client, mock_api, monkeypatch):
+        html = self._get(client, mock_api, monkeypatch)
+        assert "Museum Example" in html and 'data-copy="REF1"' in html and ">any<" in html
+        assert html.count("data-city-section") == 3 and "days 1" not in html.split("Gamma")[-1]
+
+    def test_day_filter(self, client, mock_api, monkeypatch):
+        html = self._get(client, mock_api, monkeypatch, "?day=2")
+        assert "Museum Example" in html and "Park Example" not in html and "Day 2 of 8" in html
+        assert 'href="/travel/1/timeline?day=1"' in html and 'href="/travel/1/timeline?day=3"' in html
+
+    def test_city_filter_includes_the_way_in(self, client, mock_api, monkeypatch):
+        html = self._get(client, mock_api, monkeypatch, "?city=1")
+        assert "Alpha → Beta" in html and "Museum Example" in html and "Park Example" not in html
+
+    @pytest.mark.parametrize("query", ["?day=99", "?day=abc", "?city=99"])
+    def test_unknown_filters_show_everything(self, client, mock_api, monkeypatch, query):
+        html = self._get(client, mock_api, monkeypatch, query)
+        assert "Museum Example" in html and "Park Example" in html
+
+    def test_during_the_trip_past_days_fold_and_the_next_step_is_marked(self, client, mock_api, monkeypatch):
+        rows = self._rows()
+        rows[1]["at"] = "2099-01-01T00:00:00Z"
+        monkeypatch.setattr(self, "_rows", lambda: rows)
+        html = self._get(client, mock_api, monkeypatch, today=date(2026, 12, 18))
+        assert html.count("data-folded-day") == 1 and html.count(" data-next>") + html.count(" data-next ") == 1
+        assert "data-open-at-next" in html and 'href="/travel/1/timeline?day=2"' in html
+
+    def test_counts_unscheduled_visits(self, client, mock_api, monkeypatch):
+        html = self._get(client, mock_api, monkeypatch, visits=[_visit(11, day=None)])
+        assert "1 visit not scheduled" in html
+
+    def test_today_page_offers_marking_on_planned_visits(self, client, mock_api):
+        today = {"trip_id": 1, "trip_name": "Example trip", "date": "2026-12-18", "timezone": "UTC", "next_item": None,
+                 "minutes_until_next": None, "visits": [_visit(11)], "items": [_visit_row(11)], "to_mark": 1}
+        _route(mock_api, {"/travel/trips/1/today": today})
+        html = client.get("/travel/1/today").text
+        assert 'data-visit="11"' in html and 'data-status="missed"' in html

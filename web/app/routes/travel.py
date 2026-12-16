@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
@@ -523,18 +523,29 @@ async def _current_trip_id() -> int | None:
     return None
 
 
-@router.get("/current")
-async def current_trip_page():
-    """A stable link to bookmark: the trip happening now, else the next one, else the trip list."""
+# The "current trip" pages render in place rather than redirect, so the address that gets bookmarked, shared or put
+# on a home screen keeps meaning "whichever trip is current".
+_CURRENT = "/travel/current"
+
+
+@router.get("/current", response_class=HTMLResponse)
+async def current_trip_page(request: Request):
+    """The trip happening now, else the next one, else the trip list."""
     trip_id = await _current_trip_id()
-    return RedirectResponse(f"/travel/{trip_id}" if trip_id else "/travel", status_code=302)
+    return await _trip_page(trip_id, request, _CURRENT) if trip_id else RedirectResponse("/travel", status_code=302)
 
 
-@router.get("/current/today")
-async def current_trip_today_page():
+@router.get("/current/today", response_class=HTMLResponse)
+async def current_trip_today_page(request: Request):
     """The same for the Today page, the one to keep on the phone's home screen during a trip."""
     trip_id = await _current_trip_id()
-    return RedirectResponse(f"/travel/{trip_id}/today" if trip_id else "/travel", status_code=302)
+    return await _today_page(trip_id, request, _CURRENT) if trip_id else RedirectResponse("/travel", status_code=302)
+
+
+@router.get("/current/timeline", response_class=HTMLResponse)
+async def current_trip_timeline_page(request: Request, day: str | None = None, city: str | None = None):
+    trip_id = await _current_trip_id()
+    return await _timeline_page(trip_id, request, _CURRENT, day, city) if trip_id else RedirectResponse("/travel", status_code=302)
 
 
 @router.get("/{trip_id}/map.csv")
@@ -571,50 +582,109 @@ async def trip_links_page(trip_id: int, request: Request):
     })
 
 
-@router.get("/{trip_id}/timeline", response_class=HTMLResponse)
-async def timeline_page(trip_id: int, request: Request):
+def _number(value: str | None) -> int | None:
+    return int(value) if value and value.isdigit() else None
+
+
+def _trip_dates(trip: dict) -> list[str]:
+    start, end = date.fromisoformat(trip["start_date"]), date.fromisoformat(trip["end_date"])
+    return [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+
+
+def _mark_next(items: list[dict]) -> list[dict]:
+    """A copy of the rows with the next thing still to happen flagged (untimed and marked visits never are)."""
+    now = datetime.now(timezone.utc)
+    upcoming = (
+        i for i, item in enumerate(items)
+        if item.get("timed", True) and item.get("status") in (None, "planned") and datetime.fromisoformat(item["at"]) >= now
+    )
+    found = next(upcoming, None)
+    return [{**item, "is_next": i == found} for i, item in enumerate(items)]
+
+
+def _timeline_cities(items: list[dict]) -> list[dict]:
+    """The cities the rows touch, in order of first appearance."""
+    cities: dict[int, dict] = {}
+    for item in items:
+        for city in (item.get("city"), item.get("to_city")):
+            if city:
+                cities.setdefault(city["id"], city)
+    return list(cities.values())
+
+
+def _city_sections(items: list[dict], dates: list[str]) -> list[dict]:
+    """Consecutive rows of one city, in visit order (a city returned to gets a second section).
+
+    A row with no known city stays in the section it falls in.
+    """
+    sections: list[dict] = []
+    for item in items:
+        city = item.get("city")
+        current = sections[-1] if sections else None
+        if current is None or (city and current["city"] and city["id"] != current["city"]["id"]):
+            sections.append({"city": city, "items": [item]})
+        else:
+            current["city"] = current["city"] or city
+            current["items"].append(item)
+    for section in sections:
+        numbers = sorted({dates.index(i["local"][:10]) + 1 for i in section["items"] if i["local"][:10] in dates})
+        first, last = (numbers[0], numbers[-1]) if numbers else (None, None)
+        section["span"] = "" if first is None else f"day {first}" if first == last else f"days {first}\u2013{last}"
+        section["days"] = _group_by_day(section.pop("items"))
+    return sections
+
+
+async def _timeline_page(trip_id: int, request: Request, base: str, day: str | None, city: str | None):
     trip = await safe_get(f"/travel/trips/{trip_id}")
     if trip is None:
         return RedirectResponse("/travel", status_code=302)
-    return templates.TemplateResponse(request, "travel_timeline.html", {"trip": trip, "days": _group_by_day(trip["timeline"]), "today": local_today().isoformat()})
+    dates = _trip_dates(trip)
+    today = local_today().isoformat()
+    items = _mark_next(trip["timeline"])
+    cities = _timeline_cities(items)
+    day_number = _number(day) if _number(day) in range(1, len(dates) + 1) else None
+    city_id = _number(city) if _number(city) in {c["id"] for c in cities} else None
+    if day_number:
+        items = [i for i in items if i["local"][:10] == dates[day_number - 1]]
+    if city_id:
+        items = [i for i in items if city_id in ((i.get("city") or {}).get("id"), (i.get("to_city") or {}).get("id"))]
+    # A filtered city is one list: its arrival and departure rows belong together.
+    sections = [{"city": None, "span": "", "days": _group_by_day(items)}] if city_id else _city_sections(items, dates)
+    unfiltered = not day_number and not city_id
+    return templates.TemplateResponse(request, "travel_timeline.html", {
+        "trip": trip, "base": base, "sections": sections if items else [], "today": today, "cities": cities,
+        "day_number": day_number, "day_date": dates[day_number - 1] if day_number else None, "day_count": len(dates),
+        "today_number": dates.index(today) + 1 if today in dates else None, "city_id": city_id,
+        # Opening during the trip: earlier days are folded and the page scrolls to the next step.
+        "fold_before": today if unfiltered and today in dates else None,
+        "undated_count": sum(1 for v in trip["visits"] if not v["visit_date"] and v["status"] != "missed"),
+    })
 
 
-_PRINT_KINDS = {"leg", "arrival", "check_in", "check_out"}
+@router.get("/{trip_id}/timeline", response_class=HTMLResponse)
+async def timeline_page(trip_id: int, request: Request, day: str | None = None, city: str | None = None):
+    return await _timeline_page(trip_id, request, f"/travel/{trip_id}", day, city)
+
+
+_PRINT_KINDS = {"leg", "arrival", "check_in", "check_out", "visit"}
 
 
 def _print_days(trip: dict) -> dict[str, list[dict]]:
-    """Legs, arrivals, check-ins/outs and visits as rows per local day, in time order."""
-    legs = {leg["id"]: leg for leg in trip["legs"]}
-    stays = {stay["id"]: stay for stay in trip["stays"]}
+    """The timeline (without "leave home") as printable rows per local day."""
     rows: dict[str, list[dict]] = {}
-
-    def add(day: str, time: str, title: str, detail: str | None = None, link: str | None = None):
-        rows.setdefault(day, []).append({"time": time, "title": title, "detail": detail, "link": link})
-
     for item in trip["timeline"]:
-        if item["kind"] not in _PRINT_KINDS:
+        kind = item["kind"]
+        if kind not in _PRINT_KINDS:
             continue
-        day, time = item["local"][:10], item["local"][11:16]
-        details = []
-        if item["kind"] == "leg":
-            leg = legs.get(item["ref_id"], {})
-            if item.get("subtitle"):
-                details.append(item["subtitle"])
-            if leg.get("booking_ref"):
-                details.append(f"Booking {leg['booking_ref']}")
-        elif item["kind"] in ("check_in", "check_out"):
-            stay = stays.get(item["ref_id"], {})
-            place = stay.get("place", {})
-            if place.get("address"):
-                details.append(place["address"])
-            if stay.get("booking_ref"):
-                details.append(f"Booking {stay['booking_ref']}")
-        add(day, time, item["title"], " · ".join(details) or None, item.get("links", {}).get("map") if item["kind"] != "leg" else None)
-    for visit in trip["visits"]:
-        if visit["visit_date"]:
-            time = (visit["visit_time"] or "")[:5]
-            add(visit["visit_date"], time, visit["place"]["name"], visit["notes"], visit["place"]["maps_link"])
-    return {day: sorted(day_rows, key=lambda r: (r["time"] == "", r["time"])) for day, day_rows in sorted(rows.items())}
+        booking = f"Booking {item['booking_ref']}" if item.get("booking_ref") else None
+        subtitle = item.get("subtitle") if kind in ("leg", "visit") else None
+        rows.setdefault(item["local"][:10], []).append({
+            "time": item["local"][11:16] if item.get("timed", True) else "",
+            "title": item["title"],
+            "detail": " \u00b7 ".join(p for p in (subtitle, item.get("address"), booking) if p) or None,
+            "link": item.get("links", {}).get("map") if kind != "leg" else None,
+        })
+    return dict(sorted(rows.items()))
 
 
 @router.get("/{trip_id}/print", response_class=HTMLResponse)
@@ -622,8 +692,7 @@ async def print_page(trip_id: int, request: Request):
     trip = await safe_get(f"/travel/trips/{trip_id}", params={"all_visits": "true"})
     if trip is None:
         return RedirectResponse("/travel", status_code=302)
-    visits = [v for v in trip["visits"] if v["status"] != "missed"]
-    return templates.TemplateResponse(request, "travel_print.html", {"trip": {**trip, "visits": visits}, "days": _print_days({**trip, "visits": visits})})
+    return templates.TemplateResponse(request, "travel_print.html", {"trip": trip, "days": _print_days(trip)})
 
 
 _WARNING_LABELS = {
@@ -691,14 +760,18 @@ def _countdown(minutes: int | None) -> str:
     return f"in {hours} h {rest:02d} min" if hours else f"in {rest} min"
 
 
-@router.get("/{trip_id}/today", response_class=HTMLResponse)
-async def today_page(trip_id: int, request: Request):
+async def _today_page(trip_id: int, request: Request, base: str):
     today = await safe_get(f"/travel/trips/{trip_id}/today")
     if today is None:
         return RedirectResponse("/travel", status_code=302)
     return templates.TemplateResponse(request, "travel_today.html", {
-        "today": today, "countdown": _countdown(today["minutes_until_next"]),
+        "today": today, "countdown": _countdown(today["minutes_until_next"]), "base": base,
     })
+
+
+@router.get("/{trip_id}/today", response_class=HTMLResponse)
+async def today_page(trip_id: int, request: Request):
+    return await _today_page(trip_id, request, f"/travel/{trip_id}")
 
 
 @router.get("/{trip_id}/warnings", response_class=HTMLResponse)
@@ -771,12 +844,18 @@ async def recap_page(trip_id: int, request: Request):
 
 @router.get("/{trip_id}", response_class=HTMLResponse)
 async def trip_page(trip_id: int, request: Request):
+    return await _trip_page(trip_id, request, f"/travel/{trip_id}")
+
+
+async def _trip_page(trip_id: int, request: Request, base: str):
     all_visits = request.query_params.get("all_visits") in ("1", "true")
     trip = await safe_get(f"/travel/trips/{trip_id}", params={"all_visits": "true"} if all_visits else None)
     if trip is None:
         return RedirectResponse("/travel", status_code=302)
     places = await safe_get("/travel/places", params={"limit": 500}, default=[])
-    preview = trip["timeline"][:_TIMELINE_PREVIEW]
+    # During the trip the card starts from today: the days behind are on the full timeline.
+    ahead = [i for i in trip["timeline"] if i["local"][:10] >= local_today().isoformat()] if trip["status"] == "ongoing" else []
+    preview = (ahead or trip["timeline"])[:_TIMELINE_PREVIEW]
     costs = await safe_get(f"/travel/trips/{trip_id}/costs")
     other_events = await safe_get(f"/travel/trips/{trip_id}/other-events", default=[])
     forecast = await safe_get(f"/travel/trips/{trip_id}/forecast")
@@ -803,7 +882,7 @@ async def trip_page(trip_id: int, request: Request):
         safe_get("/travel/tags", default=[]), safe_get("/finance/tags", default=[]),
     )
     return templates.TemplateResponse(request, "travel_trip.html", {
-        "trip": trip, "link_groups": groups,
+        "trip": trip, "base": base, "link_groups": groups,
         "all_tags": [t["name"] for t in tags or []],
         "finance_tags": [t["name"] for t in finance_tags or []],
         "web_links": web_links, "link_kinds": LINK_KINDS, "links_preview": LINKS_PREVIEW,

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from app.features.travel.legs.schemas import LegRead
 from app.features.travel.stays.schemas import StayRead
-from app.features.travel.trips.timeline import TripWarning, _same_place
+from app.features.travel.trips.timeline import TripWarning, _same_place, visit_zone
 from app.features.travel.visits.schemas import VisitRead
 from app.features.travel.zones import to_utc
 
@@ -45,19 +45,11 @@ def find_lodging_warnings(legs: list[LegRead], stays: list[StayRead]) -> list[Tr
     return warnings
 
 
-def _covering_stay(day: date, stays: list[StayRead]) -> StayRead | None:
-    return next((s for s in stays if s.check_in_local.date() <= day <= s.check_out_local.date()), None)
-
-
 def _visit_instant(visit: VisitRead, stays: list[StayRead], legs: list[LegRead]) -> datetime | None:
     """A timed visit as an instant, read in the zone of the stay covering that day (else of the latest arrival before it)."""
     if visit.visit_date is None or visit.visit_time is None:
         return None
-    stay = _covering_stay(visit.visit_date, stays)
-    zone = stay.timezone if stay else None
-    if zone is None:
-        before = [leg for leg in legs if leg.arrives_local.date() <= visit.visit_date]
-        zone = max(before, key=lambda leg: leg.arrives_at).arrives_tz if before else None
+    zone = visit_zone(visit.visit_date, stays, legs)
     if zone is None:
         return None
     return to_utc(datetime.combine(visit.visit_date, visit.visit_time), zone)

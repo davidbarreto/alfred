@@ -1,12 +1,13 @@
 from zoneinfo import ZoneInfo
 
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 
 from travel_city_helpers import city_ref
 from app.features.travel.legs.schemas import LegRead
 from app.features.travel.places.schemas import PlaceRead
 from app.features.travel.stays.schemas import StayRead
-from app.features.travel.trips.timeline import build_timeline, find_warnings
+from app.features.travel.trips.timeline import TripWarning, build_timeline, find_warnings
+from app.features.travel.visits.schemas import VisitPlace, VisitRead
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -275,3 +276,44 @@ class TestStayEssentials:
         row = next(i for i in build_timeline([], [_stay(5, _dt(2, 14), _dt(4, 10))]) if i.kind == "check_in")
         for key, word in (("pharmacy", "pharmacy"), ("supermarket", "supermarket"), ("atm", "ATM")):
             assert word in row.links[key] and "Hotel+Example" in row.links[key].replace("%20", "+")
+
+
+def _visit(id, day, at=None, status="planned", city="Lisbon"):
+    place = VisitPlace(id=id, kind="museum", name=f"Museum {id}", city=city_ref(city), maps_url=None, latitude=None, longitude=None)
+    return VisitRead(
+        id=id, place_id=id, place=place, trip_id=1, trip_name="T", status=status, visit_date=day, visit_time=at,
+        notes=None, grade=None, created_at=NOW, updated_at=NOW,
+    )
+
+
+class TestTimelineVisits:
+    def test_timed_visits_sit_among_the_travel_rows_and_untimed_ones_close_the_day(self):
+        leg = _leg(1, "Porto", "Lisbon", _dt(2, 8), _dt(2, 9))
+        stay = _stay(5, _dt(2, 14), _dt(4, 10))
+        visits = [_visit(1, date(2026, 3, 2)), _visit(2, date(2026, 3, 2), time(11, 0))]
+        items = build_timeline([leg], [stay], visits=visits)
+        day = [(i.kind, i.ref_id, i.timed) for i in items if i.local.date() == date(2026, 3, 2)]
+        assert day == [("leg", 1, True), ("arrival", 1, True), ("visit", 2, True), ("check_in", 5, True), ("visit", 1, False)]
+
+    def test_missed_and_undated_visits_are_left_out(self):
+        visits = [_visit(1, None), _visit(2, date(2026, 3, 2), status="missed"), _visit(3, date(2026, 3, 2), status="visited")]
+        assert [i.ref_id for i in build_timeline([], [], visits=visits)] == [3]
+
+    def test_visit_time_is_read_in_the_zone_of_the_covering_stay(self):
+        stay = _stay(5, _dt(2, 14), _dt(4, 10)).model_copy(update={"timezone": "Asia/Tokyo"})
+        item = next(i for i in build_timeline([], [stay], visits=[_visit(1, date(2026, 3, 3), time(9, 0))]) if i.kind == "visit")
+        assert item.timezone == "Asia/Tokyo" and item.at.hour == 0
+
+    def test_a_visit_warning_marks_its_row(self):
+        warning = TripWarning(kind="visits_overlap", message="Clash", visit_id=1)
+        items = build_timeline([], [], warnings=[warning], visits=[_visit(1, date(2026, 3, 2))])
+        assert items[0].warnings == ["Clash"]
+
+    def test_rows_carry_their_city_booking_and_address(self):
+        leg = _leg(1, "Porto", "Lisbon", _dt(2, 8), _dt(2, 9), origin_city=city_ref("Porto"),
+                   destination_city=city_ref("Lisbon"), booking_ref="REF1")
+        stay = _stay(5, _dt(2, 14), _dt(4, 10))
+        stay.place.address = "1 Example Street"
+        items = {i.kind: i for i in build_timeline([leg], [stay])}
+        assert (items["leg"].city.name, items["leg"].to_city.name, items["leg"].booking_ref) == ("Porto", "Lisbon", "REF1")
+        assert items["arrival"].city.name == "Lisbon" and items["check_in"].address == "1 Example Street"

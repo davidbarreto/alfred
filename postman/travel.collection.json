@@ -2100,7 +2100,8 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "pm.test('Itinerary has the visit', () => { const j = pm.response.json(); pm.expect(j.visits.length).to.eql(1); pm.expect(j.hidden_visit_count).to.eql(0); });",
-              "pm.test('Has the ideas list and warnings array', () => { const j = pm.response.json(); pm.expect(j.ideas).to.be.an('array'); pm.expect(j.warnings).to.be.an('array'); });"
+              "pm.test('Has the ideas list and warnings array', () => { const j = pm.response.json(); pm.expect(j.ideas).to.be.an('array'); pm.expect(j.warnings).to.be.an('array'); });",
+              "pm.test('Timeline has the dated visit with its city', () => { const row = pm.response.json().timeline.find((i) => i.kind === 'visit' && i.ref_id === Number(pm.environment.get('travel_visit_id'))); pm.expect(row.timed).to.eql(true); pm.expect(row.status).to.be.a('string'); pm.expect(row.city).to.have.property('name'); });"
             ],
             "type": "text/javascript"
           }
@@ -3112,7 +3113,8 @@
           "script": {
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-              "pm.test('Shape', () => { const j = pm.response.json(); pm.expect(j.trip_id).to.eql(Number(pm.environment.get('travel_trip_id'))); pm.expect(j.visits).to.be.an('array'); pm.expect(j).to.have.property('to_mark'); });"
+              "pm.test('Shape', () => { const j = pm.response.json(); pm.expect(j.trip_id).to.eql(Number(pm.environment.get('travel_trip_id'))); pm.expect(j.visits).to.be.an('array'); pm.expect(j).to.have.property('to_mark'); });",
+              "pm.test('Has the rows of the day', () => pm.expect(pm.response.json().items).to.be.an('array'));"
             ],
             "type": "text/javascript"
           }

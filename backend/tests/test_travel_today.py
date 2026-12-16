@@ -44,6 +44,16 @@ class TestBuildToday:
         today = build_today(_trip(timeline=[_item(1, _at(11, 8))]), _at(12, 8), "UTC")
         assert today.next_item is None and today.minutes_until_next is None
 
+    def test_next_skips_untimed_and_marked_visits(self):
+        untimed = _item(1, _at(11, 23)).model_copy(update={"kind": "visit", "timed": False, "status": "planned"})
+        visited = _item(2, _at(11, 12)).model_copy(update={"kind": "visit", "status": "visited"})
+        today = build_today(_trip(timeline=[visited, _item(3, _at(11, 18)), untimed]), _at(11, 10), "UTC")
+        assert today.next_item.ref_id == 3
+
+    def test_items_are_todays_rows_only(self):
+        trip = _trip(timeline=[_item(1, _at(10, 8)), _item(2, _at(11, 8)), _item(3, _at(12, 8))])
+        assert [i.ref_id for i in build_today(trip, _at(11, 10), "UTC").items] == [2]
+
     def test_only_todays_visits_and_the_unmarked_count(self):
         trip = _trip(visits=[
             _visit(1, date(2026, 3, 11), time(9, 0), status="visited"),

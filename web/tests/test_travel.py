@@ -1008,8 +1008,9 @@ class TestCurrentTripLink:
         today = {"trip_id": 4, "trip_name": "Example trip", "date": "2026-12-18", "timezone": "UTC", "next_item": None,
                  "minutes_until_next": None, "visits": [], "items": [], "to_mark": 0}
         self._current(mock_api, [{"id": 4}], [], **{"/travel/trips/4/today": today})
-        response = client.get("/travel/current/today", follow_redirects=False)
+        response = client.get("/travel/current/today?day=3", follow_redirects=False)
         assert response.status_code == 200 and 'href="/travel/current/timeline"' in response.text
+        assert 'href="/travel/current/today?day=4"' in response.text
 
     @pytest.mark.parametrize("path", ["/travel/current", "/travel/current/today", "/travel/current/timeline"])
     def test_without_a_trip_goes_to_the_list(self, client, mock_api, path):
@@ -1031,19 +1032,46 @@ class TestTodayPage:
         today.update(kw)
         return today
 
+    def _open(self, client, mock_api, query="", today="2026-12-18", rows=None, **view):
+        rows = [_visit_row(11)] if rows is None else rows
+        _route(mock_api, {"/travel/trips/1/today": self._today(date=today, **view), "/travel/trips/1": _detail(timeline=rows)})
+        return client.get(f"/travel/1/today{query}").text
+
     def test_shows_the_next_step_with_countdown_and_the_visits_to_mark(self, client, mock_api):
-        _route(mock_api, {"/travel/trips/1/today": self._today()})
-        html = client.get("/travel/1/today").text
+        html = self._open(client, mock_api)
         assert "Beta → Gamma" in html and "in 2 h 15 min" in html and "Cafe Example" in html
         assert "1 to mark" in html and "Visited" in html and "Transit" in html
 
     def test_empty_day(self, client, mock_api):
-        _route(mock_api, {"/travel/trips/1/today": self._today(next_item=None, minutes_until_next=None, visits=[], items=[], to_mark=0)})
-        html = client.get("/travel/1/today").text
+        html = self._open(client, mock_api, rows=[], next_item=None, minutes_until_next=None)
         assert "Nothing left on the timeline" in html and "Nothing on today" in html
 
+    def test_before_the_trip_shows_day_one_without_marking(self, client, mock_api):
+        rows = [_visit_row(11, "2026-12-17T20:00:00")]
+        html = self._open(client, mock_api, today="2026-12-16", rows=rows)
+        assert "Cafe Example" in html and "starts tomorrow" in html and 'data-status="visited"' not in html
+        assert 'href="/travel/1/today?day=2"' in html and "to mark" not in html
+
+    def test_a_chosen_day_links_its_neighbours_and_back_to_today(self, client, mock_api):
+        rows = [_visit_row(11), _visit_row(12, "2026-12-19T10:00:00", title="Museum Example")]
+        html = self._open(client, mock_api, "?day=3", rows=rows)
+        assert "Museum Example" in html and "Cafe Example" not in html and 'data-status="visited"' not in html
+        assert 'href="/travel/1/today?day=2"' in html and 'href="/travel/1/today?day=4"' in html
+        assert 'href="/travel/1/today">Today' in html
+
+    def test_an_earlier_day_can_still_be_marked(self, client, mock_api):
+        assert 'data-status="visited"' in self._open(client, mock_api, "?day=2", today="2026-12-19")
+
+    def test_the_evening_before_shows_what_happens_that_day(self, client, mock_api):
+        rows = [_visit_row(11, "2026-12-16T21:00:00", title="Night train")]
+        assert "Night train" in self._open(client, mock_api, today="2026-12-16", rows=rows)
+
+    @pytest.mark.parametrize("query", ["?day=0", "?day=99", "?day=abc"])
+    def test_unknown_day_shows_today(self, client, mock_api, query):
+        assert "Cafe Example" in self._open(client, mock_api, query)
+
     def test_unknown_trip_redirects(self, client, mock_api):
-        _route(mock_api, {"/travel/trips/1/today": _status_error(404, "Trip not found")})
+        _route(mock_api, {"/travel/trips/1/today": _status_error(404, "Trip not found"), "/travel/trips/1": _status_error(404, "Trip not found")})
         assert client.get("/travel/1/today", follow_redirects=False).status_code == 302
 
     def test_link_only_while_ongoing(self, client, mock_api):
@@ -1779,6 +1807,6 @@ class TestTimelineViews:
     def test_today_page_offers_marking_on_planned_visits(self, client, mock_api):
         today = {"trip_id": 1, "trip_name": "Example trip", "date": "2026-12-18", "timezone": "UTC", "next_item": None,
                  "minutes_until_next": None, "visits": [_visit(11)], "items": [_visit_row(11)], "to_mark": 1}
-        _route(mock_api, {"/travel/trips/1/today": today})
+        _route(mock_api, {"/travel/trips/1/today": today, "/travel/trips/1": _detail(timeline=[_visit_row(11)])})
         html = client.get("/travel/1/today").text
         assert 'data-visit="11"' in html and 'data-status="missed"' in html

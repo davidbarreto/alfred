@@ -536,10 +536,10 @@ async def current_trip_page(request: Request):
 
 
 @router.get("/current/today", response_class=HTMLResponse)
-async def current_trip_today_page(request: Request):
+async def current_trip_today_page(request: Request, day: str | None = None):
     """The same for the Today page, the one to keep on the phone's home screen during a trip."""
     trip_id = await _current_trip_id()
-    return await _today_page(trip_id, request, _CURRENT) if trip_id else RedirectResponse("/travel", status_code=302)
+    return await _today_page(trip_id, request, _CURRENT, day) if trip_id else RedirectResponse("/travel", status_code=302)
 
 
 @router.get("/current/timeline", response_class=HTMLResponse)
@@ -760,18 +760,48 @@ def _countdown(minutes: int | None) -> str:
     return f"in {hours} h {rest:02d} min" if hours else f"in {rest} min"
 
 
-async def _today_page(trip_id: int, request: Request, base: str):
-    today = await safe_get(f"/travel/trips/{trip_id}/today")
-    if today is None:
+def _shown_date(dates: list[str], today: str, has_rows_today: bool, day_number: int | None) -> str:
+    """The day the Today page shows: the one asked for, else today, else the trip's first (last once it is over).
+
+    Today wins outside the trip dates when something happens on it (leaving the evening before).
+    """
+    if day_number:
+        return dates[day_number - 1]
+    if today in dates or has_rows_today:
+        return today
+    return dates[0] if today < dates[0] else dates[-1]
+
+
+async def _today_page(trip_id: int, request: Request, base: str, day: str | None):
+    view, trip = await asyncio.gather(
+        safe_get(f"/travel/trips/{trip_id}/today"),
+        safe_get(f"/travel/trips/{trip_id}", params={"all_visits": "true"}),
+    )
+    if view is None or trip is None:
         return RedirectResponse("/travel", status_code=302)
+    dates = _trip_dates(trip)
+    today = view["date"]
+    number = _number(day) if _number(day) in range(1, len(dates) + 1) else None
+    shown = _shown_date(dates, today, any(i["local"][:10] == today for i in trip["timeline"]), number)
+    items = [i for i in _mark_next(trip["timeline"]) if i["local"][:10] == shown]
+    # A day still to come cannot be marked: the visit has not happened.
+    can_mark = shown <= today
+    position = dates.index(shown) + 1 if shown in dates else None
+    before = sum(1 for d in dates if d < shown)
+    after = sum(1 for d in dates if d > shown)
     return templates.TemplateResponse(request, "travel_today.html", {
-        "today": today, "countdown": _countdown(today["minutes_until_next"]), "base": base,
+        "view": view, "countdown": _countdown(view["minutes_until_next"]), "base": base, "items": items,
+        "shown": shown, "today": today, "is_today": shown == today, "can_mark": can_mark,
+        "to_mark": sum(1 for i in items if i.get("status") == "planned") if can_mark else 0,
+        "day_number": position, "day_count": len(dates), "starts_in": (date.fromisoformat(dates[0]) - date.fromisoformat(today)).days,
+        "previous_day": before or None, "next_day": len(dates) - after + 1 if after else None,
+        "today_in_trip": today in dates,
     })
 
 
 @router.get("/{trip_id}/today", response_class=HTMLResponse)
-async def today_page(trip_id: int, request: Request):
-    return await _today_page(trip_id, request, f"/travel/{trip_id}")
+async def today_page(trip_id: int, request: Request, day: str | None = None):
+    return await _today_page(trip_id, request, f"/travel/{trip_id}", day)
 
 
 @router.get("/{trip_id}/warnings", response_class=HTMLResponse)

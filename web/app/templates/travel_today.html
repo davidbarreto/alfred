@@ -1,14 +1,21 @@
 {% extends "base.html" %}
 {% set active_page = "travel" %}
-{% block title %}{% if base == '/travel/current' %}Trip today{% else %}Today: {{ today.trip_name }}{% endif %}{% endblock %}
+{% block title %}{% if base == '/travel/current' %}Trip today{% else %}Today: {{ view.trip_name }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="page space-y-4 max-w-xl mx-auto">
 
-  <a href="{{ base }}" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> {{ today.trip_name }}</a>
-  <h1 class="text-base font-semibold text-gray-900">Today <span class="text-xs font-normal text-gray-400">{{ today.date | short_date }} · {{ today.timezone }}</span></h1>
+  <a href="{{ base }}" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> {{ view.trip_name }}</a>
+  <h1 class="text-base font-semibold text-gray-900">{{ 'Today' if is_today else 'Day ' ~ day_number }} <span class="text-xs font-normal text-gray-400">{{ shown | short_date }}{% if is_today %} · {{ view.timezone }}{% endif %}</span></h1>
+  {% if not is_today and starts_in > 0 %}<p class="text-xs text-amber-700" id="not-started">The trip starts {{ 'tomorrow' if starts_in == 1 else 'in ' ~ starts_in ~ ' days' }}.</p>{% endif %}
 
-  {% set item = today.next_item %}
+  <div class="flex items-center justify-between gap-2 text-xs" id="day-nav">
+    {% if previous_day %}<a class="btn btn-xs btn-ghost" href="{{ base }}/today?day={{ previous_day }}"><i class="ti ti-chevron-left"></i> Day {{ previous_day }}</a>{% else %}<span></span>{% endif %}
+    {% if not is_today and today_in_trip %}<a class="btn btn-xs btn-outline" href="{{ base }}/today">Today</a>{% elif day_number %}<span class="text-gray-500">Day {{ day_number }} of {{ day_count }}</span>{% endif %}
+    {% if next_day %}<a class="btn btn-xs btn-ghost" href="{{ base }}/today?day={{ next_day }}">Day {{ next_day }} <i class="ti ti-chevron-right"></i></a>{% else %}<span></span>{% endif %}
+  </div>
+
+  {% set item = view.next_item %}
   <div class="card bg-white" id="next-item">
     <div class="card-body p-4 space-y-1">
       <p class="text-xs font-semibold text-gray-500">Next</p>
@@ -30,13 +37,13 @@
   <div class="card bg-white" id="today-day">
     <div class="card-body p-4 space-y-3">
       <div class="flex items-center justify-between">
-        <p class="text-xs font-semibold text-gray-500">The day{% if today.to_mark %} · {{ today.to_mark }} to mark{% endif %}</p>
+        <p class="text-xs font-semibold text-gray-500">The day{% if to_mark %} · {{ to_mark }} to mark{% endif %}</p>
         <a class="text-xs text-[#378ADD] hover:underline" href="{{ base }}/timeline">Whole trip</a>
       </div>
-      {% if today['items'] %}
-      {% with days = {today.date: today['items']}, mark_visits = true %}{% include "_travel_timeline_days.html" %}{% endwith %}
+      {% if items %}
+      {% with days = {shown: items}, mark_visits = can_mark %}{% include "_travel_timeline_days.html" %}{% endwith %}
       {% else %}
-      <p class="text-sm text-gray-400">Nothing on today.</p>
+      <p class="text-sm text-gray-400">{{ 'Nothing on today.' if is_today else 'Nothing on this day.' }}</p>
       {% endif %}
     </div>
   </div>

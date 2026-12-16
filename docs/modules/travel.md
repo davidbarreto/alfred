@@ -128,7 +128,7 @@ A **planned** visit of a trip with a day **and** a time gets a calendar event (`
 
 ## During the trip: today
 
-`GET /travel/trips/{id}/today` (`trips/today.py`) returns the traveler's calendar day (in the zone of the stay covering now, else the home zone), the next timeline step with `minutes_until_next`, today's visits, today's timeline rows (`items`) and how many visits are still unmarked (`to_mark`). An untimed or already marked visit is never the next step. Portal: `/travel/{id}/today` (mobile-friendly card; linked from an ongoing trip) with one-tap Visited / Missed, an optional grade and a quick note appended through `PATCH /travel/visits/{id}`. Command: `travel_trip today` / `/today` (the ongoing trip when no trip is given); not in the Telegram menu.
+`GET /travel/trips/{id}/today` (`trips/today.py`) returns the traveler's calendar day (in the zone of the stay covering now, else the home zone), the next timeline step with `minutes_until_next`, today's visits, today's timeline rows (`items`) and how many visits are still unmarked (`to_mark`). An untimed or already marked visit is never the next step. Portal: `/travel/{id}/today` (mobile-friendly card; linked from an ongoing trip) with previous / next day and `?day=N`, one-tap Visited / Missed (not on days still to come), an optional grade and a quick note appended through `PATCH /travel/visits/{id}`. With no `day` the page shows today; before the trip it shows day 1 (and says when the trip starts), after it the last day, unless something happens today (leaving the evening before). The *Next* card stays on every day. Command: `travel_trip today` / `/today` (the ongoing trip when no trip is given); not in the Telegram menu.
 
 ## Around the trip: other events, weather, while away, print
 

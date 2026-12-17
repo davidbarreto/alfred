@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,12 +15,24 @@ from app.features.travel.checklist.schemas import (
     ChecklistTemplateRead,
 )
 from app.features.travel.errors import TravelNotFoundError
+from app.features.travel.legs.repository import LegRepository
+from app.features.travel.legs.tables import Leg
 from app.features.travel.trips.repository import TripRepository
-from app.shared.utils.timezone import local_today
+from app.shared.utils.timezone import local_naive_now, local_timezone
 
 logger = logging.getLogger(__name__)
 
 _DUE_TIME = time(23, 59)
+
+
+def _flight_title(item: template.ChecklistItem, leg: Leg, trip_name: str) -> str:
+    flight = leg.number or leg.carrier
+    parts = (_capitalized(item.title), flight, f"{leg.origin} → {leg.destination}", f"({trip_name})")
+    return " ".join(p for p in parts if p)
+
+
+def _capitalized(text: str) -> str:
+    return f"{text[:1].upper()}{text[1:]}"
 
 
 def _read(item: template.ChecklistItem) -> ChecklistItemRead:
@@ -31,6 +43,7 @@ class ChecklistService:
     def __init__(self, session: AsyncSession, task_service: TaskService | None = None):
         self._settings = SettingService(session)
         self._trips = TripRepository(session)
+        self._legs = LegRepository(session)
         self._tasks = task_service
         self._task_repo = TaskRepository(session)
 
@@ -43,9 +56,9 @@ class ChecklistService:
             logger.info("Checklist template seeded: items=%d", len(template.DEFAULT_ITEMS))
         return template.parse_items(await self._settings.list_values(template.KEY_PREFIX))
 
-    async def is_pending(self, trip_name: str) -> bool:
-        """The template has items but none of its tasks exists for this trip yet."""
-        if not await self._items():
+    async def is_pending(self, trip_name: str, has_flights: bool) -> bool:
+        """Some template item applies to this trip but none of its tasks exists yet."""
+        if not any(item.anchor != "flight" or has_flights for item in await self._items()):
             return False
         suffix = f"({trip_name})".lower()
         found = await self._task_repo.get_tasks(TaskFilters(
@@ -73,17 +86,16 @@ class ChecklistService:
         return await self.get_template()
 
     async def generate(self, trip_id: int) -> ChecklistGenerated:
-        """One task per template item, due at its offset from the trip; an item whose task already exists is skipped."""
+        """One task per trip item and one per flight still to depart for each flight item; an item whose task already
+        exists is skipped."""
         if self._tasks is None:
             raise RuntimeError("ChecklistService needs a TaskService to generate tasks")
         trip = await self._trips.get_trip(trip_id)
         if trip is None:
             raise TravelNotFoundError(f"Trip {trip_id} not found")
-        today = local_today()
         created: list[str] = []
         skipped: list[str] = []
-        for item in await self._items():
-            title = f"{item.title[:1].upper()}{item.title[1:]} ({trip.name})"
+        for title, due in await self._wanted_tasks(trip_id, trip.name, trip.start_date, trip.end_date):
             existing = await self._tasks.get_tasks(TaskFilters(
                 limit=50, status="ALL", priority="ALL", urgency="ALL", tags=None, deadline_from=None, deadline_to=None,
                 include_recurring=True, due_today=False, context=None, available=False, q=title,
@@ -91,8 +103,28 @@ class ChecklistService:
             if any(t.title.lower() == title.lower() for t in existing):
                 skipped.append(title)
                 continue
-            due = template.due_date(item, trip.start_date, trip.end_date, today)
-            await self._tasks.create_task(TaskCreate(title=title, priority="MEDIUM", deadline=datetime.combine(due, _DUE_TIME)))
+            await self._tasks.create_task(TaskCreate(title=title, priority="MEDIUM", deadline=due))
             created.append(title)
         logger.info("Checklist generated: trip_id=%d created=%d skipped=%d", trip_id, len(created), len(skipped))
         return ChecklistGenerated(created=created, skipped=skipped)
+
+    async def _wanted_tasks(self, trip_id: int, trip_name: str, start: date, end: date) -> list[tuple[str, datetime]]:
+        """(title, due) for every task the template asks of this trip."""
+        now = local_naive_now()
+        items = await self._items()
+        wanted = [
+            (f"{_capitalized(i.title)} ({trip_name})",
+             datetime.combine(template.due_date(i, start, end, now.date()), _DUE_TIME))
+            for i in items if i.anchor != "flight"
+        ]
+        flight_items = [i for i in items if i.anchor == "flight"]
+        if not flight_items:
+            return wanted
+        for leg in sorted(await self._legs.get_legs(trip_id), key=lambda leg: leg.departs_at):
+            if leg.mode != "flight":
+                continue
+            departs = leg.departs_at.astimezone(local_timezone()).replace(tzinfo=None)
+            if departs <= now:
+                continue
+            wanted += [(_flight_title(i, leg, trip_name), template.flight_due(i, departs, now)) for i in flight_items]
+        return wanted

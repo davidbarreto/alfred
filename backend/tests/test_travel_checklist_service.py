@@ -1,5 +1,6 @@
-from datetime import date
-from unittest.mock import AsyncMock, MagicMock
+from datetime import date, datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from freezegun import freeze_time
@@ -17,6 +18,8 @@ def service():
     svc._settings = AsyncMock()
     svc._trips = AsyncMock()
     svc._task_repo = AsyncMock()
+    svc._legs = AsyncMock()
+    svc._legs.get_legs.return_value = []
     svc._settings.get_value.return_value = "1"
     svc._settings.list_values.return_value = {}
     return svc
@@ -148,15 +151,86 @@ class TestIsPending:
     async def test_pending_when_the_template_has_items_and_no_task_exists(self, service):
         service._settings.list_values.return_value = {"travel.checklist.start.currency": "-14"}
         service._task_repo.get_tasks.return_value = []
-        assert await service.is_pending("Christmas 2026") is True
+        assert await service.is_pending("Christmas 2026", has_flights=True) is True
 
     async def test_not_pending_once_a_task_for_the_trip_exists(self, service):
         service._settings.list_values.return_value = {"travel.checklist.start.currency": "-14"}
         existing = MagicMock()
         existing.title = "Currency (Christmas 2026)"
         service._task_repo.get_tasks.return_value = [existing]
-        assert await service.is_pending("Christmas 2026") is False
+        assert await service.is_pending("Christmas 2026", has_flights=True) is False
 
     async def test_not_pending_with_an_empty_template(self, service):
-        assert await service.is_pending("Christmas 2026") is False
+        assert await service.is_pending("Christmas 2026", has_flights=True) is False
         service._task_repo.get_tasks.assert_not_awaited()
+
+    async def test_flight_items_alone_are_not_pending_without_flights(self, service):
+        service._settings.list_values.return_value = {"travel.checklist.flight.online-check-in": "-1"}
+        assert await service.is_pending("Winter trip", has_flights=False) is False
+        service._task_repo.get_tasks.return_value = []
+        assert await service.is_pending("Winter trip", has_flights=True) is True
+
+
+def _leg(departs: datetime, number: str | None = "XX 12", mode: str = "flight", carrier: str | None = "Example Air"):
+    return MagicMock(
+        mode=mode, departs_at=departs.replace(tzinfo=timezone.utc), number=number, carrier=carrier,
+        origin="Alpha", destination="Beta",
+    )
+
+
+def _winter_trip(service):
+    service._settings.list_values.return_value = {"travel.checklist.flight.online-check-in": "-1"}
+    trip = MagicMock(start_date=date(2030, 1, 10), end_date=date(2030, 1, 20))
+    trip.name = "Winter trip"
+    service._trips.get_trip.return_value = trip
+    service._tasks.get_tasks.return_value = []
+
+
+@pytest.fixture
+def utc_home():
+    with patch("app.features.travel.checklist.service.local_timezone", return_value=ZoneInfo("UTC")), patch(
+        "app.features.travel.checklist.service.local_naive_now", return_value=datetime(2030, 1, 12, 10, 0)
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("utc_home")
+class TestGenerateFlights:
+    async def test_one_task_per_flight_still_to_depart_due_a_day_before_it(self, service):
+        _winter_trip(service)
+        service._legs.get_legs.return_value = [
+            _leg(datetime(2030, 1, 18, 17, 0), number=None),
+            _leg(datetime(2030, 1, 15, 9, 30)),
+            _leg(datetime(2030, 1, 16, 9, 0), mode="train"),
+            _leg(datetime(2030, 1, 11, 9, 0), number="XX 1"),
+        ]
+
+        result = await service.generate(1)
+
+        assert result.created == [
+            "Online check in XX 12 Alpha → Beta (Winter trip)",
+            "Online check in Example Air Alpha → Beta (Winter trip)",
+        ]
+        deadlines = [c.args[0].deadline for c in service._tasks.create_task.await_args_list]
+        assert deadlines == [datetime(2030, 1, 14, 9, 30), datetime(2030, 1, 17, 17, 0)]
+
+    async def test_an_opening_already_past_is_due_today_but_never_after_departure(self, service):
+        _winter_trip(service)
+        service._legs.get_legs.return_value = [
+            _leg(datetime(2030, 1, 12, 17, 0), number="XX 1"), _leg(datetime(2030, 1, 13, 7, 0), number="XX 2"),
+        ]
+
+        await service.generate(1)
+
+        deadlines = [c.args[0].deadline for c in service._tasks.create_task.await_args_list]
+        assert deadlines == [datetime(2030, 1, 12, 17, 0), datetime(2030, 1, 12, 23, 59)]
+
+    async def test_an_existing_flight_task_is_skipped(self, service):
+        _winter_trip(service)
+        service._legs.get_legs.return_value = [_leg(datetime(2030, 1, 15, 9, 30))]
+        existing = MagicMock()
+        existing.title = "Online check in XX 12 Alpha → Beta (Winter trip)"
+        service._tasks.get_tasks.return_value = [existing]
+
+        assert (await service.generate(1)).skipped == [existing.title]
+        service._tasks.create_task.assert_not_awaited()

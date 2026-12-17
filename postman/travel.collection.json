@@ -7061,7 +7061,7 @@
           "script": {
             "exec": [
               "const original = JSON.parse(pm.collectionVariables.get('checklist_original'));",
-              "pm.variables.set('checklist_body', JSON.stringify({ items: [...original, { anchor: 'end', name: 'postman-check', offset_days: -2 }] }));"
+              "pm.variables.set('checklist_body', JSON.stringify({ items: [...original, { anchor: 'end', name: 'postman-check', offset_days: -2 }, { anchor: 'flight', name: 'postman-flight', offset_days: -1 }] }));"
             ],
             "type": "text/javascript"
           }
@@ -7073,7 +7073,8 @@
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "pm.test('The new item is listed with a humanized title', () => { const item = pm.response.json().items.find(i => i.name === 'postman-check'); pm.expect(item.title).to.eql('postman check'); pm.expect(item.offset_days).to.eql(-2); });",
               "const original = JSON.parse(pm.collectionVariables.get('checklist_original'));",
-              "pm.test('The other items are kept', () => pm.expect(pm.response.json().items.length).to.eql(original.length + 1));"
+              "pm.test('The other items are kept', () => pm.expect(pm.response.json().items.length).to.eql(original.length + 1));",
+              "pm.test('A per-flight item is stored', () => pm.expect(pm.response.json().items.find(i => i.name === 'postman-flight').anchor).to.eql('flight'));"
             ],
             "type": "text/javascript"
           }

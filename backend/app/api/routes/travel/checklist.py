@@ -16,14 +16,15 @@ async def get_checklist_template(service: ChecklistServiceDep) -> ChecklistTempl
 
 @router.put("/checklist-template", response_model=ChecklistTemplateRead)
 async def put_checklist_template(request: ChecklistTemplateUpdate, service: ChecklistServiceDep) -> ChecklistTemplateRead:
-    """Replace the whole template: `anchor` is start or end, `offset_days` is signed (negative = before); items left
-    out are deleted and names are unique across both anchors."""
+    """Replace the whole template: `anchor` is start, end or flight, `offset_days` is signed (negative = before); items
+    left out are deleted and names are unique across all anchors."""
     return await service.replace_template(request.items)
 
 
 @router.post("/trips/{trip_id}/checklist", response_model=ChecklistGenerated)
 async def generate_trip_checklist(trip_id: int, service: ChecklistServiceDep) -> ChecklistGenerated:
-    """Create one task per template item, due at its offset from the trip; items that already have a task are skipped."""
+    """Create one task per template item (per flight still to depart for `flight` items), due at its offset; items that
+    already have a task are skipped."""
     try:
         return await service.generate(trip_id)
     except TravelNotFoundError as exc:

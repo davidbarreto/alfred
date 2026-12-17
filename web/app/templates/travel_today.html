@@ -24,8 +24,8 @@
       <p class="text-xs text-gray-500">{{ item.local[:16].replace('T', ' ') }}{% if item.subtitle %} · {{ item.subtitle }}{% endif %}</p>
       <p class="text-sm text-[#378ADD]" id="countdown">{{ countdown }}</p>
       <p class="flex flex-wrap gap-3 text-xs">
-        {% for key in ['directions', 'map', 'drive', 'walk'] if item.links.get(key) %}
-        <a class="text-[#378ADD] hover:underline" href="{{ item.links[key] }}" target="_blank" rel="noopener">{{ {'directions': 'Transit', 'map': 'Map', 'drive': 'Drive', 'walk': 'Walk'}[key] }}</a>
+        {% for key in ['check_flight', 'directions', 'map', 'drive', 'walk'] if item.links.get(key) %}
+        <a class="text-[#378ADD] hover:underline" href="{{ item.links[key] }}" target="_blank" rel="noopener">{{ {'check_flight': 'Check flight', 'directions': 'Transit', 'map': 'Map', 'drive': 'Drive', 'walk': 'Walk'}[key] }}</a>
         {% endfor %}
       </p>
       {% else %}

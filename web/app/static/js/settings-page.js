@@ -81,9 +81,10 @@
   const SLUG = /^[a-z0-9_-]+$/;
   const OFFSET_LIMIT = 3650;
 
-  /** Checklist items in the order the API lists them: departure first, then by offset and name. */
+  /** Checklist items in the order the API lists them: by group, then by offset and name. */
+  const ANCHORS = ["start", "end", "flight"];
   function sortChecklist(items) {
-    return [...(items || [])].sort((a, b) => (a.anchor === b.anchor ? 0 : a.anchor === "start" ? -1 : 1)
+    return [...(items || [])].sort((a, b) => (ANCHORS.indexOf(a.anchor) - ANCHORS.indexOf(b.anchor))
       || a.offset_days - b.offset_days || a.name.localeCompare(b.name));
   }
   const loadedValue = (row) => {
@@ -156,9 +157,10 @@
   const itemTitle = (name) => name.replace(/[-_]/g, " ");
 
   function itemHint(anchor, offset) {
-    if (offset === 0) return `on the ${anchor} day`;
+    const flight = anchor === "flight";
+    if (offset === 0) return `on the ${flight ? "departure" : anchor} day`;
     const days = Math.abs(offset);
-    return `${days} day${days === 1 ? "" : "s"} ${offset > 0 ? "after" : "before"} the ${anchor}`;
+    return `${days} day${days === 1 ? "" : "s"} ${offset > 0 ? "after" : "before"} ${flight ? "departure" : `the ${anchor}`}`;
   }
 
   function checklistItem(item) {

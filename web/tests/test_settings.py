@@ -231,6 +231,10 @@ class TestSettingsPage:
         assert 'data-name="currency"' in start and 'value="-14"' in start and "14 days before the start" in start
         assert 'data-name="send-photos"' not in start
 
+    def test_checklist_offers_a_group_counted_from_each_flight(self, page):
+        assert 'data-checklist="flight"' in page.text and "Each flight" in page.text
+        assert '<option value="flight">' in page.text
+
     def test_travel_times_are_not_offered(self, page):
         assert "planning.travel_times" not in page.text
 

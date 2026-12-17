@@ -26,8 +26,8 @@
         {% if item.address %}<p class="text-xs text-gray-500">{{ item.address }}</p>{% endif %}
         {% if item.sleep_hint %}<p class="text-xs text-sky-700"><i class="ti ti-moon"></i> {{ item.sleep_hint }}</p>{% endif %}
         {% if item.transfer_label %}<p class="text-xs text-gray-500 pt-0.5">Getting there: {{ item.transfer_label }}</p>{% endif %}
-        {% set shown = link_labels | selectattr(0, 'in', item.links.keys()) | selectattr(0, 'in', ['directions', 'map']) | list %}
-        {% set rest = link_labels | selectattr(0, 'in', item.links.keys()) | rejectattr(0, 'in', ['directions', 'map']) | list %}
+        {% set shown = link_labels | selectattr(0, 'in', item.links.keys()) | selectattr(0, 'in', ['directions', 'check_flight', 'map']) | list %}
+        {% set rest = link_labels | selectattr(0, 'in', item.links.keys()) | rejectattr(0, 'in', ['directions', 'check_flight', 'map']) | list %}
         {% if shown or rest %}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pt-0.5">
           {% for key, label, icon in shown if item.links.get(key) %}<a class="text-[#378ADD] hover:underline" href="{{ item.links[key] }}" target="_blank" rel="noopener"><i class="ti {{ icon }}"></i> {{ label }}</a>{% endfor %}

@@ -4,7 +4,7 @@ from app.features.core.settings.metadata import setting
 from app.features.travel.checklist.template import SLUG_PATTERN, Anchor
 
 MAX_ITEMS = 50
-# Signed: negative = before the anchor date, 0 = the anchor day, positive = after it.
+# Signed: negative = before the anchor, 0 = the anchor day, positive = after it.
 _OFFSET_LIMIT = 3650
 
 
@@ -31,7 +31,7 @@ class ChecklistTemplateUpdate(BaseModel):
     items: list[ChecklistItemWrite] = setting(
         "Pre-trip checklist",
         "Each item becomes a task when you press \"Generate checklist\" on a trip, due its days from the trip's start "
-        "or end (negative = before).",
+        "or end (negative = before). Flight items become one task per flight, counted from its departure.",
         widget="checklist", key="checklist", group="Pre-trip checklist", default=..., max_length=MAX_ITEMS,
     )
 
@@ -40,7 +40,7 @@ class ChecklistTemplateUpdate(BaseModel):
         names = [item.name for item in self.items]
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
-            raise ValueError(f"names must be unique across both groups: {', '.join(duplicates)}")
+            raise ValueError(f"names must be unique across all groups: {', '.join(duplicates)}")
         return self
 
 

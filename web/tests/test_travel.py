@@ -324,6 +324,8 @@ class TestTripPage:
         assert "06:00" in html and "15:00" in html
         assert "Check flight" in html and "Cafes nearby" in html and "Luggage storage" in html
         assert "Ref ABC123" in html and "Grade 4/5" in html
+        legs = html[html.index('id="leg-'):]
+        assert 'href="https://www.google.com/search?q=flight+XX+12"' in legs
 
     def test_stay_card_links_to_the_places_map(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": _detail(), "/travel/places": [_place()]})

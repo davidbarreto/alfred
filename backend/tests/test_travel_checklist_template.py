@@ -28,9 +28,13 @@ class TestParseItems:
         })
         assert [i.slug for i in items] == ["early", "late", "b"]
 
-    def test_defaults_are_six_start_and_two_end(self):
-        assert [a for a, _, _ in DEFAULT_ITEMS].count("start") == 6
-        assert [a for a, _, _ in DEFAULT_ITEMS].count("end") == 2
+    def test_defaults_are_five_start_two_end_and_one_per_flight(self):
+        anchors = [a for a, _, _ in DEFAULT_ITEMS]
+        assert (anchors.count("start"), anchors.count("end"), anchors.count("flight")) == (5, 2, 1)
+
+    def test_flight_items_come_last(self):
+        items = parse_items({"travel.checklist.flight.check-in": "-1", "travel.checklist.end.b": "1"})
+        assert [i.anchor for i in items] == ["end", "flight"]
 
 
 class TestDueDate:

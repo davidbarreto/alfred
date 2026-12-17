@@ -99,12 +99,13 @@
 {% endmacro %}
 
 {% macro checklist_hint(anchor, offset) -%}
-{%- if offset == 0 %}on the {{ anchor }} day{% else %}{{ offset | abs }} day{{ '' if offset | abs == 1 else 's' }} {{ 'after' if offset > 0 else 'before' }} the {{ anchor }}{% endif -%}
+{%- set event = 'departure' if anchor == 'flight' else anchor -%}
+{%- if offset == 0 %}on the {{ event }} day{% else %}{{ offset | abs }} day{{ '' if offset | abs == 1 else 's' }} {{ 'after' if offset > 0 else 'before' }} {{ 'departure' if anchor == 'flight' else 'the ' ~ anchor }}{% endif -%}
 {%- endmacro %}
 
 {% macro checklist(row) %}
 <div class="w-full space-y-3" data-control-group aria-label="{{ row.label }}">
-  {% for anchor, heading in [('start', 'Around departure'), ('end', 'After the trip')] %}
+  {% for anchor, heading in [('start', 'Around departure'), ('end', 'After the trip'), ('flight', 'Each flight')] %}
   <div>
     <p class="text-xs font-medium text-gray-500 mb-1">{{ heading }}</p>
     <ul class="space-y-1" data-checklist="{{ anchor }}">
@@ -124,7 +125,7 @@
     <label class="space-y-1"><span class="block text-[11px] text-gray-500">New item</span>
       <input data-add-name placeholder="send photos" maxlength="60" class="input input-xs input-bordered w-40"></label>
     <label class="space-y-1"><span class="block text-[11px] text-gray-500">Counted from</span>
-      <select data-add-anchor class="select select-xs select-bordered"><option value="start">Trip start</option><option value="end">Trip end</option></select></label>
+      <select data-add-anchor class="select select-xs select-bordered"><option value="start">Trip start</option><option value="end">Trip end</option><option value="flight">Each flight</option></select></label>
     <label class="space-y-1"><span class="block text-[11px] text-gray-500">Days (negative = before)</span>
       <input data-add-offset type="number" min="-3650" max="3650" step="1" value="-7" class="input input-xs input-bordered w-20"></label>
     <button type="button" data-add class="btn btn-xs btn-outline">Add</button>

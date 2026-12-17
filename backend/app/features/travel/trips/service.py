@@ -130,7 +130,9 @@ class TripService:
                 SuitabilityLimits(settings.senior_age, settings.day_effort_limit),
             ),
         ]
-        if 0 <= (trip.start_date - today).days <= settings.checklist_nudge_days and await self._checklist.is_pending(trip.name):
+        if 0 <= (trip.start_date - today).days <= settings.checklist_nudge_days and await self._checklist.is_pending(
+            trip.name, has_flights=any(leg.mode == "flight" for leg in legs)
+        ):
             warnings.append(TripWarning(
                 kind="checklist_not_generated",
                 message="The pre-trip checklist has not been generated yet (the Generate checklist button below)",

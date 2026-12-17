@@ -37,6 +37,7 @@ def _value(field: dict, values: dict) -> Any:
     if field["widget"] == "checklist":
         return [
             {"anchor": item["anchor"], "name": item["name"], "offset_days": item["offset_days"]}
+            | ({"kinds": item["kinds"]} if item["anchor"] == "visit" else {})
             for item in values.get(field["field"]) or []
         ]
     if field.get("covers"):

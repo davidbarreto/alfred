@@ -131,7 +131,12 @@ class TripService:
             ),
         ]
         if 0 <= (trip.start_date - today).days <= settings.checklist_nudge_days and await self._checklist.is_pending(
-            trip.name, has_flights=any(leg.mode == "flight" for leg in legs)
+            trip.name,
+            has_flights=any(leg.mode == "flight" for leg in legs),
+            has_stays=bool(stays),
+            visit_kinds={
+                v.place.kind for v in all_visits if v.status == "planned" and v.visit_date and v.visit_date >= today
+            },
         ):
             warnings.append(TripWarning(
                 kind="checklist_not_generated",

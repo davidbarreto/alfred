@@ -82,7 +82,9 @@
   const OFFSET_LIMIT = 3650;
 
   /** Checklist items in the order the API lists them: by group, then by offset and name. */
-  const ANCHORS = ["start", "end", "flight"];
+  const ANCHORS = ["start", "end", "flight", "stay", "visit"];
+  const EVENTS = { flight: "departure", stay: "check-in", visit: "the visit" };
+  const splitKinds = (input) => input.value.split(",").map((kind) => kind.trim()).filter(Boolean);
   function sortChecklist(items) {
     return [...(items || [])].sort((a, b) => (ANCHORS.indexOf(a.anchor) - ANCHORS.indexOf(b.anchor))
       || a.offset_days - b.offset_days || a.name.localeCompare(b.name));
@@ -126,7 +128,12 @@
           if (offset.value === "" || !offset.checkValidity()) {
             return { error: `Days for "${itemTitle(li.dataset.name)}" must be a whole number from -${OFFSET_LIMIT} to ${OFFSET_LIMIT}.` };
           }
-          items.push({ anchor: li.dataset.anchor, name: li.dataset.name, offset_days: Number(offset.value) });
+          const item = { anchor: li.dataset.anchor, name: li.dataset.name, offset_days: Number(offset.value) };
+          if (item.anchor === "visit") {
+            item.kinds = splitKinds(li.querySelector("[data-item-kinds]"));
+            if (!item.kinds.length) return { error: `Pick at least one place kind for "${itemTitle(item.name)}".` };
+          }
+          items.push(item);
         }
         return { value: sortChecklist(items) };
       }
@@ -157,13 +164,25 @@
   const itemTitle = (name) => name.replace(/[-_]/g, " ");
 
   function itemHint(anchor, offset) {
-    const flight = anchor === "flight";
-    if (offset === 0) return `on the ${flight ? "departure" : anchor} day`;
+    const event = EVENTS[anchor] || `the ${anchor}`;
+    if (offset === 0) return anchor in EVENTS ? `on the day of ${event}` : `on the ${anchor} day`;
     const days = Math.abs(offset);
-    return `${days} day${days === 1 ? "" : "s"} ${offset > 0 ? "after" : "before"} ${flight ? "departure" : `the ${anchor}`}`;
+    return `${days} day${days === 1 ? "" : "s"} ${offset > 0 ? "after" : "before"} ${event}`;
   }
 
-  function checklistItem(item) {
+  /** The place kinds of a visit item: a copy of the add row's (still plain) chip input. */
+  function kindsInput(row, item) {
+    const input = document.createElement("input");
+    Object.assign(input.dataset, { tagInput: "", knownOnly: "", itemKinds: "", known: row.querySelector("[data-add-kinds]").dataset.known });
+    input.placeholder = "Place kind";
+    input.value = item.kinds.join(", ");
+    const box = document.createElement("div");
+    box.className = "w-full sm:pl-44";
+    box.append(input);
+    return box;
+  }
+
+  function checklistItem(row, item) {
     const li = document.createElement("li");
     li.className = "flex flex-wrap items-center gap-2";
     li.dataset.item = "";
@@ -188,6 +207,7 @@
     remove.setAttribute("aria-label", `Remove ${item.name}`);
     remove.innerHTML = '<i class="ti ti-x"></i>';
     li.append(title, offset, hint, remove);
+    if (item.anchor === "visit") li.append(kindsInput(row, item));
     return li;
   }
 
@@ -212,7 +232,9 @@
         break;
       case "checklist":
         row.querySelectorAll("[data-checklist]").forEach((list) => {
-          list.replaceChildren(...(value || []).filter((item) => item.anchor === list.dataset.checklist).map(checklistItem));
+          list.replaceChildren(...(value || []).filter((item) => item.anchor === list.dataset.checklist)
+            .map((item) => checklistItem(row, item)));
+          window.TagInput.init(list);
         });
         break;
       case "weekdays":
@@ -312,16 +334,28 @@
     const name = add.querySelector("[data-add-name]");
     const offset = add.querySelector("[data-add-offset]");
     const error = add.querySelector("[data-add-error]");
+    const kinds = add.querySelector("[data-add-kinds]");
+    add.querySelector("[data-add-anchor]").addEventListener("change", (event) => {
+      add.querySelector("[data-add-kinds-field]").classList.toggle("hidden", event.target.value !== "visit");
+    });
     function addItem() {
       const slug = name.value.trim().toLowerCase().replace(/\s+/g, "-");
       const taken = [...row.querySelectorAll("[data-item]")].map((li) => li.dataset.name);
       if (!SLUG.test(slug)) { error.textContent = "Use letters, digits, spaces, - or _."; return; }
       if (taken.includes(slug)) { error.textContent = "That item is already on the list."; return; }
       if (offset.value === "" || !offset.checkValidity()) { error.textContent = "Days must be a whole number."; return; }
-      error.textContent = "";
       const anchor = add.querySelector("[data-add-anchor]").value;
-      row.querySelector(`[data-checklist="${anchor}"]`).appendChild(checklistItem({ anchor, name: slug, offset_days: Number(offset.value) }));
+      const item = { anchor, name: slug, offset_days: Number(offset.value) };
+      if (anchor === "visit") {
+        item.kinds = splitKinds(kinds);
+        if (!item.kinds.length) { error.textContent = "Pick at least one place kind."; return; }
+      }
+      error.textContent = "";
+      const list = row.querySelector(`[data-checklist="${anchor}"]`);
+      list.appendChild(checklistItem(row, item));
+      window.TagInput.init(list);
       name.value = "";
+      if (anchor === "visit") kinds.value = "";
       refresh(row);
     }
     add.addEventListener("input", (event) => event.stopPropagation());

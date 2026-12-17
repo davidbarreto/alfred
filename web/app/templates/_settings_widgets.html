@@ -99,13 +99,13 @@
 {% endmacro %}
 
 {% macro checklist_hint(anchor, offset) -%}
-{%- set event = 'departure' if anchor == 'flight' else anchor -%}
-{%- if offset == 0 %}on the {{ event }} day{% else %}{{ offset | abs }} day{{ '' if offset | abs == 1 else 's' }} {{ 'after' if offset > 0 else 'before' }} {{ 'departure' if anchor == 'flight' else 'the ' ~ anchor }}{% endif -%}
+{%- set events = {'flight': 'departure', 'stay': 'check-in', 'visit': 'the visit'} -%}
+{%- if offset == 0 %}{{ 'on the day of ' ~ events[anchor] if anchor in events else 'on the ' ~ anchor ~ ' day' }}{% else %}{{ offset | abs }} day{{ '' if offset | abs == 1 else 's' }} {{ 'after' if offset > 0 else 'before' }} {{ events.get(anchor, 'the ' ~ anchor) }}{% endif -%}
 {%- endmacro %}
 
 {% macro checklist(row) %}
 <div class="w-full space-y-3" data-control-group aria-label="{{ row.label }}">
-  {% for anchor, heading in [('start', 'Around departure'), ('end', 'After the trip'), ('flight', 'Each flight')] %}
+  {% for anchor, heading in [('start', 'Around departure'), ('end', 'After the trip'), ('flight', 'Each flight'), ('stay', 'Each stay'), ('visit', 'Each planned visit')] %}
   <div>
     <p class="text-xs font-medium text-gray-500 mb-1">{{ heading }}</p>
     <ul class="space-y-1" data-checklist="{{ anchor }}">
@@ -116,6 +116,11 @@
                class="input input-xs input-bordered w-20" aria-label="Days for {{ item.name }}">
         <span class="text-xs text-gray-400" data-item-hint>{{ checklist_hint(anchor, item.offset_days) }}</span>
         <button type="button" data-item-remove class="btn btn-xs btn-ghost" aria-label="Remove {{ item.name }}"><i class="ti ti-x"></i></button>
+        {% if anchor == 'visit' %}
+        <div class="w-full sm:pl-44">
+          <input data-item-kinds data-tag-input data-known-only data-known='{{ checklist_kinds | list | tojson }}' placeholder="Place kind" value="{{ item.kinds | join(', ') }}">
+        </div>
+        {% endif %}
       </li>
       {% endfor %}
     </ul>
@@ -125,9 +130,11 @@
     <label class="space-y-1"><span class="block text-[11px] text-gray-500">New item</span>
       <input data-add-name placeholder="send photos" maxlength="60" class="input input-xs input-bordered w-40"></label>
     <label class="space-y-1"><span class="block text-[11px] text-gray-500">Counted from</span>
-      <select data-add-anchor class="select select-xs select-bordered"><option value="start">Trip start</option><option value="end">Trip end</option><option value="flight">Each flight</option></select></label>
+      <select data-add-anchor class="select select-xs select-bordered"><option value="start">Trip start</option><option value="end">Trip end</option><option value="flight">Each flight</option><option value="stay">Each stay</option><option value="visit">Each planned visit</option></select></label>
     <label class="space-y-1"><span class="block text-[11px] text-gray-500">Days (negative = before)</span>
       <input data-add-offset type="number" min="-3650" max="3650" step="1" value="-7" class="input input-xs input-bordered w-20"></label>
+    <div class="space-y-1 hidden" data-add-kinds-field><span class="block text-[11px] text-gray-500">Place kinds</span>
+      <input data-add-kinds data-tag-input data-known-only data-known='{{ checklist_kinds | list | tojson }}' placeholder="Place kind" class="w-56"></div>
     <button type="button" data-add class="btn btn-xs btn-outline">Add</button>
     <span data-add-error class="text-[11px] text-red-600"></span>
   </div>

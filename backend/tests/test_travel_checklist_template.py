@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.features.travel.checklist.template import ChecklistItem, DEFAULT_ITEMS, due_date, parse_items
+from app.features.travel.checklist.template import ANCHORS, ChecklistItem, DEFAULT_ITEMS, due_date, parse_items
 
 
 class TestParseItems:
@@ -28,9 +28,13 @@ class TestParseItems:
         })
         assert [i.slug for i in items] == ["early", "late", "b"]
 
-    def test_defaults_are_five_start_two_end_and_one_per_flight(self):
-        anchors = [a for a, _, _ in DEFAULT_ITEMS]
-        assert (anchors.count("start"), anchors.count("end"), anchors.count("flight")) == (5, 2, 1)
+    def test_defaults_cover_every_anchor(self):
+        anchors = [item.anchor for item in DEFAULT_ITEMS]
+        assert [anchors.count(a) for a in ANCHORS] == [5, 2, 1, 1, 2]
+
+    def test_defaults_survive_a_round_trip_through_their_stored_values(self):
+        stored = {item.key: item.value for item in DEFAULT_ITEMS}
+        assert sorted(parse_items(stored), key=lambda i: i.key) == sorted(DEFAULT_ITEMS, key=lambda i: i.key)
 
     def test_flight_items_come_last(self):
         items = parse_items({"travel.checklist.flight.check-in": "-1", "travel.checklist.end.b": "1"})

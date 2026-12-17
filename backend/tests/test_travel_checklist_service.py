@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
@@ -20,6 +20,10 @@ def service():
     svc._task_repo = AsyncMock()
     svc._legs = AsyncMock()
     svc._legs.get_legs.return_value = []
+    svc._stays = AsyncMock()
+    svc._stays.get_stays.return_value = []
+    svc._visits = AsyncMock()
+    svc._visits.get_visits.return_value = []
     svc._settings.get_value.return_value = "1"
     svc._settings.list_values.return_value = {}
     return svc
@@ -151,24 +155,24 @@ class TestIsPending:
     async def test_pending_when_the_template_has_items_and_no_task_exists(self, service):
         service._settings.list_values.return_value = {"travel.checklist.start.currency": "-14"}
         service._task_repo.get_tasks.return_value = []
-        assert await service.is_pending("Christmas 2026", has_flights=True) is True
+        assert await service.is_pending("Christmas 2026", True, False, set()) is True
 
     async def test_not_pending_once_a_task_for_the_trip_exists(self, service):
         service._settings.list_values.return_value = {"travel.checklist.start.currency": "-14"}
         existing = MagicMock()
         existing.title = "Currency (Christmas 2026)"
         service._task_repo.get_tasks.return_value = [existing]
-        assert await service.is_pending("Christmas 2026", has_flights=True) is False
+        assert await service.is_pending("Christmas 2026", True, False, set()) is False
 
     async def test_not_pending_with_an_empty_template(self, service):
-        assert await service.is_pending("Christmas 2026", has_flights=True) is False
+        assert await service.is_pending("Christmas 2026", True, False, set()) is False
         service._task_repo.get_tasks.assert_not_awaited()
 
     async def test_flight_items_alone_are_not_pending_without_flights(self, service):
         service._settings.list_values.return_value = {"travel.checklist.flight.online-check-in": "-1"}
-        assert await service.is_pending("Winter trip", has_flights=False) is False
+        assert await service.is_pending("Winter trip", False, False, set()) is False
         service._task_repo.get_tasks.return_value = []
-        assert await service.is_pending("Winter trip", has_flights=True) is True
+        assert await service.is_pending("Winter trip", True, False, set()) is True
 
 
 def _leg(departs: datetime, number: str | None = "XX 12", mode: str = "flight", carrier: str | None = "Example Air"):
@@ -234,3 +238,86 @@ class TestGenerateFlights:
 
         assert (await service.generate(1)).skipped == [existing.title]
         service._tasks.create_task.assert_not_awaited()
+
+
+    async def test_stay_and_visit_items_are_pending_only_with_something_to_apply_to(self, service):
+        service._settings.list_values.return_value = {
+            "travel.checklist.stay.hotel-check-in": "-1", "travel.checklist.visit.buy-tickets": "-14:museum",
+        }
+        service._task_repo.get_tasks.return_value = []
+        assert await service.is_pending("Winter trip", True, False, {"cafe"}) is False
+        assert await service.is_pending("Winter trip", False, True, set()) is True
+        assert await service.is_pending("Winter trip", False, False, {"museum"}) is True
+
+
+def _place(name: str, kind: str = "hotel"):
+    place = MagicMock(kind=kind)
+    place.name = name
+    return place
+
+
+def _visit(name: str, kind: str, day: date, at: time | None = None):
+    return MagicMock(place=_place(name, kind), visit_date=day, visit_time=at)
+
+
+@pytest.mark.usefixtures("utc_home")
+class TestGenerateStaysAndVisits:
+    async def test_one_task_per_stay_still_to_check_in(self, service):
+        _winter_trip(service)
+        service._settings.list_values.return_value = {"travel.checklist.stay.hotel-check-in": "-1"}
+        service._stays.get_stays.return_value = [
+            MagicMock(place=_place("Old Inn"), check_in_at=datetime(2030, 1, 10, 15, 0, tzinfo=timezone.utc)),
+            MagicMock(place=_place("Sea Hotel"), check_in_at=datetime(2030, 1, 15, 15, 0, tzinfo=timezone.utc)),
+        ]
+
+        result = await service.generate(1)
+
+        assert result.created == ["Hotel check in Sea Hotel (Winter trip)"]
+        assert service._tasks.create_task.await_args.args[0].deadline == datetime(2030, 1, 14, 15, 0)
+
+    async def test_visit_items_apply_to_planned_visits_of_their_kinds(self, service):
+        _winter_trip(service)
+        service._settings.list_values.return_value = {
+            "travel.checklist.visit.buy-tickets": "-2:museum,venue", "travel.checklist.visit.book-table": "0:restaurant",
+        }
+        service._visits.get_visits.return_value = [
+            _visit("City Museum", "museum", date(2030, 1, 18)),
+            _visit("Corner Cafe", "cafe", date(2030, 1, 18)),
+            _visit("Harbour Grill", "restaurant", date(2030, 1, 16), time(20, 0)),
+            _visit("Early Grill", "restaurant", date(2030, 1, 12), time(9, 0)),
+        ]
+
+        result = await service.generate(1)
+
+        deadlines = dict(zip(result.created, [c.args[0].deadline for c in service._tasks.create_task.await_args_list]))
+        assert deadlines == {
+            "Buy tickets City Museum (Winter trip)": datetime(2030, 1, 16, 23, 59),
+            "Book table Harbour Grill (Winter trip)": datetime(2030, 1, 16, 20, 0),
+        }
+        filters = service._visits.get_visits.await_args.args[0]
+        assert (filters.trip_id, filters.status, filters.date_from) == (1, "planned", date(2030, 1, 12))
+
+
+class TestVisitKinds:
+    async def test_kinds_are_stored_with_the_offset_and_read_back(self, service):
+        service._settings.list_values.side_effect = [{}, {"travel.checklist.visit.buy-tickets": "-14:museum,venue"}]
+
+        result = await service.replace_template(
+            [ChecklistItemWrite(anchor="visit", name="buy-tickets", offset_days=-14, kinds=["museum", "venue"])]
+        )
+
+        service._settings.set_value.assert_awaited_once_with("travel.checklist.visit.buy-tickets", "-14:museum,venue")
+        assert result.items[0].kinds == ["museum", "venue"]
+
+    async def test_a_stored_visit_item_without_a_known_kind_is_ignored(self, service):
+        service._settings.list_values.return_value = {"travel.checklist.visit.buy-tickets": "-14:castle"}
+        assert (await service.get_template()).items == []
+
+    @pytest.mark.parametrize("item", [
+        {"anchor": "visit", "name": "x", "offset_days": -1},
+        {"anchor": "visit", "name": "x", "offset_days": -1, "kinds": ["castle"]},
+        {"anchor": "stay", "name": "x", "offset_days": -1, "kinds": ["museum"]},
+    ])
+    def test_kinds_are_required_for_visits_only(self, item):
+        with pytest.raises(ValidationError):
+            ChecklistItemWrite(**item)

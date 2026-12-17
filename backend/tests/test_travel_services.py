@@ -268,7 +268,7 @@ class TestTripService:
         trips._checklist.is_pending.return_value = True
         detail = await trips.get_trip_detail(1)
         assert "checklist_not_generated" in [w.kind for w in detail.warnings]
-        trips._checklist.is_pending.assert_awaited_once_with("Example trip", has_flights=ANY)
+        trips._checklist.is_pending.assert_awaited_once_with("Example trip", has_flights=ANY, has_stays=ANY, visit_kinds=ANY)
 
     @freeze_time("2026-06-01 10:00:00")
     async def test_detail_does_not_check_the_checklist_far_ahead(self, trips):

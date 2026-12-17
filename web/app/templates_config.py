@@ -7,7 +7,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
 from app.shared.flags import country_flag, country_flag_of
-from app.shared.location_kinds import location_icon
+from app.shared.location_kinds import KINDS, location_icon
 
 _DIR = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(_DIR))
@@ -15,6 +15,7 @@ templates = Jinja2Templates(directory=str(_DIR))
 # (biggest-first breakdowns came out alphabetical): keep the order the route built.
 templates.env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 templates.env.globals["is_dev"] = get_settings().env.lower() not in ("production", "prod")
+templates.env.globals["checklist_kinds"] = KINDS
 # Cache-buster for the portal's stylesheets and scripts: browsers keep them across deploys unless the URL changes.
 # It is the newest mtime of any of them.
 templates.env.globals["static_version"] = int(

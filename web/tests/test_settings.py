@@ -235,6 +235,18 @@ class TestSettingsPage:
         assert 'data-checklist="flight"' in page.text and "Each flight" in page.text
         assert '<option value="flight">' in page.text
 
+    def test_checklist_offers_stay_and_visit_groups_with_place_kinds(self, page):
+        assert 'data-checklist="stay"' in page.text and "Each stay" in page.text
+        assert 'data-checklist="visit"' in page.text and "Each planned visit" in page.text
+        assert "data-add-kinds" in page.text and "museum" in page.text
+
+    def test_a_visit_item_keeps_its_place_kinds(self):
+        items = [{"anchor": "visit", "name": "buy-tickets", "title": "buy tickets", "offset_days": -14, "kinds": ["museum"]}]
+        values = {**VALUES, "/travel/checklist-template": {"items": items}}
+        assert _rows(build_sections(CATALOG, values))["travel.checklist"]["value"] == [
+            {"anchor": "visit", "name": "buy-tickets", "offset_days": -14, "kinds": ["museum"]},
+        ]
+
     def test_travel_times_are_not_offered(self, page):
         assert "planning.travel_times" not in page.text
 

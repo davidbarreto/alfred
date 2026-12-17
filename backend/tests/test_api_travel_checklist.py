@@ -31,7 +31,7 @@ def test_get_template(api):
         items=[ChecklistItemRead(anchor="start", name="currency", title="currency", offset_days=-14)]
     )
     assert client.get("/travel/checklist-template", headers=AUTH).json() == {
-        "items": [{"anchor": "start", "name": "currency", "title": "currency", "offset_days": -14}]
+        "items": [{"anchor": "start", "name": "currency", "title": "currency", "offset_days": -14, "kinds": []}]
     }
 
 

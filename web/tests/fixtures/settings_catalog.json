@@ -1360,7 +1360,7 @@
      "key": "travel.checklist",
      "field": "items",
      "label": "Pre-trip checklist",
-     "description": "Each item becomes a task when you press \"Generate checklist\" on a trip, due its days from the trip's start or end (negative = before). Flight items become one task per flight, counted from its departure.",
+     "description": "Each item becomes a task when you press \"Generate checklist\" on a trip, due its days from the trip's start or end (negative = before). Flight, stay and visit items become one task each, counted from the departure, check-in or visit; visit items only for their place kinds.",
      "widget": "checklist",
      "type": "array",
      "options": null,

@@ -451,7 +451,7 @@ class TestIdeaCommand:
         result = await self._run("list", {"status": "all"}, services)
         assert result["count"] == 1
         row = result["ideas"][0]
-        assert row["latest_price_eur"] == D("250") and row["target_met"] is True and row["cities"] == ["Seville (Spain)"]
+        assert row["latest_price_eur"] == "250" and row["target_met"] is True and row["cities"] == ["Seville (Spain)"]
         assert services.ideas.get_ideas.await_args.args[0].status == "all"
 
     async def test_a_link_can_belong_to_an_idea(self, services):

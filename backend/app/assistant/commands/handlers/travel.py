@@ -579,15 +579,17 @@ _IDEA_RENAMED = {"target_price": "target_price_eur", "budget": "budget_eur", "es
 
 
 def _idea_summary(idea: IdeaRead) -> dict[str, Any]:
-    figures = idea.figures
-    when = f"{idea.window_start} to {idea.window_end}" if idea.window_start else " ".join(str(x) for x in (idea.season, idea.year) if x) or None
+    # JSON mode: the command result is stored in a JSON column, which takes no Decimal or date.
+    data = idea.model_dump(mode="json")
+    latest = (data["figures"] or {}).get("latest")
+    when = f"{data['window_start']} to {data['window_end']}" if idea.window_start else " ".join(str(x) for x in (idea.season, idea.year) if x) or None
     return {
         "id": idea.id, "title": idea.title, "status": idea.status, "strategy": idea.strategy, "when": when,
         "cities": [f"{c.name} ({c.country.name})" for c in idea.cities], "region": idea.region,
-        "budget_eur": idea.budget_eur, "estimated_cost_eur": idea.estimated_cost_eur, "estimated_on": idea.estimated_on,
-        "target_price_eur": idea.target_price_eur, "target_discount_pct": idea.target_discount_pct,
-        "latest_price_eur": figures.latest.total_eur if figures and figures.latest else None,
-        "target_met": figures.target_met if figures else None, "trip_id": idea.trip_id, "tags": idea.tags,
+        "budget_eur": data["budget_eur"], "estimated_cost_eur": data["estimated_cost_eur"], "estimated_on": data["estimated_on"],
+        "target_price_eur": data["target_price_eur"], "target_discount_pct": idea.target_discount_pct,
+        "latest_price_eur": latest["total_eur"] if latest else None,
+        "target_met": idea.figures.target_met if idea.figures else None, "trip_id": idea.trip_id, "tags": idea.tags,
     }
 
 
@@ -701,7 +703,7 @@ async def _idea(command: str, arguments: dict[str, Any], services: TravelService
         if _text(arguments, "city"):
             fields["city_id"] = await _find_city(services, _text(arguments, "city"), None)
         price = await services.ideas.add_price(idea_id, build_model(PriceCreate, **fields))
-        return {"id": price.id, "message": f"Price {price.total_eur} EUR logged on idea {idea_id}", "total_eur": price.total_eur}
+        return {"id": price.id, "message": f"Price {price.total_eur} EUR logged on idea {idea_id}", "total_eur": str(price.total_eur)}
 
     if command == "prices":
         found = await services.ideas.get_prices(require_int(arguments, "id"))

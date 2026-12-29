@@ -7026,7 +7026,7 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const items = pm.response.json().items;",
-              "pm.test('Seeded defaults are anchored and signed', () => { pm.expect(items.length).to.be.above(0); pm.expect(items.every(i => ['start','end'].includes(i.anchor))).to.eql(true); });",
+              "pm.test('Seeded defaults are anchored and signed', () => { pm.expect(items.length).to.be.above(0); pm.expect(items.every(i => ['start','end','flight','stay','visit'].includes(i.anchor))).to.eql(true); });",
               "pm.collectionVariables.set('checklist_original', JSON.stringify(items.map(i => ({ anchor: i.anchor, name: i.name, offset_days: i.offset_days, kinds: i.kinds }))));"
             ],
             "type": "text/javascript"
@@ -7311,7 +7311,7 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const original = JSON.parse(pm.collectionVariables.get('checklist_original'));",
-              "pm.test('The template is back to what it was', () => pm.expect(pm.response.json().items.map(i => ({ anchor: i.anchor, name: i.name, offset_days: i.offset_days }))).to.eql(original));"
+              "pm.test('The template is back to what it was', () => pm.expect(pm.response.json().items.map(i => ({ anchor: i.anchor, name: i.name, offset_days: i.offset_days, kinds: i.kinds }))).to.eql(original));"
             ],
             "type": "text/javascript"
           }

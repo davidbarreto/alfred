@@ -1,4 +1,6 @@
+import json
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -9,6 +11,7 @@ from travel_city_helpers import city_ref
 from app.features.travel.transaction_links.schemas import ApplyTripTagsItem, ApplyTripTagsResult
 from app.assistant.commands.handlers.travel import TravelServices, handle_travel
 from app.features.travel.errors import TravelConflictError, TravelNotFoundError
+from app.features.travel.ideas.schemas import IdeaRead, PriceFigures, PriceRead
 from app.features.travel.trips.forecast import CityForecast, ForecastDay, TripForecast
 from app.features.travel.legs.schemas import LegCreate, LegRead, LegUpdate
 from app.features.travel.places.schemas import TravelPlaceCreate, TravelPlaceRead
@@ -67,7 +70,7 @@ def services():
     s = TravelServices(
         trips=AsyncMock(), legs=AsyncMock(), stays=AsyncMock(), travelers=AsyncMock(), places=AsyncMock(), visits=AsyncMock(),
         links=AsyncMock(), default_tags=AsyncMock(), recap=AsyncMock(), forecast=AsyncMock(), base_places=AsyncMock(), cities=AsyncMock(),
-        insights=AsyncMock(), snooze=AsyncMock(),
+        insights=AsyncMock(), snooze=AsyncMock(), ideas=AsyncMock(),
     )
     s.base_places.find.return_value = None
     s.cities.get_cities.return_value = []
@@ -726,3 +729,34 @@ class TestTravelers:
         services.links.get_trip_costs.return_value = None
         result = await run("travel_trip", "get", {"trip": "1"}, services)
         assert result["people"][0]["label"] == "child"
+
+
+class TestIdeaResultsAreJson:
+    """The command result is stored in a JSON column: a Decimal or a date in it is a 500."""
+
+    def _idea(self):
+        price = PriceRead(
+            id=4, idea_id=1, observed_on=date(2031, 1, 2), depart_date=None, return_date=None, city_id=None,
+            flights_eur=Decimal("80"), stay_eur=None, other_eur=None, total_eur=Decimal("80.00"), source="web", url=None,
+            note=None, created_at=NOW,
+        )
+        return IdeaRead(
+            id=1, title="Example idea", status="idea", dropped_reason=None, region=None, cities=[], window_start=date(2031, 3, 1),
+            window_end=date(2031, 3, 9), nights_min=None, nights_max=None, season=None, year=None, strategy="plan",
+            target_price_eur=Decimal("100.00"), target_discount_pct=None, travelers=None, budget_eur=Decimal("200.00"),
+            estimated_cost_eur=Decimal("150.00"), estimate_breakdown=None, estimated_on=date(2031, 1, 1), notes=None,
+            source="advisor", trip_id=None, tags=[], airports=None, max_flight_hours=None, direct_only=None, likes=None,
+            dislikes=None, profile_notes=None, created_at=NOW, updated_at=NOW,
+            figures=PriceFigures(count=1, latest=price, target_met=True),
+        )
+
+    async def test_list(self, services):
+        services.ideas.get_ideas.return_value = [self._idea()]
+        result = await run("travel_idea", "list", {"status": "all"}, services)
+        summary = json.loads(json.dumps(result))["ideas"][0]
+        assert (summary["budget_eur"], summary["latest_price_eur"], summary["estimated_on"]) == ("200.00", "80.00", "2031-01-01")
+
+    async def test_price(self, services):
+        services.ideas.add_price.return_value = self._idea().figures.latest
+        result = await run("travel_idea", "price", {"id": "1", "flights": "80"}, services)
+        assert json.loads(json.dumps(result))["total_eur"] == "80.00"

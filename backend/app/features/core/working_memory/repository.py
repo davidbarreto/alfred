@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.core.working_memory.keys import MARKER_PREFIXES
 from app.features.core.working_memory.schemas import WorkingMemoryCreate, WorkingMemoryFilters
 from app.features.core.working_memory.tables import WorkingMemory
 
@@ -35,6 +36,10 @@ class WorkingMemoryRepository:
             query = query.where(WorkingMemory.key.ilike(f"%{filters.key_contains}%"))
         if filters.key_prefix:
             query = query.where(WorkingMemory.key.like(f"{filters.key_prefix}:%"))
+        if filters.exclude_markers:
+            query = query.where(
+                *(~WorkingMemory.key.startswith(f"{prefix}:", autoescape=True) for prefix in MARKER_PREFIXES)
+            )
         if filters.session_id is not None:
             query = query.where(WorkingMemory.session_id == filters.session_id)
         query = query.order_by(

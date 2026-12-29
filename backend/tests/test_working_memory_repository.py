@@ -1,5 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.core.working_memory.repository import WorkingMemoryRepository
@@ -95,3 +97,24 @@ class TestList:
 
         sql = _compiled(session.execute.call_args[0][0])
         assert "session_id = 5" in sql
+
+    @pytest.mark.parametrize("prefix", ["reminder", "task_escalation_snooze", "calendar_notif", "birthday_notif"])
+    async def test_exclude_markers_leaves_out_every_marker_kind(self, prefix):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+        repo = WorkingMemoryRepository(session)
+
+        await repo.list(WorkingMemoryFilters(exclude_markers=True))
+
+        sql = str(session.execute.call_args[0][0].compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+        escaped = prefix.replace("_", "/_")
+        assert f"key NOT LIKE '{escaped}:' || '%%' ESCAPE '/'" in sql
+
+    async def test_markers_are_listed_by_default(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+        repo = WorkingMemoryRepository(session)
+
+        await repo.list(WorkingMemoryFilters())
+
+        assert "LIKE" not in _compiled(session.execute.call_args[0][0])

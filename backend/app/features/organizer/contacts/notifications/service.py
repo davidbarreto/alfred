@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.core.reminders.schemas import ReminderDigest
+from app.features.core.working_memory.keys import BIRTHDAY_NOTIFICATION_MARKER
 from app.features.core.working_memory.repository import WorkingMemoryRepository
 from app.features.core.working_memory.schemas import WorkingMemoryCreate, WorkingMemoryFilters
 from app.features.organizer.contacts.notification_settings.service import ContactBirthdaySettingsService
@@ -42,7 +43,7 @@ class ContactBirthdayNotificationService:
                 threshold = next_birthday - parse_offset(offset)
                 if threshold != today:
                     continue
-                dedup_key = f"birthday_notif:{contact.id}:{offset}:{next_birthday.isoformat()}"
+                dedup_key = f"{BIRTHDAY_NOTIFICATION_MARKER}:{contact.id}:{offset}:{next_birthday.isoformat()}"
                 if await self._already_sent(dedup_key):
                     continue
                 lines.append(_format_line(contact.name, next_birthday, today))

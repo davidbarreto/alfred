@@ -105,11 +105,10 @@ def _build_system_prompt(
         )
         parts.append(f"## Recent conversations\n{lines}")
 
-    visible_memories = [wm for wm in (working_memories or []) if not wm.key.startswith("reminder:")]
-    if visible_memories:
-        lines = "\n".join(f"- {wm.key}: {wm.value}" for wm in visible_memories)
+    if working_memories:
+        lines = "\n".join(f"- {wm.key}: {wm.value}" for wm in working_memories)
         section = f"## Active context\n{lines}"
-        pending_wm = next((wm for wm in visible_memories if wm.key == _LANGUAGE_PENDING_KEY), None)
+        pending_wm = next((wm for wm in working_memories if wm.key == _LANGUAGE_PENDING_KEY), None)
         if pending_wm:
             try:
                 pending_data = json.loads(pending_wm.value)
@@ -372,7 +371,7 @@ class ChatService:
         current_message = messages[-1]
         history = _to_message_dicts(messages[:-1])
 
-        working_memories = await self._working_memory_service.list(WorkingMemoryFilters(expired="active"))
+        working_memories = await self._working_memory_service.list(WorkingMemoryFilters(expired="active", exclude_markers=True))
         logger.debug("Chat: %d active working memory entries loaded", len(working_memories))
 
         language_session: LearningSession | None = None
@@ -506,7 +505,7 @@ class ChatService:
         current_message = messages[-1]
         history = _to_message_dicts(messages[:-1])
 
-        working_memories = await self._working_memory_service.list(WorkingMemoryFilters(expired="active"))
+        working_memories = await self._working_memory_service.list(WorkingMemoryFilters(expired="active", exclude_markers=True))
 
         language_session: LearningSession | None = None
         production_section: str | None = None

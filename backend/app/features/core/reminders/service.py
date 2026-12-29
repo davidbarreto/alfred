@@ -12,6 +12,7 @@ from app.features.core.overload.service import OverloadService
 from app.features.core.reminders import escalation
 from app.features.core.reminders.schemas import ReminderDigest, ReminderSettingsRead, StudyReminderItem
 from app.features.core.reminders.settings_service import ReminderSettingsService
+from app.features.core.working_memory.keys import REMINDER_MARKER, TASK_SNOOZE_MARKER
 from app.features.core.working_memory.repository import WorkingMemoryRepository
 from app.features.core.working_memory.schemas import WorkingMemoryCreate, WorkingMemoryFilters
 from app.features.core.working_memory.service import WorkingMemoryService
@@ -97,7 +98,7 @@ def _overload_header(snapshot: OverloadSnapshot) -> str:
 
 
 def undated_escalation_snooze_key(task_id: int) -> str:
-    return f"task_escalation_snooze:{task_id}"
+    return f"{TASK_SNOOZE_MARKER}:{task_id}"
 
 
 async def snooze_undated_escalation(
@@ -335,7 +336,7 @@ class ReminderService:
         return bool(existing)
 
     async def _already_reminded(self, kind: str, entity_id: int, today) -> bool:
-        key = f"reminder:{kind}:{entity_id}:{today.isoformat()}"
+        key = f"{REMINDER_MARKER}:{kind}:{entity_id}:{today.isoformat()}"
         existing = await self._working_memory_repo.list(
             WorkingMemoryFilters(key=key, expired="active", limit=1)
         )
@@ -344,7 +345,7 @@ class ReminderService:
     async def _mark_reminded(self, kind: str, entity_id: int, today, ttl: timedelta) -> None:
         # Upsert: the key is unique and expired rows linger, so re-reminding the same
         # entity later the same day must refresh expires_at instead of failing the insert.
-        key = f"reminder:{kind}:{entity_id}:{today.isoformat()}"
+        key = f"{REMINDER_MARKER}:{kind}:{entity_id}:{today.isoformat()}"
         await self._working_memory_repo.upsert(
             WorkingMemoryCreate(key=key, value="reminded", expires_at=datetime.now(timezone.utc) + ttl)
         )

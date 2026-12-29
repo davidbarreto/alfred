@@ -424,20 +424,6 @@ class TestBuildSystemPromptWorkingMemory:
         prompt = _build_system_prompt([])
         assert "Active context" not in prompt
 
-    def test_excludes_reminder_dedup_markers(self):
-        wm = _make_wm("reminder:task:42:2026-07-11", "reminded")
-        prompt = _build_system_prompt([], working_memories=[wm])
-        assert "Active context" not in prompt
-        assert "reminder:" not in prompt
-
-    def test_reminder_marker_does_not_hide_other_entries(self):
-        reminder_wm = _make_wm("reminder:task:42:2026-07-11", "reminded")
-        travel_wm = _make_wm("travel_context", "Belgium next week")
-        prompt = _build_system_prompt([], working_memories=[reminder_wm, travel_wm])
-        assert "Active context" in prompt
-        assert "travel_context" in prompt
-        assert "reminder:" not in prompt
-
     def test_includes_practice_hint_for_language_practice_without_session(self):
         wm = _make_wm("language:pending", '{"mode": "practice", "chunk_id": 1, "text": "fazer questão de"}')
         prompt = _build_system_prompt([], working_memories=[wm])
@@ -491,6 +477,18 @@ class TestChatServiceWorkingMemory:
         message_service.list.return_value = [_make_message("hi")]
         await service.chat(ChatRequest(session_id=1))
         service._working_memory_service.list.assert_called_once()
+
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_asks_for_context_without_internal_markers(self, stream):
+        service, _, _, message_service, _ = _make_service()
+        message_service.list.return_value = [_make_message("hi")]
+        if stream:
+            async for _event in service.stream_chat(ChatRequest(session_id=1)):
+                pass
+        else:
+            await service.chat(ChatRequest(session_id=1))
+        filters = service._working_memory_service.list.call_args.args[0]
+        assert (filters.expired, filters.exclude_markers) == ("active", True)
 
     async def test_working_memory_appears_in_system_prompt(self):
         service, llm_provider, _, message_service, _ = _make_service()

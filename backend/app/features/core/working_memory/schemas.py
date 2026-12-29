@@ -35,6 +35,7 @@ class WorkingMemoryFilters:
         key_prefix: Annotated[Optional[str], Query()] = None,
         session_id: Annotated[Optional[int], Query()] = None,
         expired: Annotated[WorkingMemoryExpiredFilter, Query()] = "all",
+        exclude_markers: Annotated[bool, Query()] = False,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> None:
@@ -43,6 +44,7 @@ class WorkingMemoryFilters:
         self.key_prefix = key_prefix
         self.session_id = session_id
         self.expired = expired
+        self.exclude_markers = exclude_markers
         self.limit = limit
         self.offset = offset
 
@@ -53,5 +55,5 @@ class WorkingMemoryFilters:
         return (
             f"WorkingMemoryFilters(key={self.key!r}, key_contains={self.key_contains!r}, "
             f"key_prefix={self.key_prefix!r}, session_id={self.session_id!r}, "
-            f"expired={self.expired!r}, limit={self.limit}, offset={self.offset})"
+            f"expired={self.expired!r}, exclude_markers={self.exclude_markers!r}, limit={self.limit}, offset={self.offset})"
         )

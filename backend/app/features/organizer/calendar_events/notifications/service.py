@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.core.reminders.schemas import ReminderDigest
+from app.features.core.working_memory.keys import CALENDAR_NOTIFICATION_MARKER
 from app.features.core.working_memory.repository import WorkingMemoryRepository
 from app.features.core.working_memory.schemas import WorkingMemoryCreate, WorkingMemoryFilters
 from app.features.organizer.calendar_events.notification_settings.service import (
@@ -65,7 +66,7 @@ class CalendarNotificationService:
                 target = event.start_datetime - parse_offset(offset)
                 if not (target <= now < target + _MATCH_WINDOW):
                     continue
-                dedup_key = f"calendar_notif:{event.id}:{profile}:{offset}:{event.start_datetime.isoformat()}"
+                dedup_key = f"{CALENDAR_NOTIFICATION_MARKER}:{event.id}:{profile}:{offset}:{event.start_datetime.isoformat()}"
                 if await self._already_sent(dedup_key):
                     continue
                 lines.append(_format_line(event, offset))

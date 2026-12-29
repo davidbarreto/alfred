@@ -1,8 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, TypeVar
 
 from fastapi import HTTPException, status
 from pydantic import BaseModel, ValidationError
+
+from app.shared.utils.timezone import local_timezone
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -71,6 +73,28 @@ def parse_int(value: Any, name: str) -> int | None:
         return int(str(value).strip())
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{name} must be a whole number, got {value!r}")
+
+
+def parse_expiry(arguments: dict[str, Any], *, max_days: int) -> datetime | None:
+    """When an item stops counting, from `expires_days` or `expires_at`; None when neither gives a date."""
+    days = parse_int(arguments.get("expires_days"), "expires_days")
+    raw = str(arguments.get("expires_at") or "").strip()
+    if days is not None:
+        if raw:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give expires_at or expires_days, not both")
+        if not 1 <= days <= max_days:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"expires_days must be between 1 and {max_days}")
+        return datetime.now(timezone.utc) + timedelta(days=days)
+    if not raw or raw.lower() == "none":
+        return None
+    try:
+        if len(raw) == len("YYYY-MM-DD"):
+            next_day = date.fromisoformat(raw) + timedelta(days=1)
+            return datetime.combine(next_day, time.min, tzinfo=local_timezone())
+        moment = datetime.fromisoformat(raw)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"expires_at must be an ISO date or date-time, got {raw!r}")
+    return moment if moment.tzinfo else moment.replace(tzinfo=local_timezone())
 
 
 def parse_ids(value: str | None) -> list[int]:

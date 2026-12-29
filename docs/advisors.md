@@ -19,7 +19,10 @@ An advisor is a Claude skill that coaches one domain (guitar practice, finance, 
 | Code acts on it (thresholds, cadences, defaults, toggles) | **Settings** (`core.settings`, `/settings`) |
 | Only an LLM reads it (facts about the user's life, preferences, constraints) | **Memory**, with the domain's `topic` |
 | A record of one session (a review, a decision and why) | **Notes**, tagged `<domain>-review` |
+| What matters to the user right now | **Focus** (`alfred_focus`): read it at the start of a session |
 | Structured objects with their own logic | **Domain tables** |
+
+The general rule for every store, with examples: [modules/memory.md](modules/memory.md).
 
 `planning.conventions` stays a setting although only an LLM reads it: it comes back with every day plan, which suits standing scheduling rules.
 

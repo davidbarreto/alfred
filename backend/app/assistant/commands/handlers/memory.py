@@ -1,10 +1,9 @@
 import logging
-from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import build_model, parse_bool, parse_int, require_int
+from app.assistant.commands.handlers._utils import build_model, parse_bool, parse_expiry, require_int
 from app.features.core.chat_settings.schemas import (
     DEFAULT_MEMORY_DEDUP_THRESHOLD,
     DEFAULT_MEMORY_IMPORTANCE_BUMP,
@@ -14,7 +13,6 @@ from app.features.core.chat_settings.schemas import (
 from app.features.core.chat_settings.service import ChatSettingsService
 from app.features.core.memories.schemas import MemoryCreate, MemoryFilters, MemoryUpdate
 from app.features.core.memories.service import MemoryService
-from app.shared.utils.timezone import local_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -33,35 +31,13 @@ def _content(arguments: dict[str, Any]) -> str:
     return content
 
 
-def _expiry(arguments: dict[str, Any]) -> datetime | None:
-    """When the memory stops counting, from `expires_days` or `expires_at`; None when neither gives a date."""
-    days = parse_int(arguments.get("expires_days"), "expires_days")
-    raw = str(arguments.get("expires_at") or "").strip()
-    if days is not None:
-        if raw:
-            raise _bad_request("Give expires_at or expires_days, not both")
-        if not 1 <= days <= _MAX_EXPIRES_DAYS:
-            raise _bad_request(f"expires_days must be between 1 and {_MAX_EXPIRES_DAYS}")
-        return datetime.now(timezone.utc) + timedelta(days=days)
-    if not raw or raw.lower() == "none":
-        return None
-    try:
-        if len(raw) == len("YYYY-MM-DD"):
-            next_day = date.fromisoformat(raw) + timedelta(days=1)
-            return datetime.combine(next_day, time.min, tzinfo=local_timezone())
-        moment = datetime.fromisoformat(raw)
-    except ValueError:
-        raise _bad_request(f"expires_at must be an ISO date or date-time, got {raw!r}")
-    return moment if moment.tzinfo else moment.replace(tzinfo=local_timezone())
-
-
 def _changes(arguments: dict[str, Any]) -> MemoryUpdate:
     fields: dict[str, Any] = {key: arguments[key] for key in _UPDATE_FIELDS if key in arguments}
     if "content" in fields:
         fields["content"] = _content(arguments)
     if "active" in arguments:
         fields["active"] = parse_bool(arguments["active"], "active")
-    expires_at = _expiry(arguments)
+    expires_at = parse_expiry(arguments, max_days=_MAX_EXPIRES_DAYS)
     if expires_at is not None or str(arguments.get("expires_at", "")).strip().lower() == "none":
         fields["expires_at"] = expires_at
     if not fields:
@@ -116,7 +92,7 @@ async def handle_memory(
             category=arguments.get("category"),
             content=_content(arguments),
             topic=arguments.get("topic"),
-            expires_at=_expiry(arguments),
+            expires_at=parse_expiry(arguments, max_days=_MAX_EXPIRES_DAYS),
             **({"importance": arguments["importance"]} if "importance" in arguments else {}),
         )
         tuning = await chat_settings.get() if chat_settings is not None else None

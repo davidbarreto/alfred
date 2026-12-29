@@ -14,13 +14,14 @@ from starlette.types import Receive, Scope, Send
 from app.backend_client import execute_command, get_catalog
 from app.catalog import Catalog, build_tools, resolve_call
 from app.config import get_settings
+from app.instructions import INSTRUCTIONS
 from app.oauth.routes import routes as oauth_routes
 from app.oauth.routes import store as oauth_store
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-mcp_server = Server("alfred")
+mcp_server = Server("alfred", instructions=INSTRUCTIONS)
 
 _catalog: Catalog = {}
 _tools: list[types.Tool] = []

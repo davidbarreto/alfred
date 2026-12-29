@@ -507,6 +507,13 @@ _MEMORY_ADD_DETAILS = (
     "(update it when the fact changed)."
 )
 
+_FOCUS_SET_DETAILS = (
+    "name: one word for the slot (week, trip, mode); setting it again replaces the item. content: one or two short "
+    "sentences, at most 300 characters. An end is required, at most 31 days away: expires_days (from now) or expires_at "
+    "(ISO date or date-time, local; a bare date lasts through that day), not both. Keep about three items at most. "
+    "A lasting fact is a memory, a longer text is a note."
+)
+
 
 COMMAND_DEFINITIONS = {
     "task": {
@@ -1669,9 +1676,33 @@ COMMAND_DEFINITIONS = {
             "arg_keys": ["id"],
         },
     },
+    "focus": {
+        "set": {
+            "description": "Set what the user is focused on for now; it goes into every chat reply until it expires",
+            "details": _FOCUS_SET_DETAILS,
+            "aliases": ["/focusset"],
+            "flags": {"--expires_at": "expires_at", "--expires_days": "expires_days"},
+            "requires_args": True,
+            "arg_keys": ["name", "content"],
+        },
+        "list": {
+            "description": "List the user's current focus items",
+            "details": "Read it before planning or advising. For a recommendation of what to do next, use assistant focus.",
+            "aliases": ["/focuslist"],
+            "flags": {},
+        },
+        "clear": {
+            "description": "Clear a focus item by name before it expires",
+            "aliases": ["/focusclear"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["name"],
+        },
+    },
     "working_memory": {
         "list": {
             "description": "List active working-memory context items, optionally filtered by key substring",
+            "details": "Read-only: other features keep their own state here. To record what the user is focused on, use the focus command.",
             "aliases": ["/workingmemorylist", "/wmlist"],
             "flags": {"--query": "query", "--expired": "expired"},
         },

@@ -102,6 +102,8 @@ async def _resolve_working_memory(items: list[dict]) -> list[dict]:
     for item in items:
         if item["key"].startswith("reminder:"):
             await _describe_reminder(item)
+        elif item["key"].startswith("focus:"):
+            item["display_meta"] = item["key"].removeprefix("focus:")
     return items
 
 

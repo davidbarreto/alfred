@@ -520,6 +520,20 @@ class TestWorkingMemoryPage:
         assert "Task: Pay rent" in resp.text
         assert "reminded 2026-07-11" in resp.text
 
+    def test_shows_the_name_of_a_focus(self, client, mock_api):
+        async def fake_get(path, params=None):
+            if params.get("expired") == "all":
+                return []
+            return [_wm(id=1, key="focus:trip", value="Packing first")]
+
+        mock_api["get"].side_effect = fake_get
+
+        resp = client.get("/insights/working-memory")
+
+        assert resp.status_code == 200
+        assert "Packing first" in resp.text
+        assert ">trip</span>" in resp.text
+
     def test_shows_next_link_when_more_than_a_page(self, client, mock_api):
         async def fake_get(path, params=None):
             if params.get("expired") == "all":

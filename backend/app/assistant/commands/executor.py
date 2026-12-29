@@ -18,6 +18,7 @@ from app.assistant.commands.handlers.event import handle_event
 from app.assistant.commands.handlers.finance import handle_finance
 from app.assistant.commands.handlers.finance_health import HEALTH_COMMANDS, handle_finance_health
 from app.assistant.commands.handlers.finance_planning import PLANNING_COMMANDS, handle_finance_planning
+from app.assistant.commands.handlers.focus import handle_focus
 from app.assistant.commands.handlers.grammar_scope import handle_grammar_scope
 from app.assistant.commands.handlers.help import handle_help
 from app.assistant.commands.handlers.interview import handle_interview
@@ -300,12 +301,14 @@ async def execute(
             chat_settings=ChatSettingsService(session) if session is not None else None,
         )
 
-    if cmd_type == "working_memory":
+    if cmd_type in ("working_memory", "focus"):
         if working_memory_service is None:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Working memory service not available",
             )
+        if cmd_type == "focus":
+            return await handle_focus(command, arguments, working_memory_service)
         return await handle_working_memory(command, arguments, working_memory_service)
 
     if cmd_type == "track":

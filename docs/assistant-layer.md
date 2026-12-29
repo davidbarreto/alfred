@@ -55,9 +55,13 @@ The masked text is used only for the embedding; the shortlist LLM, extraction an
 
 `POST /commands/intent-test` (`text` or up to 50 `texts`, `limit` default 10, optional `expect` intent) scores a phrase against **every** example with no threshold, using the same provider and search as `detect_intent` (`score_all_examples`). Read-only: no LLM call, nothing executed, the text is never logged above DEBUG. Each result has the `outcome` (`command` at or above `intent_threshold`, `shortlist` between the floor and the threshold, else `no_command`), both thresholds, the top `limit` ranked `matches`, `by_intent` (best example of each intent with its rank in the full ranking, so a near miss shows) and, with `expect`, that intent's best score, rank and gap to the winner (an unknown `expect` is a 400 listing the valid intents). Code: `intents/intent_test_service.py`. Surfaces: the portal page `/insights/intents` (linked from Insights and from the Intent detection group in `/settings`; a GET form, one phrase per line) and the MCP command `assistant intent_test` (one phrase per call, `--limit`, `--expect`; not in the Telegram menu). Each result also has `original_top`, and `masked_text` / `masked_top` when a contact name was masked (the ranking shown is the masked one only when the original misses the threshold, as in detection). Workflow: test the phrase, add examples to `intent_examples.py`, redeploy, test again.
 
-## Memory
+## Memory and focus
+
+Which store to use, with examples: [modules/memory.md](modules/memory.md).
 
 `memory` (`list`, `search`, `add`, `update`, `forget`; MCP `alfred_memory`) is how Claude and the advisor skills save facts about the user. `add` goes through `MemoryService.upsert`, so a near-duplicate is reinforced (the reply's `created` says which); `forget` sets `active=false` and never deletes. `list` and `search` show active memories unless `active=false`, filter by `topic`, and `search` takes `semantic=true`. The resolver leaves typed memory text as written (no date or priority extraction). Not in the Telegram menu: Telegram users just tell Alfred in chat. Handler: `handlers/memory.py`.
+
+`focus` (`set`, `list`, `clear`; MCP `alfred_focus`) writes `focus:<name>` items to working memory, with a required end. It is the only way a client writes working memory. Not to be confused with `assistant focus` (`/focus`), which recommends what to do next. Handler: `handlers/focus.py`.
 
 ## Travel links
 
@@ -80,3 +84,5 @@ The financial advisor's `alfred_finance` commands (`cash_flow`, `emergency_fund`
 ## MCP
 
 The MCP server (`mcp/`) builds one `alfred_*` tool per command group (`alfred_task`, `alfred_metric`, `alfred_day_plan`, ...) from the backend's command catalog. The catalog is fetched once at container startup, so a backend-only deploy does not refresh the tool schema Claude sees until the MCP container restarts. Calls send `X-Alfred-Client: mcp`.
+
+The server also sends `instructions` on connect (`mcp/app/instructions.py`): where each kind of information goes, what to read first and when to write. Keep it short and in step with [modules/memory.md](modules/memory.md).

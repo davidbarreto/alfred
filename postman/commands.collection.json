@@ -3667,6 +3667,166 @@
           "raw": "{\n  \"text\": \"a\",\n  \"texts\": [\n    \"b\"\n  ]\n}"
         }
       }
+    },
+    {
+      "name": "60 - Execute: focus set",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Focus is returned with an end', () => {",
+              "    const { result } = pm.response.json();",
+              "    pm.expect(result.name).to.eql('postman');",
+              "    pm.expect(result.expires_at).to.be.a('string');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"focus\",\n  \"command\": \"set\",\n  \"args\": {\"name\": \"postman\", \"content\": \"Postman focus\", \"expires_days\": \"1\"}\n}"
+        }
+      }
+    },
+    {
+      "name": "61 - Execute: focus set again replaces it",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Content is replaced', () => pm.expect(pm.response.json().result.content).to.eql('Postman focus, changed'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"focus\",\n  \"command\": \"set\",\n  \"args\": {\"name\": \"postman\", \"content\": \"Postman focus, changed\", \"expires_days\": \"2\"}\n}"
+        }
+      }
+    },
+    {
+      "name": "62 - Execute: focus list",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('The focus is listed once', () => {",
+              "    const items = pm.response.json().result.filter(f => f.name === 'postman');",
+              "    pm.expect(items).to.have.lengthOf(1);",
+              "    pm.expect(items[0].content).to.eql('Postman focus, changed');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"focus\",\n  \"command\": \"list\",\n  \"args\": {}\n}"
+        }
+      }
+    },
+    {
+      "name": "63 - Execute: focus clear",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('It is cleared', () => pm.expect(pm.response.json().result.cleared).to.eql(true));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/commands/execute",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "commands",
+            "execute"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"focus\",\n  \"command\": \"clear\",\n  \"args\": {\"name\": \"postman\"}\n}"
+        }
+      }
     }
   ]
 }

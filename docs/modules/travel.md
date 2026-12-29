@@ -41,7 +41,7 @@ Create bodies accept naive wall times (read in the matching `*_tz`) or values wi
 - `uncovered_night`: nights between the first arrival and the last departure that no stay covers (one warning listing the dates; a night spent on an overnight leg does not count). `no_return_leg`: the last leg ends somewhere other than where the first began (the home city is not consulted, only the legs).
 - `broken_leg_chain`: a leg starts somewhere other than where the previous one ended. `overlapping_stays`: a stay begins before the previous one ends (back-to-back is fine).
 - `stay_not_paid`: like `leg_not_paid`, for stays with no linked charge. `no_booking_reference`: flights, trains, buses, ferries and stays still to come with neither a booking reference nor a booking link (cars and "other" legs never get one). Both use the `unpaid_leg_days` window.
-- `visits_overlap`: two timed visits of one day closer together than `travel.visit_duration_min`.
+- `visits_overlap`: two timed visits of one day closer together than `travel.visit_duration_min`. Visits have no end time: the message gives the gap and the assumed length ("only 45 min after X; visits are planned at 90 min each").
 - `checklist_not_generated`: the trip starts within `travel.checklist_nudge_days` (default 60), the checklist template has items and no task titled `(<trip name>)` exists.
 - On the trip page, the leg, stay and visit rows a warning points at are tinted amber with the message above them (`data-warning-row`); the timeline rows are tinted as before.
 - `outside_trip_dates`: a leg, stay or dated visit (missed ones aside) on days outside the trip's start and end dates.

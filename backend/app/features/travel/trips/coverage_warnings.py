@@ -223,10 +223,15 @@ def find_visit_overlap_warnings(visits: list[VisitRead], duration_min: int) -> l
         if prev.visit_date != nxt.visit_date:
             continue
         ends = datetime.combine(prev.visit_date, prev.visit_time) + timedelta(minutes=duration_min)
-        if datetime.combine(nxt.visit_date, nxt.visit_time) < ends:
+        starts = datetime.combine(nxt.visit_date, nxt.visit_time)
+        if starts < ends:
+            gap_min = int((starts - datetime.combine(prev.visit_date, prev.visit_time)).total_seconds() // 60)
             warnings.append(TripWarning(
                 kind="visits_overlap", visit_id=nxt.id,
-                message=f"{nxt.place.name} ({nxt.visit_time:%H:%M}) starts before {prev.place.name} ({prev.visit_time:%H:%M}) is over",
+                message=(
+                    f"{nxt.place.name} ({nxt.visit_time:%H:%M}) is only {gap_min} min after {prev.place.name} "
+                    f"({prev.visit_time:%H:%M}); visits are planned at {duration_min} min each"
+                ),
             ))
     return warnings
 

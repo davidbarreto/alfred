@@ -274,6 +274,8 @@ class TestVisitOverlap:
         visits = [_visit(1, 12, time(10, 0)), _visit(2, 12, time(11, 0)), _visit(3, 12, time(14, 0)), _visit(4, 13, time(10, 30))]
         warnings = find_visit_overlap_warnings(visits, 90)
         assert [(w.kind, w.visit_id) for w in warnings] == [("visits_overlap", 2)]
+        assert "only 60 min after" in warnings[0].message
+        assert "planned at 90 min each" in warnings[0].message
 
     def test_untimed_missed_and_other_day_visits_are_ignored(self):
         visits = [_visit(1, 12, time(10, 0)), _visit(2, 12, None), _visit(3, 12, time(10, 30), status="missed")]

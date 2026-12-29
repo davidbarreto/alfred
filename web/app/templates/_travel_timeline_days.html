@@ -5,13 +5,22 @@
 <p class="text-sm text-gray-400">Nothing booked yet. Add flights and other tickets as legs, and hotels as stays.</p>
 {% endif %}
 {% set link_labels = [('directions', 'Transit', 'ti-bus'), ('drive', 'Taxi / car', 'ti-car'), ('walk', 'Walk', 'ti-walk'), ('check_flight', 'Check flight', 'ti-plane'), ('map', 'Map', 'ti-map-pin'), ('cafes', 'Cafes nearby', 'ti-coffee'), ('restaurants', 'Restaurants nearby', 'ti-tools-kitchen-2'), ('luggage', 'Luggage storage', 'ti-luggage'), ('pharmacy', 'Pharmacy', 'ti-pill'), ('supermarket', 'Supermarket', 'ti-shopping-cart'), ('atm', 'ATM', 'ti-cash')] %}
+{% set seen = namespace(ids=[]) %}
+{% for day, items in days.items() %}{% for item in items %}{% if item.city and item.city.id not in seen.ids %}{% set seen.ids = seen.ids + [item.city.id] %}{% endif %}{% endfor %}{% endfor %}
+{% set many_cities = seen.ids | length > 1 %}
 {% for day, items in days.items() %}
 {% set folded = fold_before is defined and fold_before and day < fold_before %}
 <{{ 'details' if folded else 'div' }}{% if day == today %} class="rounded-md bg-sky-50 border border-sky-200 -mx-2 px-2 py-1.5" data-today-row{% endif %}{% if folded %} data-folded-day{% endif %}>
   <{{ 'summary' if folded else 'p' }} class="text-xs font-semibold {% if day == today %}text-sky-700{% else %}text-gray-500{% endif %} mb-1{{ ' cursor-pointer select-none' if folded }}">{{ day | short_date }}{% if day == today %} · Today{% endif %}{% if folded %} · {{ items | length }} done{% endif %}</{{ 'summary' if folded else 'p' }}>
+  {% set prev = namespace(city=none) %}
   <ul class="space-y-2">
     {% for item in items %}
-    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}"{% if item.warnings %} data-warning-row{% endif %}{% if item.is_next %} data-next{% endif %}{% if item.kind == 'visit' %} data-visit="{{ item.ref_id }}"{% endif %}>
+    {% set cid = item.city.id if item.city else none %}
+    {% if many_cities and cid and cid != prev.city %}
+    <li class="place-head" style="--ph: {{ (cid * 137) % 360 }}"><i class="ti ti-map-pin"></i> {{ item.city.name }}</li>
+    {% endif %}
+    {% if cid %}{% set prev.city = cid %}{% endif %}
+    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}{% if cid %} place-row{% endif %}"{% if cid %} style="--ph: {{ (cid * 137) % 360 }}"{% endif %}{% if item.warnings %} data-warning-row{% endif %}{% if item.is_next %} data-next{% endif %}{% if item.kind == 'visit' %} data-visit="{{ item.ref_id }}"{% endif %}>
       <span class="w-11 shrink-0 text-xs font-medium text-gray-500 pt-0.5 tabular-nums">{{ 'any' if item.timed is sameas false else item.local[11:16] }}</span>
       <i class="ti {{ {'leg': 'ti-plane-departure', 'arrival': 'ti-plane-arrival', 'check_in': 'ti-login', 'check_out': 'ti-logout', 'leave_home': 'ti-door-exit', 'visit': 'ti-map-pin'}[item.kind] }} {% if item.warnings %}text-amber-600{% else %}text-gray-400{% endif %} pt-0.5"></i>
       <div class="flex-1 min-w-0">

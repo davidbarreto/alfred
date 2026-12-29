@@ -754,6 +754,14 @@ html[data-theme="dark"] .bg-\[\#E9F5E9\]  { background-color: var(--tint-green-b
 .info-btn { color: #9CA3AF; }
 .warn-btn:hover, .info-btn:hover { filter: brightness(0.95); }
 .warn-row { box-shadow: inset 3px 0 0 var(--tint-amber-text); padding-left: 0.5rem; border-radius: 0.25rem; }
+/* Timeline rows are tinted by city: a coloured edge on each row and a city label where the city changes. */
+.place-row { border-left: 3px solid hsl(var(--ph) 55% 55%); padding-left: 0.5rem; border-radius: 0.25rem; }
+.place-head {
+  display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.25rem; padding: 0.125rem 0.625rem;
+  border-radius: 9999px; font-size: 0.75rem; font-weight: 600; width: fit-content;
+  color: hsl(var(--ph) 55% 30%); background: hsl(var(--ph) 70% 90%);
+}
+html[data-theme="dark"] .place-head { color: hsl(var(--ph) 70% 80%); background: hsl(var(--ph) 35% 22%); }
 .trip-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
 .trip-row > :first-child { flex: 1 1 auto; min-width: 0; }
 .trip-row-actions { display: flex; align-items: center; gap: 0.125rem; flex-shrink: 0; }

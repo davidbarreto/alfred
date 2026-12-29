@@ -341,6 +341,21 @@ class TestTripPage:
         # the timeline row plus the leg and stay the default warning points at
         assert html.count("data-warning-row") == 3
 
+    def test_timeline_tints_rows_by_city_and_labels_each_change_of_city(self, client, mock_api):
+        detail = _detail()
+        other = _visit_row(12, local="2026-12-18T22:00:00", title="Bar Example", city={**_city("Gamma"), "id": 9})
+        detail["timeline"] = [_visit_row(11, local="2026-12-18T20:00:00"), other]
+        _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": detail, "/travel/places": []})
+        html = client.get("/travel/1").text
+        assert html.count('class="place-head"') == 2 and html.count("place-row") >= 2
+
+    def test_timeline_has_no_city_labels_for_a_single_city(self, client, mock_api):
+        detail = _detail()
+        detail["timeline"] = [_visit_row(11), _visit_row(12, local="2026-12-18T22:00:00")]
+        _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": detail, "/travel/places": []})
+        html = client.get("/travel/1").text
+        assert 'class="place-head"' not in html and "place-row" in html
+
     def test_checklist_note_picker_lists_notes_and_preselects_the_linked_one(self, client, mock_api):
         detail = _detail(checklist_note_id=5)
         notes = [{"id": 4, "title": "Packing", "content": "socks"}, {"id": 5, "title": "Pre-trip", "content": "passport\nvisa"}]

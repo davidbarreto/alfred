@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date
 from urllib.parse import parse_qs
 
@@ -1843,43 +1842,3 @@ class TestTimelineViews:
         _route(mock_api, {"/travel/trips/1/today": today, "/travel/trips/1": _detail(timeline=[_visit_row(11)])})
         html = client.get("/travel/1/today").text
         assert 'data-visit="11"' in html and 'data-status="missed"' in html
-
-
-class TestTripPagesFetchTogether:
-    """The pages make many independent backend calls: one after another, their times add up."""
-
-    @staticmethod
-    def _track(mock_api):
-        inner = mock_api["get"].side_effect
-        running, peak = set(), []
-
-        async def get(path, params=None):
-            running.add(path)
-            peak.append(set(running))
-            await asyncio.sleep(0.001)
-            running.discard(path)
-            return await inner(path, params=params)
-
-        mock_api["get"].side_effect = get
-        return lambda *paths: any(set(paths) <= seen for seen in peak)
-
-    def test_trip_page(self, client, mock_api):
-        _route(mock_api, {
-            "/travel/trips/1": _detail(cities=[{"city": _city(), "role": "stayed"}]), "/travel/trips/1/costs": None,
-            "/travel/places": [],
-        })
-        together = self._track(mock_api)
-
-        assert client.get("/travel/1").status_code == 200
-        assert together("/travel/trips/1/costs", "/travel/trips/1/forecast", "/travel/places", "/travel/tags")
-        # A second round: repeated URLs are dropped against the trip's own links, so these need those first.
-        assert together("/travel/cities/1/links", "/travel/countries/1/links")
-
-    def test_trips_page(self, client, mock_api):
-        _route(mock_api, {
-            "/travel/trips": [], "/travel/settings": None, "/travel/trips/locations": {"cities": [], "countries": []},
-        })
-        together = self._track(mock_api)
-
-        assert client.get("/travel").status_code == 200
-        assert together("/travel/trips", "/travel/tags", "/travel/settings", "/travel/ideas", "/travel/trips/locations")

@@ -115,7 +115,7 @@
 
   <nav class="trip-nav scroll-row" aria-label="Trip sections">
     <a href="#timeline-card"><i class="ti ti-timeline"></i> Timeline</a>
-    <a href="#itinerary"><i class="ti ti-map-2"></i> Itinerary</a>
+    <a href="#visits"><i class="ti ti-map-2"></i> Visits</a>
     <a href="#travelers"><i class="ti ti-users"></i> Travellers</a>
     <a href="#legs"><i class="ti ti-plane"></i> Legs</a>
     <a href="#stays"><i class="ti ti-bed"></i> Stays</a>
@@ -141,10 +141,10 @@
     </div>
   </div>
 
-  <div class="card bg-white trip-section" id="itinerary">
+  <div class="card bg-white trip-section" id="visits">
     <div class="card-body p-5 space-y-3">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-gray-900">Itinerary</h2>
+        <h2 class="text-sm font-semibold text-gray-900">Visits</h2>
         <div class="flex items-center gap-2">
           {% if trip.hidden_visit_count %}
           <a class="text-xs text-[#378ADD] hover:underline" href="{{ base }}?all_visits=1">Show {{ trip.hidden_visit_count }} planned/missed</a>
@@ -198,7 +198,7 @@
         </div>
       </div>
       {% else %}
-      <p class="text-sm text-gray-400">Nobody added yet. Who travels (and what they need) is checked against the places in the itinerary.</p>
+      <p class="text-sm text-gray-400">Nobody added yet. Who travels (and what they need) is checked against the places you plan to visit.</p>
       {% endfor %}
     </div>
   </div>

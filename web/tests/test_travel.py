@@ -356,20 +356,20 @@ class TestTripPage:
         html = client.get("/travel/1").text
         assert 'class="place-head"' not in html and "place-row" in html
 
-    def test_itinerary_tints_rows_by_city_and_labels_each_change_of_city(self, client, mock_api):
+    def test_visits_card_tints_rows_by_city_and_labels_each_change_of_city(self, client, mock_api):
         other = _visit(13, time="22:00:00")
         other["place"] = {**other["place"], "city": {**_city("Gamma"), "id": 9}}
         detail = _detail(visits=[_visit(11), other, _visit(14, day=None), {**other, "id": 15, "visit_date": None}, _visit(16, day=None)])
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": detail, "/travel/places": []})
-        itinerary = client.get("/travel/1").text.split('id="itinerary"')[1].split('id="travelers"')[0]
+        card = client.get("/travel/1").text.split('id="visits"')[1].split('id="travelers"')[0]
         # one label per city on the day, and one per city among the undated visits (grouped by city)
-        assert itinerary.count('class="place-head"') == 4 and itinerary.count("place-row") == 5
+        assert card.count('class="place-head"') == 4 and card.count("place-row") == 5
 
-    def test_itinerary_has_no_city_labels_for_a_single_city(self, client, mock_api):
+    def test_visits_card_has_no_city_labels_for_a_single_city(self, client, mock_api):
         detail = _detail(visits=[_visit(11), _visit(12)])
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": detail, "/travel/places": []})
-        itinerary = client.get("/travel/1").text.split('id="itinerary"')[1].split('id="travelers"')[0]
-        assert 'class="place-head"' not in itinerary and itinerary.count("place-row") == 2
+        card = client.get("/travel/1").text.split('id="visits"')[1].split('id="travelers"')[0]
+        assert 'class="place-head"' not in card and card.count("place-row") == 2
 
     def test_checklist_note_picker_lists_notes_and_preselects_the_linked_one(self, client, mock_api):
         detail = _detail(checklist_note_id=5)
@@ -574,7 +574,7 @@ def test_timeline_shows_the_leave_home_item(client, mock_api):
     assert "Leave home for the airport" in html and "ti-door-exit" in html
 
 
-class TestItinerary:
+class TestVisitsCard:
     def test_visits_are_grouped_by_day_with_undated_last(self, client, mock_api):
         visits = [_visit(id=1, day="2026-12-18"), _visit(id=2, day="2026-12-19", status="visited", grade=4), _visit(id=3, day=None, time=None)]
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": _detail(visits=visits), "/travel/places": [_place()]})
@@ -591,7 +591,7 @@ class TestItinerary:
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": _detail(visits=[_visit(status="visited", grade=5)]), "/travel/places": []})
         assert 'class="btn btn-xs btn-ghost mark-visit"' not in client.get("/travel/1").text
 
-    def test_empty_itinerary_explains_itself(self, client, mock_api):
+    def test_empty_visits_card_explains_itself(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": _detail(), "/travel/places": []})
         assert "Nothing planned" in client.get("/travel/1").text
 
@@ -949,7 +949,7 @@ class TestTripPageLayout:
 
     def test_section_bar_links_the_main_sections(self, client, mock_api):
         html = self._html(client, mock_api)
-        for anchor in ("#timeline-card", "#itinerary", "#travelers", "#legs", "#stays"):
+        for anchor in ("#timeline-card", "#visits", "#travelers", "#legs", "#stays"):
             assert f'href="{anchor}"' in html
         assert 'id="legs"' in html and 'id="stays"' in html
 
@@ -1554,7 +1554,7 @@ class TestEmptyDays:
         html = client.get("/travel/1").text
         assert 'id="empty-days"' in html and "17 Dec 2026, 19 Dec 2026" in html
 
-    def test_no_hint_for_a_past_trip_or_an_empty_itinerary(self, client, mock_api):
+    def test_no_hint_for_a_past_trip_or_no_visits(self, client, mock_api):
         past = _detail(visits=[_visit(11)])
         past.update(status="past")
         _route(mock_api, {"/travel/trips/1": past, "/travel/places": [], "/travel/trips/1/costs": None})

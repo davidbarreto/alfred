@@ -43,7 +43,7 @@
   </div>
 
   {% if undated_count and not day_number and not city_id %}
-  <a class="text-xs text-[#378ADD] hover:underline" id="undated-visits" href="{{ base }}#itinerary">{{ undated_count }} visit{{ '' if undated_count == 1 else 's' }} not scheduled</a>
+  <a class="text-xs text-[#378ADD] hover:underline" id="undated-visits" href="{{ base }}#visits">{{ undated_count }} visit{{ '' if undated_count == 1 else 's' }} not scheduled</a>
   {% endif %}
 </div>
 {% include "_travel_pop_dialog.html" %}

@@ -75,8 +75,7 @@
             title="Remove this completion"
             hx-delete="/tasks/{{ task.id }}/completions/{{ c.id }}"
             hx-target="#task-history-content" hx-swap="innerHTML"
-            hx-confirm="Remove the completion for {{ c.date }}?"
-            hx-on::after-request="if (event.detail.successful) htmx.ajax('GET', '/tasks/{{ task.id }}/row', {target: '#task-{{ task.id }}', swap: 'outerHTML'})">
+            hx-confirm="Remove the completion for {{ c.date }}?">
       <i class="ti ti-arrow-back-up" style="font-size:0.85rem"></i>
     </button>
     <button class="text-gray-300 hover:text-gray-600 opacity-0 group-hover/row:opacity-100 transition-opacity"

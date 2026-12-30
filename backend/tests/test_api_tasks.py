@@ -1,4 +1,5 @@
 import pytest
+import pytest
 from datetime import date, datetime
 from fastapi.testclient import TestClient
 from unittest.mock import AsyncMock, MagicMock
@@ -70,6 +71,24 @@ class TestGetTaskBoard:
 
     def test_requires_auth(self, client):
         assert client.get("/organizer/tasks/board").status_code == 403
+
+
+class TestGetCompletedTasks:
+    def test_passes_the_page_to_the_service(self, client, mock_service):
+        mock_service.get_completed_one_offs.return_value = []
+
+        response = client.get("/organizer/tasks/completed?limit=21&offset=40", headers=AUTH)
+
+        assert response.status_code == 200
+        assert response.json() == []
+        mock_service.get_completed_one_offs.assert_awaited_once_with(21, 40)
+
+    @pytest.mark.parametrize("query", ["limit=0", "offset=-1"])
+    def test_rejects_a_bad_page(self, client, mock_service, query):
+        assert client.get(f"/organizer/tasks/completed?{query}", headers=AUTH).status_code == 422
+
+    def test_requires_authentication(self, client, mock_service):
+        assert client.get("/organizer/tasks/completed").status_code == 403
 
 
 class TestGetTasks:

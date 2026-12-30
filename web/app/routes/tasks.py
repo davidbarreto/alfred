@@ -1,126 +1,73 @@
-from datetime import date, datetime, timedelta
-from urllib.parse import urlencode
+import json
+from datetime import date, datetime
 
 import httpx
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from typing import Annotated, Optional
 
 import app.client as api
 from app.templates_config import templates
+from app.shared.task_board import board_groups
 from app.shared.timezone import local_today
 
 router = APIRouter(prefix="/tasks")
 
-_FILTER_DEFS = {
-    "all":       {"label": "All",       "status": "ACTIVE"},
-    "today":     {"label": "Today",     "status": "TODO"},
-    "this_week": {"label": "This week", "status": "TODO"},
-    "habits":    {"label": "Habits",    "status": "ACTIVE"},
-    "one_off":   {"label": "One-off",   "status": "ACTIVE"},
-    "work":      {"label": "Work",      "status": "ACTIVE", "tags": ["work"]},
-    "personal":  {"label": "Personal",  "status": "ACTIVE", "tags": ["personal"]},
-    "completed": {"label": "Completed", "status": "DONE"},
-}
+_PAGE_SIZE = 50
 
 
-def _build_params(active_filter: str, extra_tags: list[str] | None = None) -> dict:
+async def _board_context() -> dict:
     today = local_today()
-    defn = _FILTER_DEFS.get(active_filter, _FILTER_DEFS["all"])
-    params: dict = {"status": defn["status"], "limit": 200}
-
-    if active_filter == "today":
-        params["due_today"] = "true"
-    elif active_filter == "this_week":
-        params["deadline_from"] = today.isoformat()
-        params["deadline_to"] = (today + timedelta(days=6)).isoformat()
-        params["include_recurring"] = "true"
-    elif active_filter in ("habits", "one_off"):
-        # Fetch all; filter recurring/non-recurring in the route handler
-        params["limit"] = 200
-
-    tags = list(defn.get("tags", []))
-    for tag in extra_tags or []:
-        if tag not in tags:
-            tags.append(tag)
-    if tags:
-        params["tags"] = tags
-
-    return params
+    try:
+        board = await api.get("/organizer/tasks/board")
+    except httpx.HTTPStatusError as e:
+        return {"groups": [], "api_error": f"API error {e.response.status_code}: {e.response.text[:200]}"}
+    except httpx.HTTPError as e:
+        return {"groups": [], "api_error": f"Cannot reach backend: {e}"}
+    return {"groups": board_groups(board, today), "api_error": None}
 
 
-def _tag_toggle_href(active_filter: str, selected_tags: list[str], tag: str) -> str:
-    new_tags = [t for t in selected_tags if t != tag] if tag in selected_tags else selected_tags + [tag]
-    query = [("filter", active_filter)] + [("tag", t) for t in new_tags]
-    return "/tasks/?" + urlencode(query)
-
-
-def _apply_recurrence_filter(tasks: list[dict], active_filter: str) -> list[dict]:
-    if active_filter == "habits":
-        return [t for t in tasks if t.get("recurrence_rule")]
-    if active_filter == "one_off":
-        return [t for t in tasks if not t.get("recurrence_rule")]
-    return tasks
+async def _list_response(request: Request, toast: dict | None = None, headers: dict | None = None) -> HTMLResponse:
+    """The whole grouped list: an action can move a task to another group and change the counts."""
+    headers = dict(headers or {})
+    if toast:
+        headers["HX-Trigger"] = json.dumps({"task-toast": toast})
+    return templates.TemplateResponse(request, "_tasks_list.html", await _board_context(), headers=headers)
 
 
 @router.get("/", response_class=HTMLResponse)
 async def tasks_page(request: Request):
-    active_filter = request.query_params.get("filter", "all")
-    selected_tags = request.query_params.getlist("tag")
-    params = _build_params(active_filter, selected_tags)
-
     try:
-        available_tags = await api.get("/organizer/tasks/tags")
+        known_tags = await api.get("/organizer/tasks/tags")
     except httpx.HTTPError:
-        available_tags = []
-
-    api_error: str | None = None
-    try:
-        tasks = await api.get("/organizer/tasks", params=params)
-        tasks = _apply_recurrence_filter(tasks, active_filter)
-    except httpx.HTTPStatusError as e:
-        tasks = []
-        api_error = f"API error {e.response.status_code}: {e.response.text[:200]}"
-    except httpx.HTTPError as e:
-        tasks = []
-        api_error = f"Cannot reach backend: {e}"
-
-    tag_chips = [
-        {
-            "name": tag,
-            "active": tag in selected_tags,
-            "href": _tag_toggle_href(active_filter, selected_tags, tag),
-        }
-        for tag in available_tags
-    ]
+        known_tags = []
 
     return templates.TemplateResponse(request, "tasks.html", {
-        "tasks": tasks,
-        "active_filter": active_filter,
-        "filters": _FILTER_DEFS,
-        "tag_chips": tag_chips,
-        "known_tags": available_tags,
+        **await _board_context(),
+        "known_tags": known_tags,
         "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-        "api_error": api_error,
     })
 
 
 @router.get("/list", response_class=HTMLResponse)
 async def tasks_list_fragment(request: Request):
-    active_filter = request.query_params.get("filter", "all")
-    params = _build_params(active_filter)
+    return await _list_response(request)
 
+
+@router.get("/completed", response_class=HTMLResponse)
+async def completed_tasks_page(request: Request, offset: int = Query(0, ge=0)):
+    api_error = None
     try:
-        tasks = await api.get("/organizer/tasks", params=params)
-        tasks = _apply_recurrence_filter(tasks, active_filter)
+        tasks = await api.get("/organizer/tasks/completed", params={"limit": _PAGE_SIZE + 1, "offset": offset})
     except httpx.HTTPError:
-        tasks = []
-
-    return templates.TemplateResponse(request, "_tasks_list.html", {
-        "tasks": tasks,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
+        tasks, api_error = [], "Could not load the completed tasks."
+    return templates.TemplateResponse(request, "tasks_completed.html", {
+        "tasks": tasks[:_PAGE_SIZE],
+        "api_error": api_error,
+        "offset": offset,
+        "page_size": _PAGE_SIZE,
+        "has_prev": offset > 0,
+        "has_next": len(tasks) > _PAGE_SIZE,
     })
 
 
@@ -171,18 +118,7 @@ async def create_task(
     except httpx.HTTPError:
         return Response("Failed to save task.", status_code=422, media_type="text/plain")
 
-    active_filter = request.query_params.get("filter", "all")
-    params = _build_params(active_filter)
-    tasks = []
-    try:
-        tasks = await api.get("/organizer/tasks", params=params)
-    except httpx.HTTPError:
-        pass
-    return templates.TemplateResponse(request, "_tasks_list.html", {
-        "tasks": tasks,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-    })
+    return await _list_response(request)
 
 
 @router.post("/reset-urgency", response_class=HTMLResponse)
@@ -192,29 +128,12 @@ async def reset_urgency(request: Request):
     except httpx.HTTPError:
         return Response("Failed to reset urgency.", status_code=422, media_type="text/plain")
 
-    active_filter = request.query_params.get("filter", "all")
-    params = _build_params(active_filter)
-    tasks = []
-    try:
-        tasks = await api.get("/organizer/tasks", params=params)
-        tasks = _apply_recurrence_filter(tasks, active_filter)
-    except httpx.HTTPError:
-        pass
     summary = (
         f"Reset {result['tasks_urgency_reset']} urgent task(s), "
         f"moved {result['tasks_deadline_moved']} deadline(s), "
         f"snoozed {result['tasks_snoozed']} undated task(s) for {result['days']} days."
     )
-    return templates.TemplateResponse(
-        request,
-        "_tasks_list.html",
-        {
-            "tasks": tasks,
-            "today": local_today().isoformat(),
-            "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-        },
-        headers={"X-Urgency-Reset-Summary": summary},
-    )
+    return await _list_response(request, headers={"X-Urgency-Reset-Summary": summary})
 
 
 @router.patch("/{task_id}", response_class=HTMLResponse)
@@ -256,19 +175,7 @@ async def update_task(
     except httpx.HTTPError:
         return Response("Failed to update task.", status_code=422, media_type="text/plain")
 
-    active_filter = request.query_params.get("filter", "all")
-    params = _build_params(active_filter)
-    tasks = []
-    try:
-        tasks = await api.get("/organizer/tasks", params=params)
-        tasks = _apply_recurrence_filter(tasks, active_filter)
-    except httpx.HTTPError:
-        pass
-    return templates.TemplateResponse(request, "_tasks_list.html", {
-        "tasks": tasks,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-    })
+    return await _list_response(request)
 
 
 @router.post("/{task_id}/done", response_class=HTMLResponse)
@@ -279,92 +186,70 @@ async def mark_task_done(
     if occurrence_date and backdate:
         suffix += "&backdate=true"
     try:
-        task = await api.post(f"/organizer/tasks/{task_id}/complete{suffix}")
+        await api.post(f"/organizer/tasks/{task_id}/complete{suffix}")
     except httpx.HTTPError:
-        if occurrence_date:
-            return HTMLResponse("Could not save completion.", status_code=502)
-        task = {"id": task_id, "title": "—", "status": "DONE", "priority": "LOW",
-                "urgency": "NORMAL", "deadline": None, "tags": [], "is_done_today": True}
-    return templates.TemplateResponse(request, "_task_row.html", {
-        "task": task,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-    })
-
-
-def _row_response(request: Request, task: dict, **extra) -> HTMLResponse:
-    return templates.TemplateResponse(request, "_task_row.html", {
-        "task": task,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-        **extra,
-    })
-
-
-@router.get("/{task_id}/row", response_class=HTMLResponse)
-async def task_row(task_id: int, request: Request):
-    try:
-        task = await api.get(f"/organizer/tasks/{task_id}")
-    except httpx.HTTPError:
-        return HTMLResponse("Could not load task.", status_code=502)
-    return _row_response(request, task)
+        return HTMLResponse("Could not save completion.", status_code=502)
+    # Only a tick for today offers Undo: undo removes the latest completion, which a backdated one may not be.
+    return await _list_response(request, toast=None if occurrence_date else {"message": "Done", "undo": task_id})
 
 
 @router.post("/{task_id}/undo", response_class=HTMLResponse)
 async def undo_task_done(task_id: int, request: Request):
-    # Removes the most recent completion (the API lists them newest first) and re-renders the row.
     try:
-        completions = await api.get(f"/organizer/tasks/{task_id}/completions")
-        if not completions:
-            return HTMLResponse("Nothing to undo.", status_code=409)
-        await api.delete(f"/organizer/tasks/{task_id}/completions/{completions[0]['id']}")
         task = await api.get(f"/organizer/tasks/{task_id}")
+        if task.get("recurrence_rule"):
+            # The API lists completions newest first.
+            completions = await api.get(f"/organizer/tasks/{task_id}/completions")
+            if not completions:
+                return HTMLResponse("Nothing to undo.", status_code=409)
+            await api.delete(f"/organizer/tasks/{task_id}/completions/{completions[0]['id']}")
+        elif task.get("status") == "DONE":
+            await api.patch(f"/organizer/tasks/{task_id}", json={"status": "TODO"})
+        else:
+            return HTMLResponse("Nothing to undo.", status_code=409)
     except httpx.HTTPError:
         return HTMLResponse("Could not undo completion.", status_code=502)
-    return _row_response(request, task)
+    return await _list_response(request)
 
 
 @router.post("/{task_id}/end", response_class=HTMLResponse)
-async def end_recurring_task(task_id: int):
-    # Empty body + hx-swap="outerHTML" removes the row: an ended task leaves the active list.
+async def end_recurring_task(task_id: int, request: Request):
     try:
         await api.post(f"/organizer/tasks/{task_id}/cancel")
     except httpx.HTTPError:
         return HTMLResponse("Could not end task.", status_code=502)
-    return HTMLResponse("")
+    return await _list_response(request)
 
 
 @router.patch("/{task_id}/doing", response_class=HTMLResponse)
 async def mark_task_doing(task_id: int, request: Request):
     try:
-        task = await api.patch(f"/organizer/tasks/{task_id}", json={"status": "DOING"})
+        await api.patch(f"/organizer/tasks/{task_id}", json={"status": "DOING"})
     except httpx.HTTPError:
-        task = {"id": task_id, "title": "—", "status": "DOING", "priority": "LOW",
-                "urgency": "NORMAL", "deadline": None, "tags": []}
-    return templates.TemplateResponse(request, "_task_row.html", {
-        "task": task,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-    })
+        return HTMLResponse("Could not update task.", status_code=502)
+    return await _list_response(request)
 
 
 @router.post("/{task_id}/snooze", response_class=HTMLResponse)
 async def snooze_task(task_id: int, request: Request):
     try:
         await api.post(f"/organizer/tasks/{task_id}/snooze")
-        task = await api.get(f"/organizer/tasks/{task_id}")
     except httpx.HTTPError:
         return Response("Failed to snooze task.", status_code=422, media_type="text/plain")
-    return templates.TemplateResponse(request, "_task_row.html", {
-        "task": task,
-        "today": local_today().isoformat(),
-        "tomorrow": (local_today() + timedelta(days=1)).isoformat(),
-        "just_snoozed": True,
-    })
+    return await _list_response(request, toast={"message": "Snoozed"})
+
+
+@router.delete("/{task_id}", response_class=HTMLResponse)
+async def delete_task(task_id: int, request: Request):
+    try:
+        await api.delete(f"/organizer/tasks/{task_id}")
+    except httpx.HTTPError:
+        return HTMLResponse("Could not delete task.", status_code=502)
+    return await _list_response(request)
 
 
 async def _render_history(
-    request: Request, task_id: int, editing_id: int | None = None, error: str | None = None
+    request: Request, task_id: int, editing_id: int | None = None, error: str | None = None, changed: bool = False
 ) -> HTMLResponse:
     try:
         task = await api.get(f"/organizer/tasks/{task_id}")
@@ -381,13 +266,14 @@ async def _render_history(
         }
         for c in raw_completions
     ]
+    headers = {"HX-Trigger": "tasks-changed"} if changed else None
     return templates.TemplateResponse(request, "_task_history.html", {
         "task": task,
         "completions": completions,
         "editing_id": editing_id,
         "error": error,
         "today": local_today().isoformat(),
-    })
+    }, headers=headers)
 
 
 @router.get("/{task_id}/history", response_class=HTMLResponse)
@@ -417,7 +303,7 @@ async def update_task_completion(
         return await _render_history(request, task_id, editing_id=completion_id, error=str(detail))
     except httpx.HTTPError:
         return await _render_history(request, task_id, editing_id=completion_id, error="Could not save changes.")
-    return await _render_history(request, task_id)
+    return await _render_history(request, task_id, changed=True)
 
 
 @router.delete("/{task_id}/completions/{completion_id}", response_class=HTMLResponse)
@@ -426,4 +312,4 @@ async def delete_task_completion(task_id: int, completion_id: int, request: Requ
         await api.delete(f"/organizer/tasks/{task_id}/completions/{completion_id}")
     except httpx.HTTPError:
         return await _render_history(request, task_id, error="Could not remove the completion.")
-    return await _render_history(request, task_id)
+    return await _render_history(request, task_id, changed=True)

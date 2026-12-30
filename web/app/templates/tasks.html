@@ -25,41 +25,16 @@
   <div id="overload-banner" hx-get="/overload/banner" hx-trigger="load, catchup-applied from:body" hx-swap="innerHTML"></div>
   <div id="catchup-panel"></div>
 
-  {% if api_error %}
-  <div class="rounded-lg bg-[#FCEBEB] border border-[#E24B4A]/20 px-4 py-2.5 text-sm text-[#E24B4A]">
-    <strong>Backend error:</strong> {{ api_error }}
-  </div>
-  {% endif %}
-
-  <!-- Filter pills — full navigation so active state re-renders server-side -->
-  <div class="scroll-row border-b border-gray-200 pb-3">
-    {% for key, defn in filters.items() %}
-    <a
-      href="/tasks/?filter={{ key }}"
-      class="px-3 py-1 rounded-full text-xs font-medium transition-colors
-        {% if active_filter == key %}bg-[#E6F1FB] text-[#0C447C]{% else %}text-gray-500 hover:bg-gray-100 hover:text-gray-700{% endif %}"
-    >{{ defn.label }}</a>
-    {% endfor %}
-  </div>
-
-  <!-- Tag pills — smaller than the category filters above, so those stand out -->
-  {% if tag_chips %}
-  <div class="scroll-row">
-    <i class="ti ti-tag text-[10px] text-gray-300"></i>
-    {% for chip in tag_chips %}
-    <a
-      href="{{ chip.href }}"
-      class="px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors
-        {% if chip.active %}border-[#378ADD] bg-[#E6F1FB] text-[#378ADD]{% else %}border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600{% endif %}"
-    >{{ chip.name }}</a>
-    {% endfor %}
-  </div>
-  {% endif %}
-
   <!-- Task list -->
   <div id="task-list">
     {% include "_tasks_list.html" %}
   </div>
+</div>
+
+<div id="task-toast" role="status" hidden
+     class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-white border border-gray-200 rounded-lg shadow-lg px-4 py-2 text-sm text-gray-700 whitespace-nowrap">
+  <span id="task-toast-message"></span>
+  <button type="button" id="task-toast-undo" class="ml-2 text-[#378ADD] hover:underline" hidden>Undo</button>
 </div>
 
 <!-- New Task Modal -->
@@ -235,22 +210,80 @@ async function submitDoneOnDate() {
     errorEl.classList.remove('hidden');
     return;
   }
-  const row = document.getElementById(`task-${_doneOnTaskId}`);
-  row.outerHTML = await resp.text();
-  htmx.process(document.getElementById(`task-${_doneOnTaskId}`));
+  swapTaskList(await resp.text());
   document.getElementById('task-done-on-modal').close();
 }
-function _taskMenuClose() {
-  document.querySelectorAll('[id^="task-menu-"]').forEach(m => m.classList.add('hidden'));
+
+// Which groups and rows are open, kept across a swap of the whole list.
+function _taskListState() {
+  const list = document.getElementById('task-list');
+  return {
+    groups: Object.fromEntries([...list.querySelectorAll('details[data-group]')].map(d => [d.dataset.group, d.open])),
+    rows: [...list.querySelectorAll('[data-task-detail]:not([hidden])')].map(d => d.dataset.taskDetail),
+  };
 }
-function _taskMenuToggle(e, taskId) {
-  e.stopPropagation();
-  const menu = document.getElementById('task-menu-' + taskId);
-  const wasHidden = menu.classList.contains('hidden');
-  _taskMenuClose();
-  if (wasHidden) menu.classList.remove('hidden');
+function _setTaskRow(detail, open) {
+  detail.hidden = !open;
+  detail.parentElement.querySelector('[aria-expanded]').setAttribute('aria-expanded', open);
+  const icon = detail.parentElement.querySelector('[aria-expanded] i');
+  icon.classList.toggle('ti-chevron-up', open);
+  icon.classList.toggle('ti-chevron-down', !open);
 }
-document.addEventListener('click', _taskMenuClose);
+function _restoreTaskList(state) {
+  const list = document.getElementById('task-list');
+  list.querySelectorAll('details[data-group]').forEach(d => {
+    if (d.dataset.group in state.groups) d.open = state.groups[d.dataset.group];
+  });
+  state.rows.forEach(id => {
+    const detail = list.querySelector(`[data-task-detail="${id}"]`);
+    if (detail) _setTaskRow(detail, true);
+  });
+}
+function swapTaskList(html) {
+  const list = document.getElementById('task-list');
+  const state = _taskListState();
+  list.innerHTML = html;
+  htmx.process(list);
+  _restoreTaskList(state);
+}
+
+const _taskList = document.getElementById('task-list');
+_taskList.addEventListener('click', e => {
+  const head = e.target.closest('[data-task-head]');
+  if (!head || e.target.matches('input')) return;
+  const detail = head.parentElement.querySelector('[data-task-detail]');
+  _setTaskRow(detail, detail.hidden);
+});
+let _swapState = null;
+_taskList.addEventListener('htmx:beforeSwap', () => { _swapState = _taskListState(); });
+_taskList.addEventListener('htmx:afterSwap', () => { if (_swapState) _restoreTaskList(_swapState); });
+
+let _toastTimer = null;
+function showTaskToast(message, undoId) {
+  const toast = document.getElementById('task-toast');
+  const undo = document.getElementById('task-toast-undo');
+  document.getElementById('task-toast-message').textContent = undoId ? `${message} ·` : message;
+  undo.hidden = !undoId;
+  undo.onclick = () => {
+    toast.hidden = true;
+    htmx.ajax('POST', `/tasks/${undoId}/undo`, {target: '#task-list', swap: 'innerHTML'});
+  };
+  toast.hidden = false;
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+}
+document.body.addEventListener('task-toast', e => showTaskToast(e.detail.message, e.detail.undo));
+document.body.addEventListener('tasks-changed', () =>
+  htmx.ajax('GET', '/tasks/list', {target: '#task-list', swap: 'innerHTML'}));
+// A failed action swaps nothing: say so, and take back the tick. Other requests on the page are not ours.
+function _taskActionFailed(e, message) {
+  if (e.detail.target !== _taskList) return;
+  const el = e.detail.elt;
+  if (el.matches('input[type="checkbox"]')) el.checked = false;
+  showTaskToast(message);
+}
+document.body.addEventListener('htmx:responseError', e => _taskActionFailed(e, e.detail.xhr.responseText || 'Something went wrong.'));
+document.body.addEventListener('htmx:sendError', e => _taskActionFailed(e, 'Cannot reach the portal.'));
 
 function _setRecurrenceChip(value) {
   document.querySelectorAll(".recurrence-chip").forEach(el => {
@@ -322,10 +355,9 @@ async function resetUrgency() {
   btn.disabled = true;
   msg.classList.add("hidden");
   try {
-    const res = await fetch(`/tasks/reset-urgency${window.location.search}`, { method: "POST" });
+    const res = await fetch("/tasks/reset-urgency", { method: "POST" });
     if (!res.ok) throw new Error((await res.text()) || `Error ${res.status}`);
-    document.getElementById("task-list").innerHTML = await res.text();
-    htmx.process(document.getElementById("task-list"));
+    swapTaskList(await res.text());
     msg.textContent = res.headers.get("X-Urgency-Reset-Summary") || "Urgency reset.";
     msg.classList.replace("text-[#E24B4A]", "text-[#639922]");
   } catch (err) {
@@ -355,9 +387,7 @@ async function submitNewTask(e) {
       const txt = await res.text();
       throw new Error(txt || `Error ${res.status}`);
     }
-    const html = await res.text();
-    document.getElementById("task-list").innerHTML = html;
-    htmx.process(document.getElementById("task-list"));
+    swapTaskList(await res.text());
     document.getElementById("new-task-modal").close();
     TagInput.learn(document.getElementById("new-task-form"));
     document.getElementById("new-task-form").reset();

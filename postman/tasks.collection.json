@@ -887,16 +887,48 @@
       }
     },
     {
-      "name": "11h - List Tasks (due today includes overdue)",
+      "name": "11h - Complete Overdue One-off Task",
       "event": [
         {
           "listen": "test",
           "script": {
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-              "pm.test('Overdue one-off is listed', () => {",
-              "    const ids = pm.response.json().map(t => t.id);",
-              "    pm.expect(ids).to.include(Number(pm.environment.get('overdue_task_id')));",
+              "pm.test('Task is done', () => pm.expect(pm.response.json().status).to.eql('DONE'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{overdue_task_id}}/complete",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{overdue_task_id}}",
+            "complete"
+          ]
+        }
+      }
+    },
+    {
+      "name": "11h2 - List Completed One-offs (newest first)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('The task just finished is first', () => {",
+              "    const tasks = pm.response.json();",
+              "    pm.expect(tasks[0].id).to.eql(Number(pm.environment.get('overdue_task_id')));",
+              "    tasks.forEach(t => pm.expect(t.recurrence_rule).to.be.null);",
               "});"
             ],
             "type": "text/javascript"
@@ -907,26 +939,23 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/organizer/tasks?due_today=true&status=TODO&limit=500",
+          "raw": "{{base_url}}/organizer/tasks/completed?limit=5&offset=0",
           "host": [
             "{{base_url}}"
           ],
           "path": [
             "organizer",
-            "tasks"
+            "tasks",
+            "completed"
           ],
           "query": [
             {
-              "key": "due_today",
-              "value": "true"
-            },
-            {
-              "key": "status",
-              "value": "TODO"
-            },
-            {
               "key": "limit",
-              "value": "500"
+              "value": "5"
+            },
+            {
+              "key": "offset",
+              "value": "0"
             }
           ]
         }

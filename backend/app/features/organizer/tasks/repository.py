@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.organizer.tags.tables import Tag, tasks_tags
 from app.features.organizer.tasks.tables import Task, TaskCompletion
 from app.features.organizer.tasks.schemas import TaskCreate, TaskUpdate, TaskFilters
-from app.shared.utils.timezone import local_naive_now, local_timezone, local_today
+from app.shared.utils.timezone import local_naive_now, local_timezone
 from app.shared.utils.tags import normalize_tag_name
 
 _TASK_EXCLUDE = {"tags"}
@@ -49,34 +49,17 @@ class TaskRepository:
             query = query.where(Task.context == task_filter.context)
         if task_filter.available:
             query = query.where(or_(Task.available_from.is_(None), Task.available_from <= local_naive_now()))
-        if task_filter.due_today:
-            today_start = datetime.combine(local_today(), time.min)
-            tomorrow_start = today_start + timedelta(days=1)
-            query = query.where(
-                or_(
-                    and_(Task.deadline >= today_start, Task.deadline < tomorrow_start),
-                    and_(Task.deadline.is_(None), Task.recurrence_rule.is_(None)),
-                    and_(  # overdue one-offs stay due until finished
-                        Task.deadline < today_start,
-                        Task.recurrence_rule.is_(None),
-                        Task.status.not_in(["DONE", "CANCELLED"]),
-                    ),
-                    Task.recurrence_rule.is_not(None),
-                )
-            )
-        else:
-            has_deadline_filter = task_filter.deadline_from is not None or task_filter.deadline_to is not None
-            if has_deadline_filter:
-                deadline_clauses = []
-                if task_filter.deadline_from is not None:
-                    deadline_clauses.append(Task.deadline >= task_filter.deadline_from)
-                if task_filter.deadline_to is not None:
-                    deadline_clauses.append(Task.deadline <= task_filter.deadline_to)
-                deadline_cond = and_(*deadline_clauses)
-                if task_filter.include_recurring:
-                    query = query.where(or_(deadline_cond, Task.recurrence_rule.is_not(None)))
-                else:
-                    query = query.where(deadline_cond)
+        deadline_clauses = []
+        if task_filter.deadline_from is not None:
+            deadline_clauses.append(Task.deadline >= task_filter.deadline_from)
+        if task_filter.deadline_to is not None:
+            deadline_clauses.append(Task.deadline <= task_filter.deadline_to)
+        if deadline_clauses:
+            deadline_cond = and_(*deadline_clauses)
+            if task_filter.include_recurring:
+                query = query.where(or_(deadline_cond, Task.recurrence_rule.is_not(None)))
+            else:
+                query = query.where(deadline_cond)
         if task_filter.tags:
             query = query.where(Task.tags.any(Tag.name.in_(map(normalize_tag_name, task_filter.tags))))
         query = query.order_by(_URGENCY_ORDER, _PRIORITY_ORDER, Task.id.desc()).limit(task_filter.limit)
@@ -88,6 +71,17 @@ class TaskRepository:
             select(Task)
             .options(selectinload(Task.tags))
             .where(Task.deleted_at.is_(None), Task.status.not_in(["DONE", "CANCELLED"]))
+        )
+        return list(result.scalars().all())
+
+    async def get_completed_one_offs(self, limit: int, offset: int) -> list[Task]:
+        result = await self._session.execute(
+            select(Task)
+            .options(selectinload(Task.tags))
+            .where(Task.deleted_at.is_(None), Task.status == "DONE", Task.recurrence_rule.is_(None))
+            .order_by(Task.completed_at.desc().nulls_last(), Task.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
         return list(result.scalars().all())
 

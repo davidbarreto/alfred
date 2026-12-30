@@ -158,61 +158,6 @@ class TestGetTasks:
 
         assert [t.id for t in result] == [3, 5, 1, 2, 4]
 
-    async def test_due_today_excludes_dated_task_not_due_today(self, service):
-        tomorrow = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
-        service._repo.get_tasks.return_value = [_make_task_orm(id=1, deadline=tomorrow)]
-
-        result = await service.get_tasks(TaskFilters(due_today=True))
-
-        assert result == []
-
-    async def test_due_today_includes_undated_non_recurring_task(self, service):
-        service._repo.get_tasks.return_value = [_make_task_orm(id=1, deadline=None, recurrence_rule=None)]
-
-        result = await service.get_tasks(TaskFilters(due_today=True))
-
-        assert len(result) == 1
-
-    async def test_due_today_excludes_recurring_task_not_scheduled_today(self, service):
-        # Pick whatever weekday isn't today so the rule never matches.
-        other_day = "MO" if date.today().weekday() != 0 else "TU"
-        task_orm = _make_task_orm(id=1, recurrence_rule=f"FREQ=WEEKLY;BYDAY={other_day}")
-        service._repo.get_tasks.return_value = [task_orm]
-        service._repo.get_completed_task_ids_for_date.return_value = set()
-        service._repo.get_completions_by_task.return_value = {1: []}
-
-        result = await service.get_tasks(TaskFilters(due_today=True))
-
-        assert result == []
-
-    async def test_due_today_includes_recurring_task_scheduled_today(self, service):
-        today_code = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"][date.today().weekday()]
-        task_orm = _make_task_orm(id=1, recurrence_rule=f"FREQ=WEEKLY;BYDAY={today_code}")
-        service._repo.get_tasks.return_value = [task_orm]
-        service._repo.get_completed_task_ids_for_date.return_value = set()
-        service._repo.get_completions_by_task.return_value = {1: []}
-
-        result = await service.get_tasks(TaskFilters(due_today=True))
-
-        assert len(result) == 1
-
-
-class TestDueTodayOverdue:
-    async def test_includes_open_overdue_one_off(self, service):
-        orm = _make_task_orm(deadline=datetime.combine(local_today() - timedelta(days=1), datetime.min.time()))
-        service._repo.get_tasks = AsyncMock(return_value=[orm])
-        result = await service.get_tasks(TaskFilters(due_today=True))
-        assert [t.id for t in result] == [1]
-
-    async def test_excludes_one_off_finished_on_an_old_deadline(self, service):
-        orm = _make_task_orm(
-            status="DONE",
-            deadline=datetime.combine(local_today() - timedelta(days=1), datetime.min.time()),
-        )
-        service._repo.get_tasks = AsyncMock(return_value=[orm])
-        assert await service.get_tasks(TaskFilters(due_today=True)) == []
-
-
 class TestGetBoard:
     async def test_groups_open_and_done_today_tasks(self, service):
         daily = _make_task_orm(id=1, recurrence_rule="RRULE:FREQ=DAILY")

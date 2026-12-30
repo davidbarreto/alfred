@@ -127,7 +127,6 @@ class TestTaskFilters:
         assert filters.tags is None
         assert filters.deadline_from is None
         assert filters.deadline_to is None
-        assert filters.due_today is False
 
     def test_custom_values(self):
         filters = TaskFilters(

@@ -54,9 +54,16 @@ class TestBanner:
         assert resp.text.strip() == ""
 
 
+_EMPTY_BOARD = {"today": [], "this_week": [], "upcoming": [], "no_date": [], "done": []}
+
+
+def _tasks_page_get(path, params=None, **kwargs):
+    return _EMPTY_BOARD if path == "/organizer/tasks/board" else []
+
+
 class TestBannerPlacement:
     def test_tasks_page_loads_the_banner(self, client, mock_api):
-        mock_api["get"].return_value = []
+        mock_api["get"].side_effect = _tasks_page_get
 
         resp = client.get("/tasks")
 
@@ -166,7 +173,7 @@ class TestCatchupPanel:
         assert 'hx-target="#catchup-panel"' in resp.text
 
     def test_pages_host_the_panel_and_refresh_the_banner_after_applying(self, client, mock_api):
-        mock_api["get"].return_value = []
+        mock_api["get"].side_effect = _tasks_page_get
 
         resp = client.get("/tasks")
 

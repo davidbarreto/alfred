@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% set active_page = "tasks" %}
+{% block title %}Completed tasks{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-3xl">
+  <a href="/tasks/" class="text-xs text-[#378ADD] hover:underline">← Tasks</a>
+  <h1 class="text-base font-semibold text-gray-900">Completed tasks</h1>
+  {% if api_error %}
+  <div class="rounded-lg bg-[#FCEBEB] border border-[#E24B4A]/20 px-4 py-2.5 text-sm text-[#E24B4A]">{{ api_error }}</div>
+  {% elif tasks %}
+  <div class="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
+    {% for task in tasks %}
+    <div class="action-row px-3 py-2.5">
+      <div class="min-w-0">
+        <p class="text-sm text-gray-900 break-words">{{ task.title }}</p>
+        <p class="flex flex-wrap gap-x-3 text-xs text-gray-400">
+          {% if task.completed_at %}<span>{{ task.completed_at | local_date_time }}</span>{% endif %}
+          <span title="Task ID {{ task.id }}">#{{ task.id }}</span>
+          {% if task.tags %}<span>{{ task.tags | join(", ") }}</span>{% endif %}
+        </p>
+      </div>
+      <div class="flex gap-1.5">
+        <button type="button" class="btn btn-xs btn-ghost border border-gray-200 gap-1 font-normal text-gray-600"
+                hx-post="/tasks/{{ task.id }}/undo" hx-swap="none" hx-confirm="Reopen this task?"
+                hx-on::after-request="if (event.detail.successful) location.reload()"><i class="ti ti-arrow-back-up"></i>Reopen</button>
+        <button type="button" class="btn btn-xs btn-ghost border border-gray-200 gap-1 font-normal text-[#E24B4A]"
+                hx-delete="/tasks/{{ task.id }}" hx-swap="none" hx-confirm="Delete this task?"
+                hx-on::after-request="if (event.detail.successful) location.reload()"><i class="ti ti-trash"></i>Delete</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-gray-400">No completed tasks.</p>
+  {% endif %}
+  {% if has_prev or has_next %}
+  <div class="flex justify-between">
+    {% if has_prev %}<a href="/tasks/completed?offset={{ offset - page_size }}" class="btn btn-sm btn-ghost">← Newer</a>{% else %}<span></span>{% endif %}
+    {% if has_next %}<a href="/tasks/completed?offset={{ offset + page_size }}" class="btn btn-sm btn-ghost">Older →</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

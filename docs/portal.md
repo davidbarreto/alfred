@@ -54,7 +54,7 @@ Rules that follow from it:
 
 The sidebar groups its links (Organize, Life, Learning, Assistant); below `md` it is a drawer opened from the top bar, which shows the page title (the `title` block). A new page goes into the fitting group in `base.html`.
 
-Every page is on this system. Two grids are deliberately plain responsive grids, because their tiles should keep one size and stay left-aligned: the task cards and the note cards.
+Every page is on this system. One grid is deliberately a plain responsive grid, because its tiles should keep one size and stay left-aligned: the note cards.
 
 A card that is a link must not contain other links (the browser splits nested `<a>` tags and the card falls apart): make the card a `relative` `<div>`, give the title link `after:absolute after:inset-0`, and put the inner links on `relative z-10` (see `_travel_places_list.html`).
 
@@ -135,10 +135,16 @@ Every card heading carries a Tabler icon. The morning briefing page keeps only t
 
 Feature pages keep a one-line summary and a link to `/settings#<namespace>`: `/plan`, `/tasks/insights` (Overload), `/travel`; `/finance/settings` redirects there.
 
+## Tasks page
+
+`/tasks` draws the backend's [task board](features.md#tasks): Today, This week, Upcoming, No date and Done, one row per task (`_tasks_list.html`, `_task_row.html`; row wording in `web/app/shared/task_board.py`). A closed row shows the checkbox, title, Urgent, In progress, the day, the cadence and place and minutes, with a coloured left edge for urgent, high and medium. Clicking it opens the details and the action buttons.
+
+Any action can move a task to another group, so every one of them returns the whole list into `#task-list`; the script in `tasks.html` keeps the open groups and rows across the swap (`swapTaskList` for `fetch()`, the `htmx:beforeSwap` / `afterSwap` pair for htmx). A route asks for the short message by sending `HX-Trigger: task-toast` (ticking offers Undo), and the history dialog sends `tasks-changed` after editing a completion. Finished one-offs older than today are on `/tasks/completed`, newest first, where they can be reopened or deleted.
+
 ## Trip pages: less text, detail on tap
 
 The trip page (`travel_trip.html`) is read on a phone while travelling, so it follows a few rules other dense pages can reuse (macros in `_travel_macros.html`, behaviour in `static/js/travel-ui.js`, styles `.warn-btn`, `.info-btn`, `.warn-row`, `.row-menu`, `.trip-nav`, `.trip-stat` in `portal.css`): a warning on a row is an icon (`warn_btn`) plus an amber edge (`warn-row`), never its text; an explanation longer than a line sits behind an `info_btn`; both open the shared `#pop-dialog` (`_travel_pop_dialog.html`, a bottom sheet on a phone); per-row and page-head actions go in a `row_menu` (a `<details>` popover that closes on an outside click or Escape), keeping the one most-used action visible; and a long page gets a sticky `trip-nav` section bar.
 
 ## Pages
 
-dashboard, tasks (+ `/tasks/insights`), notes, contacts, calendar (+ `/calendar/day/{date}`), shopping (+ `/shopping/insights`), finance, insights, briefing, chat, auth, language, cs, study, metrics (`/metrics`, `/metrics/{name}`), travel (`/travel`, `/travel/{id}`), plan (`/plan`), routines, activities, places (`/places`, `/places/{id}`, `/places/cities`, `/places/countries` and their pages, `/places/map`), settings (`/settings`). Feature-specific portal behaviour is documented in the module docs.
+dashboard, tasks (+ `/tasks/completed`, `/tasks/insights`), notes, contacts, calendar (+ `/calendar/day/{date}`), shopping (+ `/shopping/insights`), finance, insights, briefing, chat, auth, language, cs, study, metrics (`/metrics`, `/metrics/{name}`), travel (`/travel`, `/travel/{id}`), plan (`/plan`), routines, activities, places (`/places`, `/places/{id}`, `/places/cities`, `/places/countries` and their pages, `/places/map`), settings (`/settings`). Feature-specific portal behaviour is documented in the module docs.

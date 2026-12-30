@@ -39,7 +39,7 @@ class WhileAwayService:
         tasks = await self._tasks.get_tasks(TaskFilters(
             limit=200, status="ACTIVE", priority="ALL", urgency="ALL", tags=None,
             deadline_from=datetime.combine(start, time.min), deadline_to=datetime.combine(end, time.max),
-            include_recurring=False, due_today=False, context=None, available=False, q=None,
+            include_recurring=False, context=None, available=False, q=None,
         ))
         charges = [
             AwayCharge(

@@ -20,7 +20,6 @@ from app.features.organizer.tasks.recurrence import (
     compute_streak,
     cycle_lead,
     is_done_in_cycle,
-    is_due_today,
     is_long_cycle,
     missed_count,
     next_deadline,
@@ -101,25 +100,8 @@ class TaskService:
     async def get_tasks(self, filters: TaskFilters) -> list[TaskRead]:
         tasks_orm = await self._repo.get_tasks(filters)
         task_reads = [TaskRead.model_validate(t) for t in tasks_orm]
-        today = local_today()
-        await self._add_recurrence_stats(task_reads, today)
+        await self._add_recurrence_stats(task_reads, local_today())
 
-        if filters.due_today:
-            task_reads = [
-                t for t in task_reads
-                if (t.deadline is not None and t.deadline.date() == today)
-                or (
-                    t.recurrence_rule is None
-                    and t.deadline is not None
-                    and t.deadline.date() < today
-                    and t.status not in ("DONE", "CANCELLED")
-                )
-                or (t.deadline is None and t.recurrence_rule is None)
-                or (
-                    t.recurrence_rule is not None
-                    and is_due_today(t.recurrence_rule, today, t.deadline, t.available_from)
-                )
-            ]
         # Stable sort: pending tasks first, then done ones (DONE status or a recurring task
         # already done this cycle), each group keeping the repository's urgency/priority order.
         task_reads.sort(key=lambda t: t.status == "DONE" or t.is_done_in_cycle)
@@ -155,6 +137,10 @@ class TaskService:
         last_done_at = await self._repo.get_last_completed_at(list(last_done_on))
         logger.debug("Task board: open=%d finished_today=%d", len(open_orm), len(finished_orm))
         return build_board(task_reads, last_done_on, last_done_at, today)
+
+    async def get_completed_one_offs(self, limit: int, offset: int) -> list[TaskRead]:
+        tasks = await self._repo.get_completed_one_offs(limit, offset)
+        return [TaskRead.model_validate(t) for t in tasks]
 
     async def get_distinct_tags(self) -> list[str]:
         return await self._repo.get_distinct_tags()

@@ -57,6 +57,16 @@ async def get_task_board(service: TaskServiceDep):
     return await service.get_board()
 
 
+@router.get("/completed", response_model=list[TaskRead])
+async def get_completed_tasks(
+    service: TaskServiceDep,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Finished one-off tasks, latest completion first."""
+    return await service.get_completed_one_offs(limit, offset)
+
+
 @router.get("/{task_id}", response_model=TaskRead)
 async def get_task(task_id: int, service: TaskServiceDep):
     task_read = await service.get_task(task_id)

@@ -101,7 +101,6 @@ class TaskFilters:
         deadline_from: Annotated[Optional[datetime], Query()] = None,
         deadline_to: Annotated[Optional[datetime], Query()] = None,
         include_recurring: Annotated[bool, Query()] = False,
-        due_today: Annotated[bool, Query()] = False,
         context: Annotated[Optional[TaskContext], Query()] = None,
         available: Annotated[bool, Query(description="Only tasks whose available_from is unset or already past")] = False,
         q: Annotated[Optional[str], Query(description="Case-insensitive substring match on title")] = None,
@@ -114,7 +113,6 @@ class TaskFilters:
         self.deadline_from = deadline_from
         self.deadline_to = deadline_to
         self.include_recurring = include_recurring
-        self.due_today = due_today
         self.context = context
         self.available = available
         self.q = q
@@ -128,7 +126,7 @@ class TaskFilters:
             f"priority={self.priority!r}, urgency={self.urgency!r}, "
             f"tags={self.tags!r}, deadline_from={self.deadline_from!r}, "
             f"deadline_to={self.deadline_to!r}, include_recurring={self.include_recurring!r}, "
-            f"due_today={self.due_today!r}, context={self.context!r}, "
+            f"context={self.context!r}, "
             f"available={self.available!r}, q={self.q!r})"
         )
 

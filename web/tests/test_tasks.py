@@ -1,158 +1,257 @@
-import pytest
+import json
+from datetime import date
+
 import httpx
+import pytest
+
+from app.shared.task_board import day_label
+
+
+def _board(today=(), this_week=(), upcoming=(), no_date=(), done=()):
+    return {"today": list(today), "this_week": list(this_week), "upcoming": list(upcoming),
+            "no_date": list(no_date), "done": list(done)}
+
+
+def _backend(board=None, tags=(), task=None, completions=()):
+    """A `GET` stand-in answering each backend path the portal reads."""
+    def get(path, params=None, **kwargs):
+        if path == "/organizer/tasks/board":
+            return board or _board()
+        if path == "/organizer/tasks/tags":
+            return list(tags)
+        if path.endswith("/completions"):
+            return list(completions)
+        return task
+    return get
 
 
 def _task(id=1, title="Buy milk", status="TODO", priority="LOW", urgency="NORMAL",
-          deadline=None, tags=None, recurrence_rule=None):
+          deadline=None, tags=None, recurrence_rule=None, **extra):
     return {
         "id": id, "title": title, "status": status, "priority": priority, "urgency": urgency,
         "deadline": deadline, "tags": tags or [], "recurrence_rule": recurrence_rule,
         "is_done_today": False, "is_done_in_cycle": False,
         "streak": None, "total_completions": None, "missed_count": None,
+        "due_on": None, "missed": False, "last_done_on": None, **extra,
     }
 
 
-class TestTasksPageFilters:
-    def test_today_filter_requests_due_today(self, client, mock_api):
-        mock_api["get"].return_value = [_task(id=1)]
-
-        resp = client.get("/tasks/?filter=today")
-
-        assert resp.status_code == 200
-        params = mock_api["get"].call_args.kwargs["params"]
-        assert params["due_today"] == "true"
-        assert "deadline_from" not in params
-        assert "deadline_to" not in params
-
-    def test_all_filter_does_not_request_due_today(self, client, mock_api):
-        mock_api["get"].return_value = [_task(id=1)]
-
-        resp = client.get("/tasks/?filter=all")
-
-        assert resp.status_code == 200
-        params = mock_api["get"].call_args.kwargs["params"]
-        assert "due_today" not in params
+def _detail(text, task_id):
+    """The opened part of one row."""
+    return text.split(f'data-task-detail="{task_id}"')[1].split("data-task-head")[0].split("</details>")[0]
 
 
-class TestTaskId:
-    def test_row_shows_the_task_id_with_a_tooltip(self, client, mock_api):
-        mock_api["get"].return_value = [_task(id=56)]
+class TestBoardPage:
+    def test_draws_the_groups_with_counts_and_today_and_this_week_open(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(
+            today=[_task(1, "Pay rent"), _task(2, "Call bank")], this_week=[_task(3, "Gym")],
+            upcoming=[_task(4, "Renew passport")], no_date=[_task(5, "Read book")],
+        ))
 
-        text = client.get("/tasks/?filter=all").text
+        text = client.get("/tasks/").text
 
-        assert 'title="Task ID 56">#56</span>' in text
+        groups = [chunk.split("</summary>")[0] for chunk in text.split("<details data-group=")[1:]]
+        assert [g.split('"')[1] for g in groups] == ["today", "this_week", "upcoming", "no_date", "done"]
+        assert ["open" in g.split(">")[0] for g in groups] == [True, True, False, False, False]
+        assert '<span class="font-normal text-gray-400">2</span>' in groups[0]
+        assert text.index("Pay rent") < text.index("Gym") < text.index("Renew passport") < text.index("Read book")
+
+    def test_empty_groups_are_left_out_but_done_keeps_its_link(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(this_week=[_task(3, "Gym")]))
+
+        text = client.get("/tasks/").text
+
+        assert 'data-group="today"' not in text
+        assert 'data-group="done"' in text
+        assert 'href="/tasks/completed"' in text
+
+    def test_says_when_there_is_nothing_open(self, client, mock_api):
+        mock_api["get"].side_effect = _backend()
+
+        assert "No open tasks." in client.get("/tasks/").text
+
+    def test_old_filter_links_still_open_the_page(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(1, "Pay rent")]))
+
+        assert "Pay rent" in client.get("/tasks/?filter=habits").text
+
+    def test_backend_failure_is_shown(self, client, mock_api):
+        mock_api["get"].side_effect = httpx.ConnectError("down")
+
+        text = client.get("/tasks/").text
+
+        assert "Cannot reach backend" in text
+        assert "No open tasks." not in text
+
+    def test_list_fragment_is_only_the_groups(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(1, "Pay rent")]))
+
+        text = client.get("/tasks/list").text
+
+        assert "Pay rent" in text and "<html" not in text
+
+    def test_form_tags_use_the_chip_input_with_known_tags(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(tags=["personal", "work"])
+
+        text = client.get("/tasks/").text
+
+        assert 'data-tag-input data-no-budget-warning data-known=\'["personal", "work"]\'' in text
+
+
+class TestRow:
+    def test_details_hold_priority_history_figures_id_and_tags(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(
+            56, priority="HIGH", tags=["house"], recurrence_rule="FREQ=WEEKLY",
+            total_completions=7, streak=3, missed_count=2, last_done_on="2020-12-20",
+        )]))
+
+        detail = _detail(client.get("/tasks/").text, 56)
+
+        for expected in ("Priority: High", "Done 7×", "Last done 20 Dec 2020", "2 missed",
+                         'title="Task ID 56">#56</span>', ">house</span>"):
+            assert expected in detail
+
+    @pytest.mark.parametrize("urgency,priority,colour", [
+        ("URGENT", "LOW", "bg-[#E24B4A]"), ("NORMAL", "HIGH", "bg-[#BA7517]"), ("NORMAL", "MEDIUM", "bg-[#378ADD]"),
+    ])
+    def test_left_edge_colour(self, client, mock_api, urgency, priority, colour):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(urgency=urgency, priority=priority)]))
+
+        assert f"w-[3px] {colour}" in client.get("/tasks/").text
+
+    def test_low_priority_has_no_edge_and_no_word_on_the_closed_row(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(4)]))
+
+        text = client.get("/tasks/").text
+
+        assert "w-[3px]" not in text
+        assert "Low" not in text.split('id="task-4"')[1].split("data-task-detail")[0]
+
+    def test_shows_place_and_minutes(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(estimate_minutes=15, context="phone")]))
+
+        assert "phone · 15 min" in client.get("/tasks/").text
+
+    def test_edit_gets_the_task_without_the_row_only_values(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(estimate_minutes=15, deadline="2026-07-20")]))
+
+        text = client.get("/tasks/").text
+
+        edit = text.split("openEditTask(")[1].split(")'")[0]
+        assert '"deadline": "2026-07-20"' in edit and '"estimate_minutes": 15' in edit
+        assert "edge" not in edit
+
+    def test_open_one_off_actions(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(4)]))
+
+        detail = _detail(client.get("/tasks/").text, 4)
+
+        for present in ('hx-patch="/tasks/4/doing"', "openDoneOnDate(4, false)", 'hx-post="/tasks/4/snooze"',
+                        'hx-delete="/tasks/4"'):
+            assert present in detail
+        for absent in ("/undo", "/history", "/end"):
+            assert absent not in detail
+
+    def test_open_recurring_actions(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(4, recurrence_rule="FREQ=DAILY")]))
+
+        detail = _detail(client.get("/tasks/").text, 4)
+
+        assert 'hx-get="/tasks/4/history"' in detail and 'hx-post="/tasks/4/end"' in detail
+        assert "openDoneOnDate(4, true)" in detail
+        assert "/undo" not in detail and "/doing" not in detail
+
+    def test_done_this_cycle_row_is_ticked_and_can_be_undone(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(
+            done=[_task(4, recurrence_rule="FREQ=DAILY", is_done_in_cycle=True)]))
+
+        text = client.get("/tasks/").text
+
+        assert "checked disabled" in text
+        assert 'hx-post="/tasks/4/undo"' in text
+
+    def test_finished_one_off_can_be_undone_but_not_done_again(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(done=[_task(4, status="DONE")]))
+
+        detail = _detail(client.get("/tasks/").text, 4)
+
+        assert 'hx-post="/tasks/4/undo"' in detail
+        assert "openDoneOnDate" not in detail
+
+    def test_every_action_swaps_the_whole_list(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(4)], done=[_task(5, status="DONE")]))
+
+        text = client.get("/tasks/list").text
+
+        assert text.count('hx-target="#task-list"') == sum(
+            text.count(f"hx-{verb}=") for verb in ("post", "patch", "delete"))
+
+
+class TestDayLabel:
+    TODAY = date(2026, 12, 30)  # a Wednesday
+
+    @pytest.mark.parametrize("fields,expected", [
+        ({"due_on": None}, None),
+        ({"due_on": "2026-12-28"}, ("Overdue · 28 Dec", "late")),
+        ({"due_on": "2026-12-27", "missed": True, "recurrence_rule": "FREQ=WEEKLY;BYDAY=SU"}, ("Missed Sunday", "late")),
+        ({"due_on": "2026-12-30"}, ("Today", "late")),
+        ({"due_on": "2026-12-31"}, ("Tomorrow", "soon")),
+        ({"due_on": "2027-01-02"}, ("Saturday", "plain")),
+        ({"due_on": "2027-01-04"}, ("4 Jan 2027", "plain")),
+        ({"due_on": "2026-12-30", "recurrence_rule": "FREQ=DAILY"}, None),
+        ({"due_on": "2027-01-03", "recurrence_rule": "FREQ=WEEKLY"}, None),
+        ({"due_on": "2026-12-31", "recurrence_rule": "FREQ=MONTHLY"}, None),
+        ({"due_on": "2026-12-31", "recurrence_rule": "FREQ=MONTHLY", "deadline": "2026-12-31"}, ("Tomorrow", "soon")),
+    ])
+    def test_label(self, fields, expected):
+        assert day_label(_task(**fields), self.TODAY) == expected
 
 
 class TestRecurrenceLabels:
     @pytest.mark.parametrize("rule,label", [
+        ("FREQ=DAILY", "daily"),
+        ("FREQ=WEEKLY;BYDAY=MO", "weekly"),
         ("FREQ=YEARLY", "yearly"),
         ("FREQ=YEARLY;INTERVAL=2", "every 2 years"),
         ("FREQ=MONTHLY;INTERVAL=4", "every 4 months"),
         ("FREQ=MONTHLY", "monthly"),
     ])
     def test_row_names_the_cadence(self, client, mock_api, rule, label):
-        mock_api["get"].return_value = [_task(id=7, title="Road tax", recurrence_rule=rule)]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(7, "Road tax", recurrence_rule=rule)]))
 
-        text = client.get("/tasks/?filter=all").text
-
-        assert label in text
+        assert f"ti-repeat\"></i> {label}</span>" in client.get("/tasks/").text
 
 
-class TestRecurrenceFilters:
-    def test_habits_filter_keeps_only_recurring_tasks(self, client, mock_api):
-        mock_api["get"].side_effect = [[], [
-            _task(id=1, title="Water plants", recurrence_rule="FREQ=DAILY"),
-            _task(id=2, title="Buy milk", recurrence_rule=None),
-        ]]
+class TestCompletedPage:
+    def test_lists_a_page_of_finished_one_offs(self, client, mock_api):
+        mock_api["get"].return_value = [_task(9, "Old chore", status="DONE", completed_at="2026-09-01T10:00:00+00:00")]
 
-        resp = client.get("/tasks/?filter=habits")
+        text = client.get("/tasks/completed").text
 
-        assert resp.status_code == 200
-        assert "Water plants" in resp.text
-        assert "Buy milk" not in resp.text
+        assert "Old chore" in text and "01 Sep 2026" in text
+        assert 'hx-post="/tasks/9/undo"' in text and 'hx-delete="/tasks/9"' in text
+        assert "Older" not in text and "Newer" not in text
+        mock_api["get"].assert_awaited_once_with("/organizer/tasks/completed", params={"limit": 51, "offset": 0})
 
-    def test_one_off_filter_keeps_only_non_recurring_tasks(self, client, mock_api):
-        mock_api["get"].side_effect = [[], [
-            _task(id=1, title="Water plants", recurrence_rule="FREQ=DAILY"),
-            _task(id=2, title="Buy milk", recurrence_rule=None),
-        ]]
+    def test_pages_both_ways(self, client, mock_api):
+        mock_api["get"].return_value = [_task(i, f"Chore {i}", status="DONE") for i in range(51)]
 
-        resp = client.get("/tasks/?filter=one_off")
+        text = client.get("/tasks/completed?offset=50").text
 
-        assert resp.status_code == 200
-        assert "Buy milk" in resp.text
-        assert "Water plants" not in resp.text
+        assert 'href="/tasks/completed?offset=100"' in text
+        assert 'href="/tasks/completed?offset=0"' in text
+        assert "Chore 50" not in text
 
-    def test_one_off_filter_fetches_full_batch(self, client, mock_api):
-        mock_api["get"].return_value = [_task(id=1)]
+    def test_backend_failure_is_shown(self, client, mock_api):
+        mock_api["get"].side_effect = httpx.ConnectError("down")
 
-        resp = client.get("/tasks/?filter=one_off")
-
-        assert resp.status_code == 200
-        params = mock_api["get"].call_args.kwargs["params"]
-        assert params["limit"] == 200
-
-    def test_all_filter_does_not_apply_recurrence_filtering(self, client, mock_api):
-        mock_api["get"].return_value = [
-            _task(id=1, title="Water plants", recurrence_rule="FREQ=DAILY"),
-            _task(id=2, title="Buy milk", recurrence_rule=None),
-        ]
-
-        resp = client.get("/tasks/?filter=all")
-
-        assert resp.status_code == 200
-        assert "Water plants" in resp.text
-        assert "Buy milk" in resp.text
-
-
-class TestTagFilters:
-    def test_renders_available_tags(self, client, mock_api):
-        mock_api["get"].side_effect = [["work", "personal"], [_task(id=1)]]
-
-        resp = client.get("/tasks/?filter=all")
-
-        assert resp.status_code == 200
-        assert "work" in resp.text
-        assert "personal" in resp.text
-
-    def test_selected_tag_passed_to_api(self, client, mock_api):
-        mock_api["get"].side_effect = [["work", "personal"], [_task(id=1)]]
-
-        resp = client.get("/tasks/?filter=all&tag=work")
-
-        assert resp.status_code == 200
-        tasks_call = mock_api["get"].call_args_list[-1]
-        assert tasks_call.kwargs["params"]["tags"] == ["work"]
-
-    def test_preset_and_selected_tags_are_merged(self, client, mock_api):
-        mock_api["get"].side_effect = [["work", "urgent"], [_task(id=1)]]
-
-        resp = client.get("/tasks/?filter=work&tag=urgent")
-
-        assert resp.status_code == 200
-        tasks_call = mock_api["get"].call_args_list[-1]
-        assert tasks_call.kwargs["params"]["tags"] == ["work", "urgent"]
-
-    def test_active_tag_link_toggles_it_off(self, client, mock_api):
-        mock_api["get"].side_effect = [["work"], [_task(id=1)]]
-
-        resp = client.get("/tasks/?filter=all&tag=work")
-
-        assert resp.status_code == 200
-        assert 'href="/tasks/?filter=all"' in resp.text
-
-    def test_form_tags_use_the_chip_input_with_known_tags(self, client, mock_api):
-        mock_api["get"].side_effect = [["personal", "work"], [_task(id=1)]]
-
-        resp = client.get("/tasks/?filter=all")
-
-        assert 'data-tag-input data-no-budget-warning data-known=\'["personal", "work"]\'' in resp.text
+        assert "Could not load the completed tasks." in client.get("/tasks/completed").text
 
 
 class TestUpdateTask:
-    def test_updates_task_and_renders_filtered_list(self, client, mock_api):
+    def test_updates_task_and_renders_the_board(self, client, mock_api):
         mock_api["patch"].return_value = _task(id=3, title="Buy oat milk", priority="HIGH")
-        mock_api["get"].return_value = [_task(id=3, title="Buy oat milk", priority="HIGH")]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3, "Buy oat milk", priority="HIGH")]))
 
         resp = client.patch("/tasks/3", data={
             "title": "Buy oat milk",
@@ -179,7 +278,7 @@ class TestUpdateTask:
 
     def test_clearing_deadline_and_recurrence_sends_null(self, client, mock_api):
         mock_api["patch"].return_value = _task(id=3)
-        mock_api["get"].return_value = [_task(id=3)]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3)]))
 
         resp = client.patch("/tasks/3", data={
             "title": "Buy milk",
@@ -203,7 +302,7 @@ class TestUpdateTask:
 
     def test_update_sends_planning_fields(self, client, mock_api):
         mock_api["patch"].return_value = _task(id=3)
-        mock_api["get"].return_value = [_task(id=3)]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3)]))
 
         resp = client.patch("/tasks/3", data={
             "title": "Buy tickets", "tags": "", "estimate_minutes": "10", "context": "phone",
@@ -216,7 +315,7 @@ class TestUpdateTask:
 
     def test_update_can_clear_planning_fields(self, client, mock_api):
         mock_api["patch"].return_value = _task(id=3)
-        mock_api["get"].return_value = [_task(id=3)]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3)]))
 
         client.patch("/tasks/3", data={"title": "x", "tags": "", "estimate_minutes": "", "context": ""})
 
@@ -249,16 +348,15 @@ class TestUpdateTask:
 
 
 class TestSnoozeTask:
-    def test_snoozes_and_renders_row(self, client, mock_api):
-        mock_api["post"].return_value = {"id": 3, "snoozed_until": "2026-07-21T00:00:00Z"}
-        mock_api["get"].return_value = _task(id=3, title="Learn guitar")
+    def test_snoozes_and_says_so(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3, "Learn guitar")]))
 
         resp = client.post("/tasks/3/snooze")
 
         assert resp.status_code == 200
         assert "Learn guitar" in resp.text
-        assert "Snoozed" in resp.text
-        mock_api["post"].assert_any_await("/organizer/tasks/3/snooze")
+        assert json.loads(resp.headers["HX-Trigger"]) == {"task-toast": {"message": "Snoozed"}}
+        mock_api["post"].assert_awaited_once_with("/organizer/tasks/3/snooze")
 
     def test_returns_422_when_backend_snooze_fails(self, client, mock_api):
         request = httpx.Request("POST", "http://api/organizer/tasks/3/snooze")
@@ -281,7 +379,7 @@ class TestResetUrgency:
 
     def test_resets_and_renders_refreshed_list_with_summary(self, client, mock_api):
         mock_api["post"].return_value = self._RESULT
-        mock_api["get"].return_value = [_task(id=3, title="Learn guitar")]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3, "Learn guitar")]))
 
         resp = client.post("/tasks/reset-urgency")
 
@@ -291,15 +389,6 @@ class TestResetUrgency:
             "Reset 5 urgent task(s), moved 3 deadline(s), snoozed 1 undated task(s) for 7 days."
         )
         mock_api["post"].assert_awaited_once_with("/core/urgency-reset")
-
-    def test_reloads_list_for_active_filter(self, client, mock_api):
-        mock_api["post"].return_value = self._RESULT
-        mock_api["get"].return_value = []
-
-        client.post("/tasks/reset-urgency?filter=today")
-
-        params = mock_api["get"].call_args.kwargs["params"]
-        assert params["due_today"] == "true"
 
     def test_returns_422_when_backend_fails(self, client, mock_api):
         request = httpx.Request("POST", "http://api/core/urgency-reset")
@@ -319,7 +408,7 @@ class TestResetUrgency:
 
 class TestMarkTaskDone:
     def test_passes_occurrence_date_to_backend(self, client, mock_api):
-        mock_api["post"].return_value = _task(id=3, recurrence_rule="FREQ=DAILY")
+        mock_api["get"].side_effect = _backend()
 
         resp = client.post("/tasks/3/done?occurrence_date=2026-10-04")
 
@@ -327,7 +416,7 @@ class TestMarkTaskDone:
         mock_api["post"].assert_called_once_with("/organizer/tasks/3/complete?occurrence_date=2026-10-04")
 
     def test_backdate_flag_is_forwarded(self, client, mock_api):
-        mock_api["post"].return_value = _task(id=3, recurrence_rule="FREQ=DAILY")
+        mock_api["get"].side_effect = _backend()
 
         client.post("/tasks/3/done?occurrence_date=2026-10-04&backdate=true")
 
@@ -335,29 +424,57 @@ class TestMarkTaskDone:
             "/organizer/tasks/3/complete?occurrence_date=2026-10-04&backdate=true"
         )
 
-    def test_without_date_hits_plain_complete(self, client, mock_api):
-        mock_api["post"].return_value = _task(id=3)
+    def test_tick_returns_the_board_and_offers_undo(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(done=[_task(3, "Water plants", status="DONE")]))
 
-        client.post("/tasks/3/done")
+        resp = client.post("/tasks/3/done")
 
         mock_api["post"].assert_called_once_with("/organizer/tasks/3/complete")
+        assert "Water plants" in resp.text
+        assert json.loads(resp.headers["HX-Trigger"]) == {"task-toast": {"message": "Done", "undo": 3}}
 
-    def test_backdated_failure_returns_error_status(self, client, mock_api):
+    def test_done_on_a_date_offers_no_undo(self, client, mock_api):
+        mock_api["get"].side_effect = _backend()
+
+        assert "HX-Trigger" not in client.post("/tasks/3/done?occurrence_date=2026-10-04").headers
+
+    @pytest.mark.parametrize("query", ["", "?occurrence_date=2026-10-04"])
+    def test_failure_returns_an_error_status(self, client, mock_api, query):
         mock_api["post"].side_effect = httpx.HTTPError("boom")
 
-        resp = client.post("/tasks/3/done?occurrence_date=2026-10-04")
+        assert client.post(f"/tasks/3/done{query}").status_code == 502
 
-        assert resp.status_code == 502
+    def test_saved_but_not_reloaded_says_so(self, client, mock_api):
+        mock_api["get"].side_effect = httpx.ConnectError("down")
+
+        resp = client.post("/tasks/3/done")
+
+        assert resp.status_code == 200
+        assert "Cannot reach backend" in resp.text
+
+
+class TestMarkTaskDoing:
+    def test_sets_doing_and_returns_the_board(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(3, "Taxes", status="DOING")]))
+
+        resp = client.patch("/tasks/3/doing")
+
+        mock_api["patch"].assert_awaited_once_with("/organizer/tasks/3", json={"status": "DOING"})
+        assert "In progress" in resp.text
+
+    def test_backend_failure_returns_502(self, client, mock_api):
+        mock_api["patch"].side_effect = httpx.HTTPError("boom")
+
+        assert client.patch("/tasks/3/doing").status_code == 502
 
 
 class TestEndRecurringTask:
-    def test_cancels_via_backend_and_returns_empty_row(self, client, mock_api):
-        mock_api["post"].return_value = _task(id=5, status="CANCELLED", recurrence_rule="FREQ=DAILY")
+    def test_cancels_via_backend_and_returns_the_board(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(6, "Still here")]))
 
         resp = client.post("/tasks/5/end")
 
-        assert resp.status_code == 200
-        assert resp.text == ""
+        assert "Still here" in resp.text
         mock_api["post"].assert_called_once_with("/organizer/tasks/5/cancel")
 
     def test_backend_failure_returns_502(self, client, mock_api):
@@ -413,43 +530,39 @@ class TestTaskHistoryEditing:
         assert 'name="occurrence_date"' in resp.text
 
 
-class TestUndoCompletion:
-    def test_done_this_cycle_row_has_an_undo_button(self, client, mock_api):
-        done = _task(id=4, recurrence_rule="FREQ=DAILY")
-        done["is_done_in_cycle"] = True
-        mock_api["get"].return_value = [done]
-
-        resp = client.get("/tasks/")
-
-        assert 'hx-post="/tasks/4/undo"' in resp.text
-
-    def test_open_recurring_row_has_no_undo_button(self, client, mock_api):
-        mock_api["get"].return_value = [_task(id=4, recurrence_rule="FREQ=DAILY")]
-
-        assert "/undo" not in client.get("/tasks/").text
-
-    def test_undo_deletes_the_latest_completion_and_rerenders_the_row(self, client, mock_api):
-        mock_api["get"].side_effect = [
-            [_completion(id=9, occurrence_date="2026-09-02"), _completion(id=7)],
-            _task(id=4, title="Water plants", recurrence_rule="FREQ=DAILY"),
-        ]
+class TestUndo:
+    def test_recurring_deletes_the_latest_completion(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(
+            _board(today=[_task(4, "Water plants", recurrence_rule="FREQ=DAILY")]),
+            task=_task(4, recurrence_rule="FREQ=DAILY"),
+            completions=[_completion(id=9, occurrence_date="2026-09-02"), _completion(id=7)],
+        )
 
         resp = client.post("/tasks/4/undo")
 
-        assert resp.status_code == 200
         assert "Water plants" in resp.text
-        assert 'hx-post="/tasks/4/undo"' not in resp.text
         mock_api["delete"].assert_called_once_with("/organizer/tasks/4/completions/9")
+        mock_api["patch"].assert_not_called()
 
-    def test_undo_without_completions_is_a_conflict(self, client, mock_api):
-        mock_api["get"].return_value = []
+    def test_one_off_goes_back_to_todo(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(4)]), task=_task(4, status="DONE"))
+
+        assert client.post("/tasks/4/undo").status_code == 200
+
+        mock_api["patch"].assert_awaited_once_with("/organizer/tasks/4", json={"status": "TODO"})
+        mock_api["delete"].assert_not_called()
+
+    @pytest.mark.parametrize("task", [_task(4), _task(4, recurrence_rule="FREQ=DAILY")])
+    def test_nothing_to_undo_is_a_conflict(self, client, mock_api, task):
+        mock_api["get"].side_effect = _backend(task=task)
 
         assert client.post("/tasks/4/undo").status_code == 409
         mock_api["delete"].assert_not_called()
+        mock_api["patch"].assert_not_called()
 
-    def test_undo_backend_failure_returns_502(self, client, mock_api):
-        mock_api["get"].return_value = [_completion(id=9)]
-        mock_api["delete"].side_effect = httpx.HTTPError("boom")
+    def test_backend_failure_returns_502(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(task=_task(4, status="DONE"))
+        mock_api["patch"].side_effect = httpx.HTTPError("boom")
 
         assert client.post("/tasks/4/undo").status_code == 502
 
@@ -475,19 +588,17 @@ class TestUndoCompletion:
 
         assert 'hx-delete="/tasks/1/completions/7"' in client.get("/tasks/1/history").text
 
-    def test_row_partial_renders_the_current_task(self, client, mock_api):
-        mock_api["get"].return_value = _task(id=4, title="Water plants")
+    def test_history_changes_ask_the_page_to_reload_the_list(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(task=_task(1, recurrence_rule="FREQ=MONTHLY"))
 
-        resp = client.get("/tasks/4/row")
-
-        assert resp.status_code == 200
-        assert "Water plants" in resp.text
+        assert client.delete("/tasks/1/completions/7").headers["HX-Trigger"] == "tasks-changed"
+        assert "HX-Trigger" not in client.get("/tasks/1/history").headers
 
 
 class TestCreateTaskPlanningFields:
     def test_create_sends_only_the_planning_fields_that_are_set(self, client, mock_api):
         mock_api["post"].return_value = _task(id=9)
-        mock_api["get"].return_value = [_task(id=9)]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(9)]))
 
         client.post("/tasks/", data={"title": "Buy tickets", "estimate_minutes": "10", "context": "phone"})
 
@@ -497,7 +608,7 @@ class TestCreateTaskPlanningFields:
 
     def test_create_without_planning_fields_leaves_them_out(self, client, mock_api):
         mock_api["post"].return_value = _task(id=9)
-        mock_api["get"].return_value = [_task(id=9)]
+        mock_api["get"].side_effect = _backend(_board(today=[_task(9)]))
 
         client.post("/tasks/", data={"title": "Plain"})
 
@@ -510,12 +621,16 @@ class TestCreateTaskPlanningFields:
         mock_api["post"].assert_not_called()
 
 
-class TestTaskRowPlanningDisplay:
-    def test_row_shows_estimate_and_context_when_set(self, client, mock_api):
-        mock_api["get"].return_value = [{**_task(id=4, title="Call bank"), "estimate_minutes": 15, "context": "phone"}]
-        resp = client.get("/tasks")
-        assert "15 min · phone" in resp.text
+class TestDeleteTask:
+    def test_delete_button_reaches_the_backend(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(6, "Still here")]))
 
-    def test_row_hides_the_marker_without_planning_fields(self, client, mock_api):
-        mock_api["get"].return_value = [_task(id=4, title="Call bank")]
-        assert "ti-clock" not in client.get("/tasks").text.split("Call bank")[1].split("</li>")[0]
+        resp = client.delete("/tasks/5")
+
+        assert "Still here" in resp.text
+        mock_api["delete"].assert_awaited_once_with("/organizer/tasks/5")
+
+    def test_backend_failure_returns_502(self, client, mock_api):
+        mock_api["delete"].side_effect = httpx.HTTPError("boom")
+
+        assert client.delete("/tasks/5").status_code == 502

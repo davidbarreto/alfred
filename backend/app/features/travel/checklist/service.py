@@ -82,7 +82,7 @@ class ChecklistService:
         suffix = f"({trip_name})".lower()
         found = await self._task_repo.get_tasks(TaskFilters(
             limit=50, status="ALL", priority="ALL", urgency="ALL", tags=None, deadline_from=None, deadline_to=None,
-            include_recurring=True, due_today=False, context=None, available=False, q=suffix,
+            include_recurring=True, context=None, available=False, q=suffix,
         ))
         return not any(t.title.lower().endswith(suffix) for t in found)
 
@@ -118,7 +118,7 @@ class ChecklistService:
         for title, due in await self._wanted_tasks(trip_id, trip.name, trip.start_date, trip.end_date):
             existing = await self._tasks.get_tasks(TaskFilters(
                 limit=50, status="ALL", priority="ALL", urgency="ALL", tags=None, deadline_from=None, deadline_to=None,
-                include_recurring=True, due_today=False, context=None, available=False, q=title,
+                include_recurring=True, context=None, available=False, q=title,
             ))
             if any(t.title.lower() == title.lower() for t in existing):
                 skipped.append(title)

@@ -160,28 +160,6 @@ class TestGetTasks:
         await repo.get_tasks(TaskFilters(tags=["work"]))
         session.execute.assert_called_once()
 
-    async def test_due_today_filter_applied(self):
-        session = _make_session()
-        session.execute.return_value = _scalar_all([])
-
-        repo = TaskRepository(session)
-        await repo.get_tasks(TaskFilters(due_today=True))
-        session.execute.assert_called_once()
-
-    async def test_due_today_overrides_deadline_range(self):
-        from datetime import datetime
-        session = _make_session()
-        session.execute.return_value = _scalar_all([])
-
-        repo = TaskRepository(session)
-        await repo.get_tasks(TaskFilters(
-            due_today=True,
-            deadline_from=datetime(2024, 1, 1),
-            deadline_to=datetime(2024, 12, 31),
-        ))
-        session.execute.assert_called_once()
-
-
 class TestDayBoundaries:
     async def test_completed_on_uses_local_midnights(self):
         from datetime import date, datetime
@@ -195,15 +173,6 @@ class TestDayBoundaries:
         lisbon = ZoneInfo("Europe/Lisbon")
         assert datetime(2026, 7, 18, tzinfo=lisbon) in params
         assert datetime(2026, 7, 19, tzinfo=lisbon) in params
-
-    async def test_due_today_keeps_open_overdue_one_offs(self):
-        session = _make_session()
-        session.execute.return_value = _scalar_all([])
-
-        await TaskRepository(session).get_tasks(TaskFilters(due_today=True))
-
-        sql = str(session.execute.call_args[0][0].compile())
-        assert "organizer.tasks.status NOT IN" in sql
 
 
 class TestBoardQueries:
@@ -546,3 +515,19 @@ class TestUpdateCompletion:
         session.execute.return_value = _scalar_first(row)
 
         assert await TaskRepository(session).get_task_completion(1, 7) is row
+
+
+class TestCompletedOneOffs:
+    async def test_newest_first_one_offs_only_and_paginated(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        await TaskRepository(session).get_completed_one_offs(limit=21, offset=40)
+
+        query = session.execute.await_args.args[0]
+        sql = str(query)
+        assert "tasks.status = " in sql
+        assert "tasks.recurrence_rule IS NULL" in sql
+        assert "tasks.deleted_at IS NULL" in sql
+        assert "ORDER BY organizer.tasks.completed_at DESC NULLS LAST, organizer.tasks.id DESC" in sql
+        assert (query._limit, query._offset) == (21, 40)

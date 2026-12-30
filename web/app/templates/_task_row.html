@@ -1,252 +1,77 @@
-{% set deadline = task.deadline[:10] if task.deadline else "" %}
-{% set is_done = task.status == "DONE" %}
-{% set is_recurring_done = task.recurrence_rule and task.is_done_in_cycle and task.status != "DONE" %}
-{% set is_doing = task.status == "DOING" %}
-{% set just_snoozed = just_snoozed | default(false) %}
+{% set task = row.task %}
+{% set tone_class = {"late": "text-[#E24B4A] font-medium", "soon": "text-[#BA7517]", "plain": "text-gray-400"} %}
+{% set action = "btn btn-xs btn-ghost border border-gray-200 gap-1 font-normal text-gray-600" %}
+<div class="relative" id="task-{{ task.id }}">
+  {% if row.edge %}<span class="absolute inset-y-0 left-0 w-[3px] {{ row.edge }}"></span>{% endif %}
 
-{% if task.recurrence_rule %}
-  {% set rr = task.recurrence_rule %}
-  {% set ns = namespace(interval=1) %}
-  {% for part in rr.split(";") if part.startswith("INTERVAL=") and part[9:].isdigit() %}{% set ns.interval = part[9:] | int %}{% endfor %}
-  {% if "FREQ=YEARLY" in rr and ns.interval > 1 %}{% set freq_label = "every " ~ ns.interval ~ " years" %}{% set done_label = "Done this cycle" %}
-  {% elif "FREQ=MONTHLY" in rr and ns.interval > 1 %}{% set freq_label = "every " ~ ns.interval ~ " months" %}{% set done_label = "Done this cycle" %}
-  {% elif "FREQ=DAILY" in rr %}{% set freq_label = "daily" %}{% set done_label = "Done today" %}
-  {% elif "FREQ=WEEKLY" in rr %}{% set freq_label = "weekly" %}{% set done_label = "Done this week" %}
-  {% elif "FREQ=MONTHLY" in rr %}{% set freq_label = "monthly" %}{% set done_label = "Done this month" %}
-  {% elif "FREQ=YEARLY" in rr %}{% set freq_label = "yearly" %}{% set done_label = "Done this year" %}
-  {% else %}{% set freq_label = "recurring" %}{% set done_label = "Done" %}{% endif %}
-{% endif %}
-
-<div class="bg-white border border-gray-200 border-l-[3px] rounded-lg hover:border-gray-300 transition-colors group relative
-  {% if task.urgency == 'URGENT' %}border-l-[#E24B4A] hover:border-l-[#E24B4A]
-  {% elif task.priority == 'HIGH' %}border-l-[#BA7517] hover:border-l-[#BA7517]
-  {% elif task.priority == 'MEDIUM' %}border-l-[#378ADD] hover:border-l-[#378ADD]
-  {% else %}border-l-gray-200 hover:border-l-gray-300{% endif %}"
-     id="task-{{ task.id }}">
-
-  <span class="absolute top-1 right-2 text-[10px] leading-none text-gray-300 select-none" title="Task ID {{ task.id }}">#{{ task.id }}</span>
-
-  <div class="p-4 pl-5">
-
-    <!-- Checkbox + title -->
-    <div class="flex items-start gap-2.5 mb-2.5">
-      <input
-        type="checkbox"
-        class="checkbox checkbox-sm mt-0.5 flex-shrink-0"
-        {% if is_done or is_recurring_done %}checked disabled{% endif %}
-        hx-post="/tasks/{{ task.id }}/done"
-        hx-target="#task-{{ task.id }}"
-        hx-swap="outerHTML"
-      />
-      <span class="flex-1 text-sm font-medium leading-snug
-        {% if is_done %}line-through text-gray-300
-        {% elif is_recurring_done %}text-gray-400
-        {% else %}text-gray-900{% endif %} pr-5">
-        {{ task.title }}
-      </span>
-    </div>
-
-    <!-- Metadata row — always rendered -->
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs mb-3 pl-[26px]">
-
-      <!-- Due date -->
-      {% if deadline %}
-        {% if deadline < today %}
-        <span class="flex items-center gap-1 text-[#E24B4A]">
-          <i class="ti ti-calendar-x" style="font-size:0.8rem"></i>{{ deadline }} — overdue
-        </span>
-        {% elif deadline == today %}
-        <span class="flex items-center gap-1 text-[#E24B4A] font-medium">
-          <i class="ti ti-calendar-event" style="font-size:0.8rem"></i>Today
-        </span>
-        {% elif deadline == tomorrow %}
-        <span class="flex items-center gap-1 text-[#BA7517]">
-          <i class="ti ti-calendar" style="font-size:0.8rem"></i>Tomorrow
-        </span>
-        {% else %}
-        <span class="flex items-center gap-1 text-gray-400">
-          <i class="ti ti-calendar" style="font-size:0.8rem"></i>{{ deadline }}
-        </span>
+  <div data-task-head class="flex items-start sm:items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-gray-50">
+    <input type="checkbox" class="checkbox checkbox-sm flex-shrink-0 mt-0.5 sm:mt-0" aria-label="Mark done"
+           {% if row.done %}checked disabled{% endif %}
+           hx-post="/tasks/{{ task.id }}/done" hx-target="#task-list" hx-swap="innerHTML">
+    <div class="flex-1 min-w-0 sm:flex sm:items-center sm:gap-3">
+      <div class="text-sm font-medium break-words sm:flex-1 sm:min-w-0 sm:truncate
+        {% if task.status == 'DONE' %}line-through text-gray-400{% elif row.done %}text-gray-400{% else %}text-gray-900{% endif %}">{{ task.title }}</div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs mt-0.5 sm:mt-0 sm:flex-shrink-0">
+        {% if task.urgency == 'URGENT' and not row.done %}
+        <span class="text-[#E24B4A] font-medium"><i class="ti ti-alert-triangle"></i> Urgent</span>
         {% endif %}
-      {% endif %}
+        {% if task.status == 'DOING' %}
+        <span class="text-[#378ADD]"><i class="ti ti-player-play"></i> In progress</span>
+        {% endif %}
+        {% if row.day %}
+        <span class="{{ tone_class[row.day[1]] }}"><i class="ti ti-calendar"></i> {{ row.day[0] }}</span>
+        {% endif %}
+        {% if row.cadence %}
+        <span class="text-gray-400"><i class="ti ti-repeat"></i> {{ row.cadence }}</span>
+        {% endif %}
+        <span class="text-gray-400 sm:w-28 sm:text-right {% if not row.place_time %}hidden sm:inline{% endif %}">{{ row.place_time }}</span>
+      </div>
+    </div>
+    <button type="button" class="flex-shrink-0 text-gray-400" aria-expanded="false" aria-label="Details of {{ task.title }}">
+      <i class="ti ti-chevron-down"></i>
+    </button>
+  </div>
 
-      <!-- Planning fields (only when set) -->
-      {% if task.estimate_minutes or task.context %}
-      <span class="flex items-center gap-1 text-gray-400">
-        <i class="ti ti-clock" style="font-size:0.8rem"></i>{% if task.estimate_minutes %}{{ task.estimate_minutes }} min{% endif %}{% if task.estimate_minutes and task.context %} · {% endif %}{% if task.context %}{{ task.context }}{% endif %}
-      </span>
+  <div data-task-detail="{{ task.id }}" class="px-3 pb-3 pl-11 space-y-2.5" hidden>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
+      <span>Priority: {{ task.priority | capitalize }}</span>
+      {% if task.total_completions %}<span>Done {{ task.total_completions }}×</span>{% endif %}
+      {% if row.last_done %}<span>Last done {{ row.last_done }}</span>{% endif %}
+      {% if task.streak %}<span class="text-orange-500"><i class="ti ti-flame"></i> {{ task.streak }}</span>{% endif %}
+      {% if task.missed_count %}<span class="text-[#E24B4A]">{{ task.missed_count }} missed</span>{% endif %}
+      <span title="Task ID {{ task.id }}">#{{ task.id }}</span>
+      {% for tag in task.tags %}
+      <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">{{ tag }}</span>
+      {% endfor %}
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" class="{{ action }}" onclick='openEditTask({{ task | tojson }})'><i class="ti ti-pencil"></i>Edit</button>
+      {% if row.done %}
+      <button type="button" class="{{ action }}" title="Undo the latest completion"
+              hx-post="/tasks/{{ task.id }}/undo" hx-target="#task-list" hx-swap="innerHTML"
+              hx-confirm="Undo the latest completion of this task?"><i class="ti ti-arrow-back-up"></i>Undo</button>
       {% endif %}
-
-      <!-- Priority (always shown) -->
-      {% if task.priority == 'HIGH' %}
-      <span class="flex items-center gap-1 text-[#BA7517]">
-        <i class="ti ti-arrow-up" style="font-size:0.8rem"></i>High
-      </span>
-      {% elif task.priority == 'MEDIUM' %}
-      <span class="flex items-center gap-1 text-[#378ADD]">
-        <i class="ti ti-arrow-right" style="font-size:0.8rem"></i>Medium
-      </span>
-      {% else %}
-      <span class="flex items-center gap-1 text-gray-300">
-        <i class="ti ti-arrow-down" style="font-size:0.8rem"></i>Low
-      </span>
+      {% if not task.recurrence_rule and task.status == 'TODO' %}
+      <button type="button" class="{{ action }}"
+              hx-patch="/tasks/{{ task.id }}/doing" hx-target="#task-list" hx-swap="innerHTML"><i class="ti ti-player-play"></i>In progress</button>
       {% endif %}
-
-      <!-- Urgency (always shown) -->
-      {% if task.urgency == 'URGENT' %}
-      <span class="flex items-center gap-1 text-[#E24B4A] font-medium">
-        <i class="ti ti-alert-triangle" style="font-size:0.8rem"></i>Urgent
-      </span>
-      {% else %}
-      <span class="flex items-center gap-1 text-gray-300">
-        <i class="ti ti-clock" style="font-size:0.8rem"></i>Normal
-      </span>
+      {% if task.status != 'DONE' %}
+      <button type="button" class="{{ action }}"
+              onclick='openDoneOnDate({{ task.id }}, {{ "true" if task.recurrence_rule else "false" }})'><i class="ti ti-calendar-check"></i>Done on date…</button>
       {% endif %}
-
-      <!-- Just snoozed (ephemeral confirmation, not a persisted field) -->
-      {% if just_snoozed %}
-      <span class="flex items-center gap-1 text-emerald-500 font-medium">
-        <i class="ti ti-moon" style="font-size:0.8rem"></i>Snoozed
-      </span>
-      {% endif %}
-
-      <!-- Recurrence -->
+      <button type="button" class="{{ action }}"
+              hx-post="/tasks/{{ task.id }}/snooze" hx-target="#task-list" hx-swap="innerHTML"><i class="ti ti-moon"></i>Snooze reminder</button>
       {% if task.recurrence_rule %}
-      <span class="flex items-center gap-1 text-gray-400">
-        <i class="ti ti-repeat" style="font-size:0.8rem"></i>{{ freq_label }}
-      </span>
+      <button type="button" class="{{ action }}"
+              hx-get="/tasks/{{ task.id }}/history" hx-target="#task-history-content" hx-swap="innerHTML"
+              hx-on::after-request="document.getElementById('task-history-modal').showModal()"><i class="ti ti-history"></i>History</button>
+      <button type="button" class="{{ action }}"
+              hx-post="/tasks/{{ task.id }}/end" hx-target="#task-list" hx-swap="innerHTML"
+              hx-confirm="End this recurring task? It will stop appearing; history is kept."><i class="ti ti-player-stop"></i>End recurrence</button>
       {% endif %}
-
-      <!-- Missed occurrences -->
-      {% if task.missed_count %}
-      <span class="flex items-center gap-1 text-[#E24B4A] font-medium">
-        <i class="ti ti-alert-circle" style="font-size:0.8rem"></i>
-        {{ task.missed_count }} missed
-      </span>
-      {% endif %}
-
-      <!-- Streak -->
-      {% if task.streak and task.streak > 0 %}
-      <span class="flex items-center gap-1 text-orange-500 font-medium">
-        <i class="ti ti-flame" style="font-size:0.8rem"></i>{{ task.streak }}
-      </span>
-      {% endif %}
-
-      <!-- Total completions -->
-      {% if task.total_completions and task.total_completions > 0 %}
-      <span class="flex items-center gap-1 text-gray-400">
-        <i class="ti ti-check-circle" style="font-size:0.8rem"></i>{{ task.total_completions }}×
-      </span>
-      {% endif %}
-
-      <!-- Done this cycle (recurring only) -->
-      {% if is_recurring_done %}
-      <span class="flex items-center gap-1 text-emerald-500 font-medium">
-        <i class="ti ti-check" style="font-size:0.8rem"></i>{{ done_label }}
-      </span>
-      <button type="button"
-              class="flex items-center gap-1 text-gray-400 hover:text-gray-700 underline decoration-dotted"
-              title="Remove the latest completion"
-              hx-post="/tasks/{{ task.id }}/undo"
-              hx-target="#task-{{ task.id }}"
-              hx-swap="outerHTML"
-              hx-confirm="Undo the latest completion of this task?">
-        <i class="ti ti-arrow-back-up" style="font-size:0.8rem"></i>Undo
-      </button>
-      {% endif %}
-
-      <!-- In-progress status -->
-      {% if is_doing %}
-      <span class="flex items-center gap-1 text-[#378ADD]">
-        <i class="ti ti-player-play" style="font-size:0.8rem"></i>In progress
-      </span>
-      {% endif %}
-
+      <button type="button" class="btn btn-xs btn-ghost border border-gray-200 gap-1 font-normal text-[#E24B4A]"
+              hx-delete="/tasks/{{ task.id }}" hx-target="#task-list" hx-swap="innerHTML"
+              hx-confirm="Delete this task?"><i class="ti ti-trash"></i>Delete</button>
     </div>
-
-    <!-- Tags + overflow menu -->
-    <div class="flex items-center justify-between pl-[26px]">
-      <div class="flex flex-wrap gap-1">
-        {% for tag in task.tags %}
-        <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">{{ tag }}</span>
-        {% endfor %}
-      </div>
-
-      <div class="relative opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ml-2">
-        <button type="button"
-                onclick="_taskMenuToggle(event, {{ task.id }})"
-                class="w-6 h-6 flex items-center justify-center rounded hover:bg-gray-100 text-gray-400 text-lg leading-none select-none">⋯</button>
-        <ul id="task-menu-{{ task.id }}"
-            class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-md z-50 w-40 p-1 text-sm">
-          {% if not task.recurrence_rule %}
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-gray-50 text-gray-700"
-              hx-patch="/tasks/{{ task.id }}/doing"
-              hx-target="#task-{{ task.id }}"
-              hx-swap="outerHTML"
-              onclick="_taskMenuClose()"
-            >In progress</button>
-          </li>
-          {% endif %}
-          {% if task.recurrence_rule %}
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-gray-50 text-gray-700"
-              hx-get="/tasks/{{ task.id }}/history"
-              hx-target="#task-history-content"
-              hx-swap="innerHTML"
-              hx-on::after-request="document.getElementById('task-history-modal').showModal()"
-              onclick="_taskMenuClose()"
-            >History</button>
-          </li>
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-gray-50 text-gray-700"
-              hx-post="/tasks/{{ task.id }}/end"
-              hx-target="#task-{{ task.id }}"
-              hx-swap="outerHTML"
-              hx-confirm="End this recurring task? It will stop appearing; history is kept."
-              onclick="_taskMenuClose()"
-            >End recurrence</button>
-          </li>
-          {% endif %}
-          {% if not is_done %}
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-gray-50 text-gray-700"
-              onclick="_taskMenuClose(); openDoneOnDate({{ task.id }}, {{ "true" if task.recurrence_rule else "false" }})"
-            >Done on date…</button>
-          </li>
-          {% endif %}
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-gray-50 text-gray-700"
-              onclick='_taskMenuClose(); openEditTask({{ task | tojson }})'
-            >Edit</button>
-          </li>
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-gray-50 text-gray-700"
-              hx-post="/tasks/{{ task.id }}/snooze"
-              hx-target="#task-{{ task.id }}"
-              hx-swap="outerHTML"
-              onclick="_taskMenuClose()"
-            >Snooze reminder</button>
-          </li>
-          <li>
-            <button
-              class="w-full text-left px-3 py-1.5 rounded hover:bg-[#FCEBEB] text-[#E24B4A]"
-              hx-delete="/tasks/{{ task.id }}"
-              hx-target="#task-{{ task.id }}"
-              hx-swap="outerHTML"
-              hx-confirm="Delete this task?"
-              onclick="_taskMenuClose()"
-            >Delete</button>
-          </li>
-        </ul>
-      </div>
-    </div>
-
   </div>
 </div>

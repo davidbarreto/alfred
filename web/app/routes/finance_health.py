@@ -29,6 +29,12 @@ async def health_page(request: Request):
     })
 
 
+@router.get("/health/card", response_class=HTMLResponse)
+async def health_card(request: Request):
+    """The finance page's banner and checkup card, loaded after the page: the checkup is its slowest call."""
+    return templates.TemplateResponse(request, "_finance_health_card.html", {"health": await safe_get("/finance/health")})
+
+
 @router.get("/health/history", response_class=HTMLResponse)
 async def health_history_page(request: Request):
     snapshots = await safe_get("/finance/health/snapshots", {"limit": _HISTORY_MAX})

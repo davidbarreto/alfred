@@ -159,7 +159,11 @@
   </div>
   {% endif %}
 
-  {% include "_finance_health_card.html" %}
+  <div hx-get="/finance/health/card" hx-trigger="load" hx-swap="outerHTML"
+       class="bg-white border border-gray-200 rounded-lg p-4">
+    <h2 class="text-sm font-medium text-gray-900 mb-3">Financial health</h2>
+    <span class="loading loading-dots loading-sm text-gray-400"></span>
+  </div>
 
   {% if goals %}
   <!-- Goals: first 5, the rest on /finance/goals -->

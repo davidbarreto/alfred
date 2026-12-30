@@ -1,4 +1,4 @@
-{# Critical warnings banner and the checkup card on the finance page. Expects `health` (None when unavailable). #}
+{# Critical warnings banner and the checkup card loaded into the finance page. Expects `health` (None when unavailable). #}
 {% if health %}
 {% set criticals = health.warnings | selectattr('severity', 'equalto', 'critical') | list %}
 {% if criticals %}

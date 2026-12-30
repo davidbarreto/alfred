@@ -93,11 +93,20 @@ class TestSaveSnapshot:
 
 
 class TestFinanceCard:
-    def test_critical_warning_banner_and_card(self, client, mock_api):
+    def test_finance_page_loads_the_card_afterwards_without_waiting_for_the_checkup(self, client, mock_api):
         _routes(mock_api, **{"/finance/health": _health()})
 
         html = client.get("/finance/").text
 
+        assert 'hx-get="/finance/health/card"' in html and 'hx-trigger="load"' in html
+        assert "/finance/health" not in [c.args[0] for c in mock_api["get"].await_args_list]
+
+    def test_critical_warning_banner_and_card(self, client, mock_api):
+        _routes(mock_api, **{"/finance/health": _health()})
+
+        html = client.get("/finance/health/card").text
+
+        assert "<html" not in html
         assert "Financial health" in html and "No emergency fund yet" in html
         assert "1 warning" not in html and "2 warnings, 1 tip" in html
         assert 'href="/finance/health"' in html
@@ -105,7 +114,10 @@ class TestFinanceCard:
     def test_no_card_when_the_checkup_is_unavailable(self, client, mock_api):
         _routes(mock_api, **{"/finance/health": httpx.ConnectError("down")})
 
-        assert "Financial health" not in client.get("/finance/").text
+        response = client.get("/finance/health/card")
+
+        assert response.status_code == 200
+        assert response.text.strip() == ""
 
 
 class TestProjectionOnHealthPage:

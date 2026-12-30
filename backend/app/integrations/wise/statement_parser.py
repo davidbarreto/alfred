@@ -39,7 +39,7 @@ Format notes:
 - Amounts in the export are unsigned magnitudes ("after fees" already
   applied); this parser assigns the sign itself based on the above rules.
 - ``Finished on`` is used as the posting date; ``Created on`` as the value
-  date. No running balance or account metadata in this export. The raw
+  date. ``Created on``, with its time, is also ``ParsedRow.started_at``. No running balance or account metadata in this export. The raw
   ``Finished on`` string (with its time-of-day) is kept on
   ``ParsedRow.posted_at`` as an extra dedup-hash disambiguator, same as Revolut.
 """
@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from app.shared.protocols.statement import ParsedRow, ParsedStatement
@@ -63,9 +63,9 @@ _HEADER = (
 )
 
 
-def _parse_datetime(raw: str) -> date | None:
+def _parse_datetime(raw: str) -> datetime | None:
     try:
-        return datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M:%S").date()
+        return datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return None
 
@@ -107,6 +107,7 @@ class WiseStatementParser:
             created = _parse_datetime(record.get("Created on") or "")
             if finished is None:
                 continue
+            posted = finished.date()
             posted_at = finished_raw or None
 
             record_id = (record.get("ID") or "").strip()
@@ -121,15 +122,16 @@ class WiseStatementParser:
             if source_amount is None or target_amount is None or not source_currency or not target_currency:
                 continue
 
-            date_value = created or finished
+            date_value = created.date() if created else posted
             is_self = bool(source_name) and source_name == target_name
 
             if is_self and source_currency != target_currency:
                 pair_key = f"wise:{record_id}" if record_id else None
                 rows.append(
                     ParsedRow(
-                        date_posted=finished,
+                        date_posted=posted,
                         date_value=date_value,
+                        started_at=created,
                         raw_description=f"Currency exchange to {target_currency}",
                         amount=-source_amount,
                         currency=source_currency,
@@ -140,8 +142,9 @@ class WiseStatementParser:
                 )
                 rows.append(
                     ParsedRow(
-                        date_posted=finished,
+                        date_posted=posted,
                         date_value=date_value,
+                        started_at=created,
                         raw_description=f"Currency exchange from {source_currency}",
                         amount=target_amount,
                         currency=target_currency,
@@ -155,8 +158,9 @@ class WiseStatementParser:
                 if direction == "IN":
                     rows.append(
                         ParsedRow(
-                            date_posted=finished,
+                            date_posted=posted,
                             date_value=date_value,
+                            started_at=created,
                             raw_description=description,
                             amount=target_amount,
                             currency=target_currency,
@@ -167,8 +171,9 @@ class WiseStatementParser:
                 else:
                     rows.append(
                         ParsedRow(
-                            date_posted=finished,
+                            date_posted=posted,
                             date_value=date_value,
+                            started_at=created,
                             raw_description=description,
                             amount=-source_amount,
                             currency=source_currency,
@@ -179,8 +184,9 @@ class WiseStatementParser:
             elif direction == "IN":
                 rows.append(
                     ParsedRow(
-                        date_posted=finished,
+                        date_posted=posted,
                         date_value=date_value,
+                        started_at=created,
                         raw_description=source_name,
                         amount=target_amount,
                         currency=target_currency,
@@ -190,8 +196,9 @@ class WiseStatementParser:
             else:
                 rows.append(
                     ParsedRow(
-                        date_posted=finished,
+                        date_posted=posted,
                         date_value=date_value,
+                        started_at=created,
                         raw_description=target_name,
                         amount=-source_amount,
                         currency=source_currency,

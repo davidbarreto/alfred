@@ -1,7 +1,7 @@
-from sqlalchemy import DateTime, Integer, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import DateTime, Integer, ForeignKey, Numeric, String, Text, Time, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from typing import List, Optional, TYPE_CHECKING
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 
 from app.db.base import Base
@@ -22,6 +22,8 @@ class Transaction(Base):
         Integer, ForeignKey("finance.accounts.id", ondelete="RESTRICT"), nullable=False
     )
     date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Time of day as the bank export shows it; `date` stays at midnight so date filters keep working.
+    occurred_time: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="EUR")
     amount_eur: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2), nullable=True)

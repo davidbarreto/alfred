@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
 
@@ -32,6 +32,10 @@ class ParsedRow:
     date-only. Used only as an extra dedup-hash disambiguator: two same-day,
     same-amount, same-description rows can otherwise collide, e.g. a running balance
     that coincidentally returns to the same value between them."""
+    started_at: datetime | None = None
+    """When the operation happened (date and time), for providers whose export reports it (Revolut, Wise). The
+    transaction is booked on this date and keeps the time; date_posted (settlement) still drives the dedup hash,
+    statement period and account balance."""
     transfer_pair_key: str | None = None
     """Set only when the parser can be certain two rows are the opposing legs of the
     same self-transfer/currency-conversion event (e.g. Wise's own transaction ID for a

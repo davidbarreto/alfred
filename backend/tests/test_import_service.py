@@ -1,5 +1,5 @@
 import pytest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
@@ -224,7 +224,7 @@ def _match_row(description="COMPRA 8597 PINGO DOCE", amount="-5", day=date(2026,
     row = MagicMock()
     row.bank_description = description
     row.amount = Decimal(amount)
-    row.date_posted = day
+    row.transaction_date = day
     return row
 
 
@@ -2688,3 +2688,52 @@ class TestMergeTags:
 
     def test_blank_names_are_dropped(self):
         assert merge_tag_names([], ["", "  "]) == []
+
+
+class TestStartedAtBooking:
+    """A row with a start timestamp is booked on that day and keeps the time; posting still drives the rest."""
+
+    def test_preview_row_keeps_the_hash_of_the_posted_date(self):
+        service = _service()
+        plain = _row(date_posted=date(2026, 6, 2))
+        timed = _row(date_posted=date(2026, 6, 2), started_at=datetime(2026, 6, 1, 21, 5))
+
+        (a,), (b,) = service._build_rows(1, [plain]), service._build_rows(1, [timed])
+
+        assert a.deduplication_hash == b.deduplication_hash
+        assert (a.transaction_date, b.transaction_date) == (date(2026, 6, 2), date(2026, 6, 1))
+
+    def test_rule_date_range_uses_the_transaction_date(self):
+        row = _service()._build_rows(
+            1, [_row(date_posted=date(2026, 6, 2), started_at=datetime(2026, 6, 1, 21, 5))]
+        )[0]
+        assert _rule_matches(_rule(date_from=None, date_to=date(2026, 6, 1)), row, 1)
+
+    @pytest.mark.asyncio
+    async def test_no_balance_row_stored_on_its_posted_date_is_still_a_duplicate(self):
+        service = _service()
+        service._txn_repo.get_existing_keys.return_value = {
+            (date(2026, 6, 2), _row().raw_description, Decimal("23.17"))
+        }
+        service._txn_repo.get_existing_dedup_hashes.return_value = set()
+        rows = service._build_rows(
+            1, [_row(date_posted=date(2026, 6, 2), balance_after=None, started_at=datetime(2026, 6, 1, 21, 5))]
+        )
+
+        await service._mark_duplicates(1, rows)
+
+        assert rows[0].status == "duplicate"
+
+    @pytest.mark.asyncio
+    async def test_commit_books_on_the_start_date_with_its_time(self):
+        service = _service()
+        created, batches = TestCommitGrouped()._prepare(service)
+        request = _grouped_commit_request(
+            [_grouped_commit_row(date_posted=date(2026, 6, 2), started_at=datetime(2026, 6, 1, 21, 5, 9))]
+        )
+
+        await service.commit_grouped(request)
+
+        assert created[0].date == datetime(2026, 6, 1)
+        assert created[0].occurred_time == time(21, 5, 9)
+        assert batches[0].period_start == date(2026, 6, 2)

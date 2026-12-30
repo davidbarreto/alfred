@@ -119,6 +119,7 @@ def build_mirror_transaction_create(source: Transaction) -> TransactionCreate:
     return TransactionCreate(
         account_id=source.counterpart_account_id,
         date=source.date,
+        occurred_time=source.occurred_time,
         amount=-source.amount,
         currency=source.currency,
         type="transfer",

@@ -2338,6 +2338,9 @@ async def import_commit_grouped(request: Request):
             "currency": _form_value(form, f"currency_{i}"),
             "deduplication_hash": _form_value(form, f"hash_{i}"),
         }
+        started_at = _form_value(form, f"started_at_{i}")
+        if started_at:
+            row["started_at"] = started_at
         if f"force_{i}" in form:
             row["force"] = True
         balance_after = _form_value(form, f"balance_after_{i}")

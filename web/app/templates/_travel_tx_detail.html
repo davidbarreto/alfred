@@ -1,5 +1,5 @@
 <dl class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 text-sm">
-  <dt class="text-gray-500">Date</dt><dd>{{ t.date[:16].replace('T', ' ') }}</dd>
+  <dt class="text-gray-500">Date</dt><dd>{{ t.date[:10] }}{% if t.occurred_time %} {{ t.occurred_time[:5] }}{% endif %}</dd>
   <dt class="text-gray-500">Type</dt><dd>{{ t.type }}</dd>
   <dt class="text-gray-500">Amount</dt><dd>{{ t.amount }} {{ t.currency }}{% if t.amount_eur is not none and t.currency != 'EUR' %} <span class="text-gray-400">({{ t.amount_eur }} EUR)</span>{% endif %}</dd>
   {% if t.merchant %}<dt class="text-gray-500">Merchant</dt><dd>{{ t.merchant }}</dd>{% endif %}

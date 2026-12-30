@@ -31,7 +31,7 @@ class ImportRuleConditions(BaseModel):
     amount: Decimal | None = None
     account_id: int | None = None
     date_from: date | None = None
-    """Inclusive, compared with the row's posted date."""
+    """Inclusive, compared with the row's transaction date."""
     date_to: date | None = None
     direction: RuleDirection | None = None
     """expense: amount < 0; income: amount > 0 (the statement's signed amount)."""
@@ -188,8 +188,18 @@ class NearDuplicate(BaseModel):
     label: str
 
 
-class ImportPreviewRow(BaseModel):
+class _BankDates(BaseModel):
     date_posted: date
+    started_at: datetime | None = None
+    """See ParsedRow.started_at."""
+
+    @property
+    def transaction_date(self) -> date:
+        """The day the transaction is booked on: when it was made if the bank says, else when it posted."""
+        return self.started_at.date() if self.started_at else self.date_posted
+
+
+class ImportPreviewRow(_BankDates):
     date_value: date
     bank_description: str
     amount: Decimal
@@ -282,8 +292,7 @@ class ImportPreviewResponse(BaseModel):
     installment_plan_actions: list[InstallmentPlanActionPreview] = Field(default_factory=list)
 
 
-class ImportCommitRow(BaseModel):
-    date_posted: date
+class ImportCommitRow(_BankDates):
     bank_description: str
     amount: Decimal
     type: TransactionType

@@ -1197,3 +1197,30 @@ class TestCommitGrouped:
         )
 
         assert resp.status_code == 422
+
+
+class TestGroupedStartedAt:
+    def test_review_shows_start_date_time_and_posted_date(self, client, mock_api):
+        preview = _grouped_preview_response()
+        preview["groups"][0]["rows"] = [_preview_row(date_posted="2026-06-02", started_at="2026-06-01T21:05:09")]
+        mock_api["post_multipart"].return_value = preview
+        mock_api["get"].return_value = [_category()]
+
+        resp = client.post(
+            "/finance/import/preview-grouped",
+            data={"provider": "revolut", "account_map": '{"EUR": 1}'},
+            files={"file": ("revolut.csv", b"csv-bytes", "text/csv")},
+        )
+
+        assert "21:05" in resp.text
+        assert "posted 2026-06-02" in resp.text
+        assert 'name="started_at_0" value="2026-06-01T21:05:09"' in resp.text
+
+    def test_commit_sends_started_at(self, client, mock_api):
+        client.post("/finance/import/commit-grouped", json={
+            "provider": "revolut", "account_map": '{"EUR": 1}', "row_count": "1", "include_0": "on",
+            "date_0": "2026-06-02", "started_at_0": "2026-06-01T21:05:09", "bank_description_0": "Bolt",
+            "amount_0": "-2.00", "type_0": "expense", "currency_0": "EUR", "hash_0": "h1",
+        })
+
+        assert mock_api["post"].call_args.kwargs["json"]["rows"][0]["started_at"] == "2026-06-01T21:05:09"

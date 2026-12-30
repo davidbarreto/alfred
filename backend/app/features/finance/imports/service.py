@@ -141,7 +141,8 @@ def _compute_dedup_hash(account_id: int, row: ParsedRow, occurrence: int) -> str
 
 
 class _RuleRow(Protocol):
-    date_posted: date
+    @property
+    def transaction_date(self) -> date: ...
     bank_description: str
     amount: Decimal
 
@@ -150,9 +151,9 @@ def _rule_matches(rule: ImportRule, row: _RuleRow, account_id: int) -> bool:
     """Every condition the rule sets must hold (None means any)."""
     if rule.account_id is not None and rule.account_id != account_id:
         return False
-    if rule.date_from is not None and row.date_posted < rule.date_from:
+    if rule.date_from is not None and row.transaction_date < rule.date_from:
         return False
-    if rule.date_to is not None and row.date_posted > rule.date_to:
+    if rule.date_to is not None and row.transaction_date > rule.date_to:
         return False
     if rule.direction == "expense" and row.amount >= 0:
         return False
@@ -238,7 +239,7 @@ class ImportService:
 
     async def _suggest_trip_tags(self, rows: list[ImportPreviewRow]) -> None:
         """Offer each expense on a trip day its trip's tags and place, ticked in the review."""
-        for row, names in zip(rows, await self._trip_tags.suggest([(r.date_posted, r.type) for r in rows])):
+        for row, names in zip(rows, await self._trip_tags.suggest([(r.transaction_date, r.type) for r in rows])):
             row.trip_tag_names = names
 
     # -- preview ---------------------------------------------------------
@@ -477,6 +478,7 @@ class ImportService:
                 ImportPreviewRow(
                     date_posted=parsed_row.date_posted,
                     date_value=parsed_row.date_value,
+                    started_at=parsed_row.started_at,
                     bank_description=parsed_row.raw_description,
                     amount=parsed_row.amount,
                     balance_after=parsed_row.balance_after,
@@ -512,7 +514,7 @@ class ImportService:
         """
         no_balance_rows = [r for r in rows if r.balance_after is None]
         existing_keys = await self._txn_repo.get_existing_keys(
-            account_id, {r.date_posted for r in no_balance_rows}
+            account_id, {d for r in no_balance_rows for d in (r.date_posted, r.transaction_date)}
         )
 
         existing = await self._txn_repo.get_existing_dedup_hashes(
@@ -521,12 +523,11 @@ class ImportService:
         seen: set[str] = set()
         for row in rows:
             if row.balance_after is None:
-                key = (
-                    row.date_posted,
-                    row.bank_description,
-                    row.amount if row.type == "transfer" else abs(row.amount),
-                )
-                if key in existing_keys:
+                amount = row.amount if row.type == "transfer" else abs(row.amount)
+                if any(
+                    (day, row.bank_description, amount) in existing_keys
+                    for day in (row.transaction_date, row.date_posted)
+                ):
                     row.status = "duplicate"
                     row.duplicate_reason = "already_imported"
                 continue
@@ -553,15 +554,15 @@ class ImportService:
         found = await self._txn_repo.find_near_amount(
             account_id,
             {abs(r.amount) for r in candidates},
-            min(r.date_posted for r in candidates) - window,
-            max(r.date_posted for r in candidates) + window,
+            min(r.transaction_date for r in candidates) - window,
+            max(r.transaction_date for r in candidates) + window,
         )
         for row in candidates:
             nearby = [
-                f for f in found if f[3] == abs(row.amount) and abs((f[1] - row.date_posted).days) <= days
+                f for f in found if f[3] == abs(row.amount) and abs((f[1] - row.transaction_date).days) <= days
             ]
             if nearby:
-                tx_id, day, label, _ = min(nearby, key=lambda f: abs((f[1] - row.date_posted).days))
+                tx_id, day, label, _ = min(nearby, key=lambda f: abs((f[1] - row.transaction_date).days))
                 row.near_duplicate = NearDuplicate(transaction_id=tx_id, date=day, label=label)
                 logger.info("Import preview: near-duplicate flagged account_id=%d existing_id=%d", account_id, tx_id)
 
@@ -582,7 +583,7 @@ class ImportService:
                 continue
             existing = await self._txn_repo.find_unlinked_by_key(
                 account_id,
-                row.date_posted,
+                row.transaction_date,
                 row.bank_description,
                 row.amount if row.type == "transfer" else abs(row.amount),
             )
@@ -1067,11 +1068,12 @@ class ImportService:
             else:
                 amount = row.amount if row.type == "transfer" else abs(row.amount)
                 note = row.note
-            amount_eur = await self._fx.convert_to_eur(amount, request.currency, row.date_posted)
+            amount_eur = await self._fx.convert_to_eur(amount, request.currency, row.transaction_date)
             txn = await self._txn_repo.add(
                 TransactionCreate(
                     account_id=request.account_id,
-                    date=datetime.combine(row.date_posted, datetime.min.time()),
+                    date=datetime.combine(row.transaction_date, datetime.min.time()),
+                    occurred_time=row.started_at.time() if row.started_at else None,
                     amount=amount,
                     currency=request.currency,
                     type=row.type,
@@ -1441,11 +1443,12 @@ class ImportService:
 
             for row in to_insert:
                 amount = row.amount if row.type == "transfer" else abs(row.amount)
-                amount_eur = await self._fx.convert_to_eur(amount, currency, row.date_posted)
+                amount_eur = await self._fx.convert_to_eur(amount, currency, row.transaction_date)
                 txn = await self._txn_repo.add(
                     TransactionCreate(
                         account_id=account_id,
-                        date=datetime.combine(row.date_posted, datetime.min.time()),
+                        date=datetime.combine(row.transaction_date, datetime.min.time()),
+                        occurred_time=row.started_at.time() if row.started_at else None,
                         amount=amount,
                         currency=currency,
                         type=row.type,

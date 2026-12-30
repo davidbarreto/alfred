@@ -132,3 +132,10 @@ class TestParse:
         statement = WiseStatementParser().parse((_HEADER + "\n").encode("utf-8"))
         assert statement.rows == []
         assert statement.period_start is None
+
+
+class TestStartedAt:
+    def test_every_row_carries_the_created_timestamp(self):
+        statement = WiseStatementParser().parse(_content())
+        assert statement.rows
+        assert all(r.started_at is not None and r.started_at.date() == r.date_value for r in statement.rows)

@@ -26,7 +26,8 @@ Format notes:
     - "Card Payment" / "ATM" / "Rev Payment" / "Card Refund": ordinary
       expense/income, sign-based inference already correct.
 - ``Completed Date`` is used as the posting date (when it actually affected the
-  balance); ``Started Date`` as the value date. The raw ``Completed Date`` string
+  balance); ``Started Date`` as the value date and, with its time, as
+  ``ParsedRow.started_at`` (when the payment was really made, often a day earlier). The raw ``Completed Date`` string
   (with its time-of-day) is also kept on ``ParsedRow.posted_at``: the dedup hash
   needs it because a same-day, same-amount, same-description pair can otherwise
   collide on ``balance_after`` too, e.g. two top-ups on the same day that both left
@@ -44,7 +45,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from app.shared.protocols.statement import ParsedRow, ParsedStatement
@@ -55,9 +56,9 @@ _HEADER = "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Curre
 _REVOLUT_ENTITY_HINT = "Revolut Bank UAB"
 
 
-def _parse_datetime(raw: str) -> date | None:
+def _parse_datetime(raw: str) -> datetime | None:
     try:
-        return datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M:%S").date()
+        return datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return None
 
@@ -113,6 +114,8 @@ class RevolutStatementParser:
             currency = (record.get("Currency") or "").strip().upper()
             if completed is None or amount is None or not currency:
                 continue
+            posted = completed.date()
+            value = started.date() if started else posted
 
             row_type = (record.get("Type") or "").strip()
             description = (record.get("Description") or "").strip()
@@ -121,8 +124,9 @@ class RevolutStatementParser:
 
             rows.append(
                 ParsedRow(
-                    date_posted=completed,
-                    date_value=started or completed,
+                    date_posted=posted,
+                    date_value=value,
+                        started_at=started,
                     raw_description=description,
                     amount=amount,
                     currency=currency,
@@ -144,8 +148,9 @@ class RevolutStatementParser:
                 # there's no dedup-hash collision risk (see _compute_dedup_hash).
                 rows.append(
                     ParsedRow(
-                        date_posted=completed,
-                        date_value=started or completed,
+                        date_posted=posted,
+                        date_value=value,
+                        started_at=started,
                         raw_description=f"Fee for {description}",
                         amount=fee,
                         currency=currency,

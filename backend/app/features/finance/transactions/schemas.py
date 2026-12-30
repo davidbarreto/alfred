@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Optional, TypeAlias
 from fastapi import Query
@@ -110,6 +110,8 @@ class TransferMatchCandidate(BaseModel):
 class TransactionBase(BaseModel):
     account_id: int
     date: datetime
+    occurred_time: time | None = None
+    """Time of day from the bank export, when it has one. Set only by statement imports."""
     amount: Decimal
     currency: str = "EUR"
     type: TransactionType

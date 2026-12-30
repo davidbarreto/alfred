@@ -6781,6 +6781,7 @@
                   "    json.groups.forEach(g => {",
                   "        g.rows.forEach(r => rows.push(Object.assign({}, r, { currency: g.currency })));",
                   "    });",
+                  "    pm.test('Rows carry the start timestamp', () => rows.forEach(r => pm.expect(r.started_at).to.be.a('string')));",
                   "    pm.environment.set('revolut_commit_rows', JSON.stringify(rows));",
                   "    pm.environment.set('revolut_groups', JSON.stringify(json.groups.map(g => ({currency: g.currency, account_id: g.account_id}))));",
                   "});"

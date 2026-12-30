@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from app.integrations.revolut.statement_parser import RevolutStatementParser
@@ -164,3 +164,15 @@ class TestParse:
         )
         assert statement.rows == []
         assert statement.period_start is None
+
+
+class TestStartedAt:
+    def test_started_at_carries_the_start_timestamp(self):
+        statement = RevolutStatementParser().parse(_content())
+        bolt = next(r for r in statement.rows if r.raw_description == "Bolt")
+        assert bolt.started_at == datetime(2025, 12, 4, 21, 59, 25)
+
+    def test_fee_row_shares_the_start_timestamp(self):
+        statement = RevolutStatementParser().parse(_content())
+        fee_row = next(r for r in statement.rows if r.raw_description == "Fee for FX Fee")
+        assert fee_row.started_at == datetime(2026, 8, 15, 9, 12, 0)

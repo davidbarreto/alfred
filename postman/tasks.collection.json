@@ -268,6 +268,43 @@
       }
     },
     {
+      "name": "07a - Task Board (completed occurrence is done)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const board = pm.response.json();",
+              "pm.test('Has the five groups', () => pm.expect(board).to.have.all.keys('today', 'this_week', 'upcoming', 'no_date', 'done'));",
+              "pm.test('Completed task is listed once, in done', () => {",
+              "    const id = Number(pm.environment.get('task_id'));",
+              "    const groups = Object.keys(board).filter(name => board[name].some(t => t.id === id));",
+              "    pm.expect(groups).to.eql(['done']);",
+              "    pm.expect(board.done.find(t => t.id === id).last_done_on).to.be.a('string');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/board",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "board"
+          ]
+        }
+      }
+    },
+    {
       "name": "08 - List Task Completions",
       "event": [
         {
@@ -769,6 +806,158 @@
           "raw": "{{base_url}}/organizer/tasks/{{task_id}}/cancel",
           "host": ["{{base_url}}"],
           "path": ["organizer", "tasks", "{{task_id}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "11f - Create Overdue One-off Task",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.environment.set('overdue_task_id', pm.response.json().id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Overdue one-off\",\n  \"deadline\": \"2020-01-15T12:00:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "11g - Task Board (overdue one-off is in today)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Overdue one-off is in today, not missed', () => {",
+              "    const task = pm.response.json().today.find(t => t.id === Number(pm.environment.get('overdue_task_id')));",
+              "    pm.expect(task.due_on).to.eql('2020-01-15');",
+              "    pm.expect(task.missed).to.be.false;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/board",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "board"
+          ]
+        }
+      }
+    },
+    {
+      "name": "11h - List Tasks (due today includes overdue)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Overdue one-off is listed', () => {",
+              "    const ids = pm.response.json().map(t => t.id);",
+              "    pm.expect(ids).to.include(Number(pm.environment.get('overdue_task_id')));",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks?due_today=true&status=TODO&limit=500",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks"
+          ],
+          "query": [
+            {
+              "key": "due_today",
+              "value": "true"
+            },
+            {
+              "key": "status",
+              "value": "TODO"
+            },
+            {
+              "key": "limit",
+              "value": "500"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "11i - Delete Overdue One-off Task",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{overdue_task_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{overdue_task_id}}"
+          ]
         }
       }
     },

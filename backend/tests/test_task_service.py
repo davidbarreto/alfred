@@ -197,6 +197,54 @@ class TestGetTasks:
         assert len(result) == 1
 
 
+class TestDueTodayOverdue:
+    async def test_includes_open_overdue_one_off(self, service):
+        orm = _make_task_orm(deadline=datetime.combine(local_today() - timedelta(days=1), datetime.min.time()))
+        service._repo.get_tasks = AsyncMock(return_value=[orm])
+        result = await service.get_tasks(TaskFilters(due_today=True))
+        assert [t.id for t in result] == [1]
+
+    async def test_excludes_one_off_finished_on_an_old_deadline(self, service):
+        orm = _make_task_orm(
+            status="DONE",
+            deadline=datetime.combine(local_today() - timedelta(days=1), datetime.min.time()),
+        )
+        service._repo.get_tasks = AsyncMock(return_value=[orm])
+        assert await service.get_tasks(TaskFilters(due_today=True)) == []
+
+
+class TestGetBoard:
+    async def test_groups_open_and_done_today_tasks(self, service):
+        daily = _make_task_orm(id=1, recurrence_rule="RRULE:FREQ=DAILY")
+        undated = _make_task_orm(id=2)
+        finished = _make_task_orm(id=3, status="DONE")
+        finished.completed_at = datetime.now().astimezone()
+        today = local_today()
+        service._repo.get_open_tasks = AsyncMock(return_value=[daily, undated])
+        service._repo.get_tasks_completed_on = AsyncMock(return_value=[finished])
+        service._repo.get_completed_task_ids_for_date = AsyncMock(return_value={1})
+        service._repo.get_completions_by_task = AsyncMock(return_value={1: [today]})
+        service._repo.get_last_completed_at = AsyncMock(return_value={1: datetime.now().astimezone()})
+
+        board = await service.get_board()
+
+        assert sorted(t.id for t in board.done) == [1, 3]
+        assert [t.id for t in board.no_date] == [2]
+        done_daily = next(t for t in board.done if t.id == 1)
+        assert (done_daily.total_completions, done_daily.streak, done_daily.last_done_on) == (1, 1, today)
+        service._repo.get_tasks_completed_on.assert_awaited_once_with(today)
+
+    async def test_open_task_completed_on_the_day_is_not_listed_twice(self, service):
+        reopened = _make_task_orm(id=4)
+        service._repo.get_open_tasks = AsyncMock(return_value=[reopened])
+        service._repo.get_tasks_completed_on = AsyncMock(return_value=[reopened])
+
+        board = await service.get_board()
+
+        assert [t.id for t in board.no_date] == [4]
+        assert board.done == []
+
+
 class TestCreateTask:
     async def test_calls_provider_create(self, service, mock_provider):
         task_create = TaskCreate(title="New Task")

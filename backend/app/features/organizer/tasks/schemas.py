@@ -75,6 +75,21 @@ class TaskRead(TaskBase):
         aware = value.replace(tzinfo=local_timezone()) if value.tzinfo is None else value
         return aware.isoformat()
 
+class BoardTaskRead(TaskRead):
+    due_on: date | None = None
+    # A weekly task's scheduled weekday passed without a completion.
+    missed: bool = False
+    last_done_on: date | None = None
+
+
+class TaskBoardRead(BaseModel):
+    today: list[BoardTaskRead] = []
+    this_week: list[BoardTaskRead] = []
+    upcoming: list[BoardTaskRead] = []
+    no_date: list[BoardTaskRead] = []
+    done: list[BoardTaskRead] = []
+
+
 class TaskFilters:
     def __init__(
         self,

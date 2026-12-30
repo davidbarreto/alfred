@@ -1,8 +1,8 @@
 import pytest
-from datetime import datetime
+from datetime import date, datetime
 from fastapi.testclient import TestClient
 from unittest.mock import AsyncMock, MagicMock
-from app.features.organizer.tasks.schemas import TaskCompletionRead, TaskRead
+from app.features.organizer.tasks.schemas import BoardTaskRead, TaskBoardRead, TaskCompletionRead, TaskRead
 
 AUTH = {"Authorization": "Bearer test-api-token"}
 
@@ -52,6 +52,24 @@ def client(mock_service, mock_working_memory_service, mock_reminder_settings):
     app.dependency_overrides[get_reminder_settings_service] = lambda: mock_reminder_settings
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+class TestGetTaskBoard:
+    def test_returns_the_five_groups(self, client, mock_service):
+        item = BoardTaskRead(**_task_read().model_dump(), due_on=date(2024, 6, 2), missed=True)
+        mock_service.get_board.return_value = TaskBoardRead(today=[item])
+
+        response = client.get("/organizer/tasks/board", headers=AUTH)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert list(data) == ["today", "this_week", "upcoming", "no_date", "done"]
+        assert data["today"][0]["due_on"] == "2024-06-02"
+        assert data["today"][0]["missed"] is True
+        assert data["today"][0]["last_done_on"] is None
+
+    def test_requires_auth(self, client):
+        assert client.get("/organizer/tasks/board").status_code == 403
 
 
 class TestGetTasks:

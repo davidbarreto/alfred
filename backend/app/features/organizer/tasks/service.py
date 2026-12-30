@@ -6,7 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.shared.protocols.storage import StorageProvider
 from app.features.organizer.tasks.tables import Task
+from app.features.organizer.tasks.board import build_board
 from app.features.organizer.tasks.schemas import (
+    TaskBoardRead,
     TaskCompletionRead,
     TaskCompletionUpdate,
     TaskCreate,
@@ -99,27 +101,19 @@ class TaskService:
     async def get_tasks(self, filters: TaskFilters) -> list[TaskRead]:
         tasks_orm = await self._repo.get_tasks(filters)
         task_reads = [TaskRead.model_validate(t) for t in tasks_orm]
-        recurring_ids = [t.id for t in task_reads if t.recurrence_rule is not None]
         today = local_today()
-        if recurring_ids:
-            completed_today = await self._repo.get_completed_task_ids_for_date(recurring_ids, today)
-            completions_map = await self._repo.get_completions_by_task(recurring_ids)
-            recurring_orm = {t.id: t for t in tasks_orm if t.recurrence_rule is not None}
-            for task in task_reads:
-                if task.recurrence_rule is None:
-                    continue
-                task.is_done_today = task.id in completed_today
-                dates = completions_map.get(task.id, [])
-                task.total_completions = len(dates)
-                rule = recurring_orm[task.id].recurrence_rule
-                task.streak = _compute_streak(dates, rule, today)
-                task.missed_count = _missed_count(rule, dates, today)
-                task.is_done_in_cycle = is_done_in_cycle(rule, dates, today, task.deadline, task.available_from)
+        await self._add_recurrence_stats(task_reads, today)
 
         if filters.due_today:
             task_reads = [
                 t for t in task_reads
                 if (t.deadline is not None and t.deadline.date() == today)
+                or (
+                    t.recurrence_rule is None
+                    and t.deadline is not None
+                    and t.deadline.date() < today
+                    and t.status not in ("DONE", "CANCELLED")
+                )
                 or (t.deadline is None and t.recurrence_rule is None)
                 or (
                     t.recurrence_rule is not None
@@ -130,6 +124,37 @@ class TaskService:
         # already done this cycle), each group keeping the repository's urgency/priority order.
         task_reads.sort(key=lambda t: t.status == "DONE" or t.is_done_in_cycle)
         return task_reads
+
+    async def _add_recurrence_stats(self, task_reads: list[TaskRead], today: date) -> dict[int, list[date]]:
+        """Fill the completion-derived fields of the recurring tasks; returns their completion dates."""
+        recurring_ids = [t.id for t in task_reads if t.recurrence_rule is not None]
+        if not recurring_ids:
+            return {}
+        completed_today = await self._repo.get_completed_task_ids_for_date(recurring_ids, today)
+        completions_map = await self._repo.get_completions_by_task(recurring_ids)
+        for task in task_reads:
+            rule = task.recurrence_rule
+            if rule is None:
+                continue
+            task.is_done_today = task.id in completed_today
+            dates = completions_map.get(task.id, [])
+            task.total_completions = len(dates)
+            task.streak = _compute_streak(dates, rule, today)
+            task.missed_count = _missed_count(rule, dates, today)
+            task.is_done_in_cycle = is_done_in_cycle(rule, dates, today, task.deadline, task.available_from)
+        return completions_map
+
+    async def get_board(self) -> TaskBoardRead:
+        today = local_today()
+        open_orm = await self._repo.get_open_tasks()
+        open_ids = {t.id for t in open_orm}
+        finished_orm = [t for t in await self._repo.get_tasks_completed_on(today) if t.id not in open_ids]
+        task_reads = [TaskRead.model_validate(t) for t in [*open_orm, *finished_orm]]
+        completions = await self._add_recurrence_stats(task_reads, today)
+        last_done_on = {task_id: dates[0] for task_id, dates in completions.items() if dates}
+        last_done_at = await self._repo.get_last_completed_at(list(last_done_on))
+        logger.debug("Task board: open=%d finished_today=%d", len(open_orm), len(finished_orm))
+        return build_board(task_reads, last_done_on, last_done_at, today)
 
     async def get_distinct_tags(self) -> list[str]:
         return await self._repo.get_distinct_tags()

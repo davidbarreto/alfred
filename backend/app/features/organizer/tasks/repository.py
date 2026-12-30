@@ -1,12 +1,12 @@
 from datetime import date, datetime, time, timedelta, timezone
-from sqlalchemy import and_, case, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.organizer.tags.tables import Tag, tasks_tags
 from app.features.organizer.tasks.tables import Task, TaskCompletion
 from app.features.organizer.tasks.schemas import TaskCreate, TaskUpdate, TaskFilters
-from app.shared.utils.timezone import local_naive_now, local_today
+from app.shared.utils.timezone import local_naive_now, local_timezone, local_today
 from app.shared.utils.tags import normalize_tag_name
 
 _TASK_EXCLUDE = {"tags"}
@@ -56,6 +56,11 @@ class TaskRepository:
                 or_(
                     and_(Task.deadline >= today_start, Task.deadline < tomorrow_start),
                     and_(Task.deadline.is_(None), Task.recurrence_rule.is_(None)),
+                    and_(  # overdue one-offs stay due until finished
+                        Task.deadline < today_start,
+                        Task.recurrence_rule.is_(None),
+                        Task.status.not_in(["DONE", "CANCELLED"]),
+                    ),
                     Task.recurrence_rule.is_not(None),
                 )
             )
@@ -76,6 +81,14 @@ class TaskRepository:
             query = query.where(Task.tags.any(Tag.name.in_(map(normalize_tag_name, task_filter.tags))))
         query = query.order_by(_URGENCY_ORDER, _PRIORITY_ORDER, Task.id.desc()).limit(task_filter.limit)
         result = await self._session.execute(query)
+        return list(result.scalars().all())
+
+    async def get_open_tasks(self) -> list[Task]:
+        result = await self._session.execute(
+            select(Task)
+            .options(selectinload(Task.tags))
+            .where(Task.deleted_at.is_(None), Task.status.not_in(["DONE", "CANCELLED"]))
+        )
         return list(result.scalars().all())
 
     async def get_distinct_tags(self) -> list[str]:
@@ -198,6 +211,16 @@ class TaskRepository:
             completions[task_id].append(occ_date)
         return completions
 
+    async def get_last_completed_at(self, task_ids: list[int]) -> dict[int, datetime]:
+        if not task_ids:
+            return {}
+        result = await self._session.execute(
+            select(TaskCompletion.task_id, func.max(TaskCompletion.completed_at))
+            .where(TaskCompletion.task_id.in_(task_ids))
+            .group_by(TaskCompletion.task_id)
+        )
+        return dict(result.all())
+
     async def get_task_completions(self, task_id: int) -> list[TaskCompletion]:
         result = await self._session.execute(
             select(TaskCompletion)
@@ -209,8 +232,8 @@ class TaskRepository:
     async def get_tasks_completed_on(self, for_date: date) -> list[Task]:
         # completed_at-scoped, not id-ordered/limited like get_tasks(status="DONE") --
         # a task done today can be arbitrarily old, so id-desc + limit would miss it.
-        start = datetime.combine(for_date, time.min)
-        end = start + timedelta(days=1)
+        start = datetime.combine(for_date, time.min, tzinfo=local_timezone())
+        end = datetime.combine(for_date + timedelta(days=1), time.min, tzinfo=local_timezone())
         result = await self._session.execute(
             select(Task)
             .options(selectinload(Task.tags))

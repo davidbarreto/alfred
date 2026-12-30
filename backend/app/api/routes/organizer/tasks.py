@@ -2,6 +2,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from app.features.core.reminders.service import snooze_undated_escalation
 from app.features.organizer.tasks.schemas import (
+    TaskBoardRead,
     TaskCompletionRead,
     TaskCompletionUpdate,
     TaskRead,
@@ -49,6 +50,11 @@ async def get_completions_history(
 @router.get("/tags", response_model=list[str])
 async def get_task_tags(service: TaskServiceDep):
     return await service.get_distinct_tags()
+
+
+@router.get("/board", response_model=TaskBoardRead)
+async def get_task_board(service: TaskServiceDep):
+    return await service.get_board()
 
 
 @router.get("/{task_id}", response_model=TaskRead)

@@ -182,6 +182,57 @@ class TestGetTasks:
         session.execute.assert_called_once()
 
 
+class TestDayBoundaries:
+    async def test_completed_on_uses_local_midnights(self):
+        from datetime import date, datetime
+        from zoneinfo import ZoneInfo
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        await TaskRepository(session).get_tasks_completed_on(date(2026, 7, 18))
+
+        params = session.execute.call_args[0][0].compile().params.values()
+        lisbon = ZoneInfo("Europe/Lisbon")
+        assert datetime(2026, 7, 18, tzinfo=lisbon) in params
+        assert datetime(2026, 7, 19, tzinfo=lisbon) in params
+
+    async def test_due_today_keeps_open_overdue_one_offs(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        await TaskRepository(session).get_tasks(TaskFilters(due_today=True))
+
+        sql = str(session.execute.call_args[0][0].compile())
+        assert "organizer.tasks.status NOT IN" in sql
+
+
+class TestBoardQueries:
+    async def test_open_tasks_are_unlimited_and_exclude_finished(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        assert await TaskRepository(session).get_open_tasks() == []
+
+        sql = str(session.execute.call_args[0][0].compile())
+        assert "organizer.tasks.status NOT IN" in sql
+        assert "LIMIT" not in sql
+
+    async def test_last_completed_at_without_ids_skips_the_query(self):
+        session = _make_session()
+        assert await TaskRepository(session).get_last_completed_at([]) == {}
+        session.execute.assert_not_called()
+
+    async def test_last_completed_at_maps_task_to_timestamp(self):
+        from datetime import datetime, timezone
+        session = _make_session()
+        at = datetime(2026, 12, 30, 9, 0, tzinfo=timezone.utc)
+        result = MagicMock()
+        result.all.return_value = [(3, at)]
+        session.execute.return_value = result
+
+        assert await TaskRepository(session).get_last_completed_at([3]) == {3: at}
+
+
 class TestCreateTask:
     async def test_create_with_no_tags(self):
         session = _make_session()

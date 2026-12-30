@@ -19,7 +19,8 @@ Todo items with status, priority, deadline, tags and recurrence, stored in Notio
 - Planning fields: `estimate_minutes`, `context`, `available_from` (Alfred-only, never sent to Notion).
 - **Portal:** `/tasks` (list with history; the form picks tags in the [tag chip input](portal.md#tag-inputs) over `GET /organizer/tasks/tags`), `/tasks/insights` (charts and overload section; its settings are on `/settings#reminders`).
 - **Commands:** `task` add / list / search / pending / update / complete / cancel / snooze / delete.
-- **API:** `/organizer/tasks`.
+- **Board:** `GET /organizer/tasks/board` returns every open task once, grouped by when it needs doing (`today`, `this_week`, `upcoming`, `no_date`, `done` in the current cycle), each with `due_on`, `missed` (a weekly task's scheduled weekday passed) and `last_done_on`. The rules are in `features/organizer/tasks/board.py`: a task goes in the first group that fits; urgent and in-progress tasks are in `today`; a weekly task with no fixed day is due on Sunday; a monthly or longer one without a deadline on the last day of the month.
+- **API:** `/organizer/tasks`; `due_today` includes overdue open one-offs.
 - See [modules/reminders-overload.md](modules/reminders-overload.md) for reminders, escalation, overload and the catch-up plan.
 
 ## Notes

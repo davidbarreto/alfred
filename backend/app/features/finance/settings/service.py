@@ -44,15 +44,15 @@ class FinanceSettingsService:
         self._settings = SettingService(session)
 
     async def get(self) -> FinanceSettingsRead:
-        values: dict[str, int | float] = {}
-        for field, default in DEFAULTS.items():
-            raw = await self._settings.get_value(_key(field))
-            values[field] = type(default)(raw) if raw else default
-        optional: dict[str, float | None] = {}
-        for field in _OPTIONAL_NUMBERS:
-            raw = await self._settings.get_value(_key(field))
-            optional[field] = float(raw) if raw else None
-        texts = {field: (await self._settings.get_value(_key(field))) or "" for field in _TEXTS}
+        stored = await self._settings.list_values(_key(""))
+        values = {
+            field: type(default)(stored[_key(field)]) if stored.get(_key(field)) else default
+            for field, default in DEFAULTS.items()
+        }
+        optional = {
+            field: float(stored[_key(field)]) if stored.get(_key(field)) else None for field in _OPTIONAL_NUMBERS
+        }
+        texts = {field: stored.get(_key(field)) or "" for field in _TEXTS}
         return FinanceSettingsRead(**values, **optional, **texts)
 
     async def get_cycle_start_day(self) -> int:

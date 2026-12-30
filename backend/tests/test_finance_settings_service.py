@@ -15,7 +15,7 @@ def service():
 
 class TestGet:
     async def test_defaults_to_one_when_unset(self, service):
-        service._settings.get_value.return_value = None
+        service._settings.list_values.return_value = {}
 
         result = await service.get()
 
@@ -29,7 +29,7 @@ class TestGet:
             "finance.planning_net_income": "1800.5", "finance.emergency_fund_months": "4",
             "finance.emergency_fund_account_ids": "3,5", "finance.planning_excluded_account_ids": "9",
         }
-        service._settings.get_value.side_effect = lambda key: stored.get(key)
+        service._settings.list_values.return_value = stored
 
         result = await service.get()
 
@@ -39,7 +39,7 @@ class TestGet:
         assert (result.emergency_fund_account_ids, result.planning_excluded_account_ids) == ("3,5", "9")
 
     async def test_planning_defaults(self, service):
-        service._settings.get_value.return_value = None
+        service._settings.list_values.return_value = {}
 
         result = await service.get()
 
@@ -48,7 +48,7 @@ class TestGet:
         assert (result.emergency_fund_account_ids, result.planning_excluded_account_ids) == ("", "")
 
     async def test_returns_stored_value(self, service):
-        service._settings.get_value.side_effect = lambda key: "25" if key == CYCLE_START_DAY_KEY else None
+        service._settings.list_values.return_value = {CYCLE_START_DAY_KEY: "25"}
 
         result = await service.get()
 
@@ -56,16 +56,25 @@ class TestGet:
 
 
     async def test_blank_row_falls_back_to_default(self, service):
-        service._settings.get_value.return_value = ""
+        service._settings.list_values.return_value = {key: "" for key in (CYCLE_START_DAY_KEY, "finance.planning_net_income")}
 
         result = await service.get()
 
         assert result == FinanceSettingsRead(cycle_start_day=1)
 
 
+    async def test_reads_every_setting_in_one_query(self, service):
+        service._settings.list_values.return_value = {}
+
+        await service.get()
+
+        service._settings.list_values.assert_awaited_once_with("finance.")
+        service._settings.get_value.assert_not_called()
+
+
 class TestGetCycleStartDay:
     async def test_returns_int(self, service):
-        service._settings.get_value.side_effect = lambda key: "25" if key == CYCLE_START_DAY_KEY else None
+        service._settings.list_values.return_value = {CYCLE_START_DAY_KEY: "25"}
 
         value = await service.get_cycle_start_day()
 
@@ -74,12 +83,12 @@ class TestGetCycleStartDay:
 
 class TestUpdate:
     async def test_stores_as_string_and_returns_read_model(self, service):
-        service._settings.get_value.side_effect = lambda key: "25" if key == CYCLE_START_DAY_KEY else None
+        service._settings.list_values.return_value = {CYCLE_START_DAY_KEY: "25"}
         result = await service.update(FinanceSettingsUpdate(cycle_start_day=25))
 
         service._settings.set_value.assert_called_once_with(CYCLE_START_DAY_KEY, "25")
         assert result == FinanceSettingsRead(cycle_start_day=25)
 
     async def test_import_threshold_keeps_its_decimals(self, service):
-        service._settings.get_value.side_effect = lambda key: "0.8" if key == "finance.import_knn_threshold" else None
+        service._settings.list_values.return_value = {"finance.import_knn_threshold": "0.8"}
         assert (await service.get()).import_knn_threshold == 0.8

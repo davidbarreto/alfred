@@ -125,12 +125,14 @@ async def _fetch_trips(filters: dict, offset: int) -> list | None:
 @router.get("", response_class=HTMLResponse)
 async def trips_page(request: Request):
     filters = _filters(request)
-    trips = await _fetch_trips(filters, 0)
-    tags = await safe_get("/travel/tags", default=[])
-    finance_tags = await safe_get("/finance/tags", default=[])
-    settings = await safe_get("/travel/settings")
-    ideas = await safe_get("/travel/ideas", params={"limit": 500}, default=[])
-    locations = await safe_get("/travel/trips/locations", default={"cities": [], "countries": []})
+    trips, tags, finance_tags, settings, ideas, locations = await asyncio.gather(
+        _fetch_trips(filters, 0),
+        safe_get("/travel/tags", default=[]),
+        safe_get("/finance/tags", default=[]),
+        safe_get("/travel/settings"),
+        safe_get("/travel/ideas", params={"limit": 500}, default=[]),
+        safe_get("/travel/trips/locations", default={"cities": [], "countries": []}),
+    )
     context = _list_context(request, trips, 0, filters)
     response = templates.TemplateResponse(request, "travel.html", {
         **context, "filters": filters, "statuses": _STATUSES, "all_tags": [t["name"] for t in tags or []],
@@ -877,25 +879,35 @@ async def trip_page(trip_id: int, request: Request):
     return await _trip_page(trip_id, request, f"/travel/{trip_id}")
 
 
+async def _checklist_note(trip: dict) -> dict | None:
+    note_id = trip.get("checklist_note_id")
+    return await safe_get(f"/organizer/notes/{note_id}") if note_id else None
+
+
 async def _trip_page(trip_id: int, request: Request, base: str):
     all_visits = request.query_params.get("all_visits") in ("1", "true")
     trip = await safe_get(f"/travel/trips/{trip_id}", params={"all_visits": "true"} if all_visits else None)
     if trip is None:
         return RedirectResponse("/travel", status_code=302)
-    places = await safe_get("/travel/places", params={"limit": 500}, default=[])
     # During the trip the card starts from today: the days behind are on the full timeline.
     ahead = [i for i in trip["timeline"] if i["local"][:10] >= local_today().isoformat()] if trip["status"] == "ongoing" else []
     preview = (ahead or trip["timeline"])[:_TIMELINE_PREVIEW]
-    costs = await safe_get(f"/travel/trips/{trip_id}/costs")
-    other_events = await safe_get(f"/travel/trips/{trip_id}/other-events", default=[])
-    forecast = await safe_get(f"/travel/trips/{trip_id}/forecast")
-    while_away = await safe_get(f"/travel/trips/{trip_id}/while-away")
-    unlinked = await safe_get(f"/travel/trips/{trip_id}/unlinked-transactions", default=[])
-    tagged = await safe_get(f"/travel/trips/{trip_id}/tagged-transactions")
-    notes = await safe_get("/organizer/notes", params={"limit": 200}, default=[])
-    web_links = await safe_get(f"/travel/trips/{trip_id}/links", default=[])
-    checklist_note = (
-        await safe_get(f"/organizer/notes/{trip['checklist_note_id']}") if trip.get("checklist_note_id") else None
+    (
+        places, costs, other_events, forecast, while_away, unlinked, tagged, notes, web_links, checklist_note,
+        tags, finance_tags,
+    ) = await asyncio.gather(
+        safe_get("/travel/places", params={"limit": 500}, default=[]),
+        safe_get(f"/travel/trips/{trip_id}/costs"),
+        safe_get(f"/travel/trips/{trip_id}/other-events", default=[]),
+        safe_get(f"/travel/trips/{trip_id}/forecast"),
+        safe_get(f"/travel/trips/{trip_id}/while-away"),
+        safe_get(f"/travel/trips/{trip_id}/unlinked-transactions", default=[]),
+        safe_get(f"/travel/trips/{trip_id}/tagged-transactions"),
+        safe_get("/organizer/notes", params={"limit": 200}, default=[]),
+        safe_get(f"/travel/trips/{trip_id}/links", default=[]),
+        _checklist_note(trip),
+        safe_get("/travel/tags", default=[]),
+        safe_get("/finance/tags", default=[]),
     )
     entity_costs = {
         kind: {item["id"]: item for item in (costs or {}).get(kind, [])} for kind in ("legs", "stays", "visits")
@@ -911,9 +923,6 @@ async def _trip_page(trip_id: int, request: Request, base: str):
     stayed = [c["city"] for c in trip.get("cities", []) if c["role"] == "stayed"]
     group_cities = ([home] if home else []) + [c for c in stayed if not home or c["id"] != home["id"]]
     groups = await link_groups(group_cities, {l["url"] for l in web_links})
-    tags, finance_tags = await asyncio.gather(
-        safe_get("/travel/tags", default=[]), safe_get("/finance/tags", default=[]),
-    )
     return templates.TemplateResponse(request, "travel_trip.html", {
         "trip": trip, "base": base, "link_groups": groups,
         "all_tags": [t["name"] for t in tags or []],

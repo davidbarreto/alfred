@@ -20,23 +20,7 @@
   <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
   <!-- Portal theme (light/dark variables) and layout classes: see docs/portal.md -->
   <link href="/static/css/portal.css?v={{ static_version }}" rel="stylesheet" />
-  <!-- Tailwind CDN with custom semantic colors -->
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            surface: '#FAFAF9',
-            sidebar: '#F5F4F0',
-            accent:  { DEFAULT: '#378ADD', light: '#E6F1FB', dark: '#0C447C' },
-            danger:  { DEFAULT: '#E24B4A', light: '#FCEBEB' },
-            warn:    { DEFAULT: '#BA7517', light: '#FAEEDA' },
-            ok:      { DEFAULT: '#639922', light: '#EAF3DE' },
-          }
-        }
-      }
-    }
-  </script>
+  <!-- Tailwind CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@2/dist/htmx.min.js"></script>
   <script src="/static/js/tag-input.js" defer></script>

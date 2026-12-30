@@ -120,7 +120,19 @@ class TestEnsurePlanForRef:
             opened_date=date(2026, 7, 1), plan_ref="00024", original_amount=Decimal("428.83"),
         )
         rule_data = service._import_repo.create_rule.call_args[0][0]
-        assert rule_data.pattern == "00024"
+        assert rule_data.pattern == "(00024/"
+
+    async def test_text_plan_ref_is_used_as_the_rule_pattern(self):
+        service = _service()
+        service._repo.get_by_account_and_plan_ref.return_value = None
+        service._repo.create.return_value = _plan(id=9, plan_ref="SAMPLE SHOP")
+
+        await service.ensure_plan_for_ref(
+            account_id=1, plan_ref="SAMPLE SHOP", description="SAMPLE SHOP",
+            total_installments=3, original_amount=None, opened_date=date(2026, 7, 1),
+        )
+
+        assert service._import_repo.create_rule.call_args[0][0].pattern == "SAMPLE SHOP"
 
 
 class TestGet:
@@ -303,3 +315,18 @@ class TestRelinkOrphans:
 
         assert await service.relink_orphans() == 0
         service._repo.link_transactions.assert_not_awaited()
+
+
+class TestRulePatternForTextRefs:
+    async def test_merchant_ref_is_limited_to_installment_lines_by_the_suffix(self):
+        service = _service()
+        service._repo.get_by_account_and_plan_ref.return_value = None
+        service._repo.create.return_value = _plan(id=9, plan_ref="SAMPLE SHOP")
+
+        await service.ensure_plan_for_ref(
+            account_id=1, plan_ref="SAMPLE SHOP", description="SAMPLE SHOP",
+            total_installments=3, original_amount=None, opened_date=date(2026, 7, 1),
+            rule_suffix=" (Parcela",
+        )
+
+        assert service._import_repo.create_rule.call_args[0][0].pattern == "SAMPLE SHOP (Parcela"

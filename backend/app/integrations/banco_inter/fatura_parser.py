@@ -148,6 +148,8 @@ def _installment_plan_signals(rows: list[ParsedRow]) -> list[ParsedInstallmentPl
 
 
 class BancoInterFaturaParser:
+    installment_rule_suffix = " (Parcela"
+    """What follows the merchant name on an installment line; a plan's import rule matches up to here."""
 
     @property
     def provider(self) -> str:

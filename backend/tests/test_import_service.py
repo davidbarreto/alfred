@@ -2310,7 +2310,7 @@ class TestApplyInstallmentPlanActions:
 
         service._installment_plans.ensure_plan_for_ref.assert_awaited_once_with(
             account_id=1, plan_ref="00024", description="COMPRA 4681 Cars on Booking Amsterdam",
-            total_installments=3, original_amount=Decimal("248.46"), opened_date=date(2026, 7, 1),
+            total_installments=3, original_amount=Decimal("248.46"), opened_date=date(2026, 7, 1), rule_suffix=None,
         )
         assert original.amount == Decimal("0.00")
         assert "Original amount -248.46" in original.note

@@ -932,6 +932,7 @@ class ImportService:
             total_installments=action.total_installments,
             original_amount=action.original_amount,
             opened_date=opened_date,
+            rule_suffix=getattr(self._parsers.get(request.provider), "installment_rule_suffix", None),
         )
         if not created:
             # Race: another request created this plan_ref between preview and

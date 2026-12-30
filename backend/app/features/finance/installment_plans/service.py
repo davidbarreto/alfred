@@ -53,6 +53,15 @@ def _slots_for_plan(plan: InstallmentPlan, transactions: list[Transaction], toda
     return build_slots(plan.total_installments, captured, today)
 
 
+def _rule_pattern(plan_ref: str, suffix: str | None) -> str:
+    """A numeric ref is matched in its statement form, ``(00019/2)``: the bare digits also turn up
+    inside unrelated references and mandate numbers. A text ref is the merchant name, so ``suffix`` (the
+    statement's installment label) keeps an ordinary purchase there out of the plan."""
+    if plan_ref.isdigit():
+        return f"({plan_ref}/"
+    return f"{plan_ref}{suffix or ''}"
+
+
 class InstallmentPlanService:
     """Orchestrates InstallmentPlanRepository and ImportRepository: a plan is always
     created together with the ImportRule that tags future matching transactions with
@@ -101,6 +110,7 @@ class InstallmentPlanService:
         total_installments: int,
         original_amount: Decimal | None,
         opened_date: date,
+        rule_suffix: str | None = None,
     ) -> tuple[InstallmentPlanRead, bool]:
         """Get-or-create by plan_ref, called for every distinct plan_ref seen in a PDF
         import (any statement month, not just the plan's opening one -- see
@@ -121,7 +131,7 @@ class InstallmentPlanService:
                 opened_date=opened_date,
                 plan_ref=plan_ref,
                 original_amount=original_amount,
-                pattern=plan_ref,
+                pattern=_rule_pattern(plan_ref, rule_suffix),
                 mode="auto",
             )
         )

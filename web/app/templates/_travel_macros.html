@@ -7,3 +7,6 @@
 {% macro info_btn(text, title='About this') %}<button type="button" class="info-btn" data-pop-title="{{ title }}" data-pop="{{ [text] | tojson | forceescape }}" aria-label="{{ title }}"><i class="ti ti-info-circle"></i></button>{% endmacro %}
 {# A "more" menu for a row or the page head: put its items in the call block. #}
 {% macro row_menu(label='More actions', icon='ti-dots', align='end', extra_class='') %}<details class="row-menu {{ extra_class }}{{ ' row-menu-start' if align == 'start' }}"><summary class="btn btn-xs btn-ghost" aria-label="{{ label }}" title="{{ label }}"><i class="ti {{ icon }}"></i></summary><div class="row-menu-pop">{{ caller() }}</div></details>{% endmacro %}
+
+{# City tint, shared by the timeline and the itinerary: one hue per city id. #}
+{% macro place_hue(city_id) %}--ph: {{ (city_id * 137) % 360 }}{% endmacro %}

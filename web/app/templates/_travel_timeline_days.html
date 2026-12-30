@@ -1,4 +1,4 @@
-{% from "_travel_macros.html" import warn_btn, row_menu %}
+{% from "_travel_macros.html" import warn_btn, row_menu, place_hue %}
 {# The timeline grouped by local day. `days` maps a date to its items. Optional: `fold_before` (a date: earlier days
    start folded) and `mark_visits` (Visited / Missed buttons on planned visits). #}
 {% if not days %}
@@ -17,10 +17,10 @@
     {% for item in items %}
     {% set cid = item.city.id if item.city else none %}
     {% if many_cities and cid and cid != prev.city %}
-    <li class="place-head" style="--ph: {{ (cid * 137) % 360 }}"><i class="ti ti-map-pin"></i> {{ item.city.name }}</li>
+    <li class="place-head" style="{{ place_hue(cid) }}"><i class="ti ti-map-pin"></i> {{ item.city.name }}</li>
     {% endif %}
     {% if cid %}{% set prev.city = cid %}{% endif %}
-    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}{% if cid %} place-row{% endif %}"{% if cid %} style="--ph: {{ (cid * 137) % 360 }}"{% endif %}{% if item.warnings %} data-warning-row{% endif %}{% if item.is_next %} data-next{% endif %}{% if item.kind == 'visit' %} data-visit="{{ item.ref_id }}"{% endif %}>
+    <li class="flex items-start gap-2.5 text-sm{% if item.warnings %} warn-row{% endif %}{% if cid %} place-row{% endif %}"{% if cid %} style="{{ place_hue(cid) }}"{% endif %}{% if item.warnings %} data-warning-row{% endif %}{% if item.is_next %} data-next{% endif %}{% if item.kind == 'visit' %} data-visit="{{ item.ref_id }}"{% endif %}>
       <span class="w-11 shrink-0 text-xs font-medium text-gray-500 pt-0.5 tabular-nums">{{ 'any' if item.timed is sameas false else item.local[11:16] }}</span>
       <i class="ti {{ {'leg': 'ti-plane-departure', 'arrival': 'ti-plane-arrival', 'check_in': 'ti-login', 'check_out': 'ti-logout', 'leave_home': 'ti-door-exit', 'visit': 'ti-map-pin'}[item.kind] }} {% if item.warnings %}text-amber-600{% else %}text-gray-400{% endif %} pt-0.5"></i>
       <div class="flex-1 min-w-0">

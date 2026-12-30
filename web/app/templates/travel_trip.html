@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_travel_macros.html" import cost_chip, tx_button, charges_url, warn_btn, info_btn, row_menu %}
+{% from "_travel_macros.html" import cost_chip, tx_button, charges_url, warn_btn, info_btn, row_menu, place_hue %}
 {% set active_page = "travel" %}
 {% block title %}{% if base == '/travel/current' %}Current trip{% else %}{{ trip.name }}{% endif %}{% endblock %}
 
@@ -157,11 +157,19 @@
       {% if empty_days and trip.visits %}
       <p class="text-xs text-gray-400" id="empty-days">No visits yet on: {% for d in empty_days %}{{ d | short_date }}{{ ', ' if not loop.last }}{% endfor %}</p>
       {% endif %}
+      {% set many_cities = trip.visits | map(attribute='place.city.id') | unique | list | length > 1 %}
       {% for day, visits in visit_days.items() %}
       <div>
         <p class="text-xs font-semibold text-gray-500 mb-1">{{ day | short_date if day else 'No day yet' }}</p>
         <div class="space-y-2">
-          {% for v in visits %}{% set show_place = true %}{% set show_trip = false %}{% set event_actions = true %}{% include "_travel_visit_row.html" %}{% endfor %}
+          {% set prev = namespace(city=none) %}
+          {% for v in visits %}
+          {% if many_cities and v.place.city.id != prev.city %}
+          <p class="place-head" style="{{ place_hue(v.place.city.id) }}"><i class="ti ti-map-pin"></i> {{ v.place.city.name }}</p>
+          {% endif %}
+          {% set prev.city = v.place.city.id %}
+          {% set show_place = true %}{% set show_trip = false %}{% set event_actions = true %}{% set tint = true %}{% include "_travel_visit_row.html" %}
+          {% endfor %}
         </div>
       </div>
       {% else %}

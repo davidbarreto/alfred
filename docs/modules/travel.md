@@ -76,7 +76,7 @@ City matching in the timeline and warnings compares ids when the leg end has a c
 
 ## Itinerary and hiding
 
-A trip's itinerary is its visits, sorted by day then time; undated visits and those without a time come last, in creation order. Once the trip has ended, planned and missed visits are hidden (`hidden_visit_count` says how many); `GET /travel/trips/{id}?all_visits=true` returns them all.
+A trip's itinerary is its visits, sorted by day then time; undated visits and those without a time come last, in creation order. When the visits span several cities, the portal's Itinerary card tints each row by city and labels each change of city, as the timeline does (undated visits are grouped by city). Once the trip has ended, planned and missed visits are hidden (`hidden_visit_count` says how many); `GET /travel/trips/{id}?all_visits=true` returns them all.
 
 ## Transactions and cost
 

@@ -356,6 +356,21 @@ class TestTripPage:
         html = client.get("/travel/1").text
         assert 'class="place-head"' not in html and "place-row" in html
 
+    def test_itinerary_tints_rows_by_city_and_labels_each_change_of_city(self, client, mock_api):
+        other = _visit(13, time="22:00:00")
+        other["place"] = {**other["place"], "city": {**_city("Gamma"), "id": 9}}
+        detail = _detail(visits=[_visit(11), other, _visit(14, day=None), {**other, "id": 15, "visit_date": None}, _visit(16, day=None)])
+        _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": detail, "/travel/places": []})
+        itinerary = client.get("/travel/1").text.split('id="itinerary"')[1].split('id="travelers"')[0]
+        # one label per city on the day, and one per city among the undated visits (grouped by city)
+        assert itinerary.count('class="place-head"') == 4 and itinerary.count("place-row") == 5
+
+    def test_itinerary_has_no_city_labels_for_a_single_city(self, client, mock_api):
+        detail = _detail(visits=[_visit(11), _visit(12)])
+        _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": detail, "/travel/places": []})
+        itinerary = client.get("/travel/1").text.split('id="itinerary"')[1].split('id="travelers"')[0]
+        assert 'class="place-head"' not in itinerary and itinerary.count("place-row") == 2
+
     def test_checklist_note_picker_lists_notes_and_preselects_the_linked_one(self, client, mock_api):
         detail = _detail(checklist_note_id=5)
         notes = [{"id": 4, "title": "Packing", "content": "socks"}, {"id": 5, "title": "Pre-trip", "content": "passport\nvisa"}]

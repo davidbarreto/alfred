@@ -1,7 +1,7 @@
-{% from "_travel_macros.html" import cost_chip, tx_button, warn_btn, row_menu %}
-{# One visit. `show_place` names the place; `show_trip` links the trip. Actions need initTravelVisits on the page. #}
+{% from "_travel_macros.html" import cost_chip, tx_button, warn_btn, row_menu, place_hue %}
+{# One visit. `show_place` names the place; `show_trip` links the trip; `tint` colours the row by city. Actions need initTravelVisits on the page. #}
 {% set vw = warnings_for(trip.warnings, 'visit_id', v.id) if trip is defined and trip.warnings is defined else [] %}
-<div class="detail-row trip-row cursor-pointer text-sm{{ ' warn-row' if vw }}" id="visit-{{ v.id }}"{{ ' data-warning-row' if vw }} data-detail-kind="visit" data-detail="{{ v | tojson | forceescape }}">
+<div class="detail-row trip-row cursor-pointer text-sm{{ ' warn-row' if vw }}{{ ' place-row' if tint is defined and tint }}" id="visit-{{ v.id }}"{% if tint is defined and tint %} style="{{ place_hue(v.place.city.id) }}"{% endif %}{{ ' data-warning-row' if vw }} data-detail-kind="visit" data-detail="{{ v | tojson | forceescape }}">
   <div class="space-y-0.5">
     <p class="text-gray-900">
       {% if show_place %}<a href="/places/{{ v.place_id }}" class="hover:underline">{{ v.place.name }}</a>{% else %}{{ v.visit_date | short_date if v.visit_date else 'No day yet' }}{% endif %}

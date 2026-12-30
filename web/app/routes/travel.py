@@ -903,6 +903,9 @@ async def _trip_page(trip_id: int, request: Request, base: str):
     visit_days: dict[str | None, list] = {}
     for visit in trip["visits"]:
         visit_days.setdefault(visit["visit_date"], []).append(visit)
+    # Undated visits have no order of their own: keep each city's together.
+    if None in visit_days:
+        visit_days[None].sort(key=lambda v: v["place"]["city"]["name"])
     # The trip's home city, then the cities it stayed in (passed-through ones get no group).
     home = (trip.get("home") or {}).get("city")
     stayed = [c["city"] for c in trip.get("cities", []) if c["role"] == "stayed"]

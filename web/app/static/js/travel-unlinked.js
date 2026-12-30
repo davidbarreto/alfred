@@ -1,4 +1,7 @@
-document.querySelectorAll('.link-unlinked').forEach((button) => button.addEventListener('click', async () => {
+// Both buttons are delegated: on the trip page these rows arrive after the page.
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('.link-unlinked');
+  if (!button) return;
   const target = button.closest('[data-unlinked], [data-tagged]').querySelector('.unlinked-target').value;
   if (!target) return;
   const [kind, id] = target.split(':');
@@ -7,7 +10,7 @@ document.querySelectorAll('.link-unlinked').forEach((button) => button.addEventL
   });
   const data = await res.json().catch(() => ({}));
   if (res.ok) location.reload(); else alert(data.error || 'Could not link the charge.');
-}));
+});
 
 const detailDialog = document.getElementById('tx-detail-dialog');
 if (detailDialog) {
@@ -20,10 +23,12 @@ if (detailDialog) {
     if (path === 'edit' && window.TagInput) window.TagInput.init(body);
   };
   document.getElementById('tx-detail-close').addEventListener('click', () => detailDialog.close());
-  document.querySelectorAll('.tx-detail').forEach((link) => link.addEventListener('click', () => {
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('.tx-detail');
+    if (!link) return;
     detailDialog.showModal();
     show('detail', link.dataset.id);
-  }));
+  });
   body.addEventListener('click', (event) => {
     const edit = event.target.closest('.tx-edit');
     if (edit) show('edit', edit.dataset.id);

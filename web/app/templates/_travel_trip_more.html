@@ -1,0 +1,40 @@
+{# The bottom of the trip page's right column, loaded after the page: links of its cities, what falls while
+   away and the trip's charges. #}
+{% from "_travel_macros.html" import info_btn %}
+  {% include "_travel_link_groups.html" %}
+  <div class="card bg-white" id="while-away">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">While you are away</h2>
+      {% if while_away and while_away.birthdays %}<div><p class="text-xs font-semibold text-gray-500">Birthdays</p>
+        {% for b in while_away.birthdays %}<p class="text-sm">{{ b.date | short_date }} · {{ b.name }}</p>{% endfor %}</div>{% endif %}
+      {% if while_away and while_away.tasks %}<div><p class="text-xs font-semibold text-gray-500">Tasks due</p>
+        {% for t in while_away.tasks %}<p class="text-sm">{{ t.due | short_date }} · {{ t.title }}</p>{% endfor %}</div>{% endif %}
+      {% if while_away and while_away.charges %}<div><p class="text-xs font-semibold text-gray-500">Recurring charges</p>
+        {% for c in while_away.charges %}<p class="text-sm">{{ c.date | short_date }} · {{ c.merchant or 'Charge' }} · {{ c.amount }} {{ c.currency }}</p>{% endfor %}</div>{% endif %}
+      {% if not (while_away and (while_away.birthdays or while_away.tasks or while_away.charges)) %}<p class="text-sm text-gray-400">No birthdays, tasks or recurring charges fall on these dates.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="card bg-white" id="tagged">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">Charges with the trip's tags <span class="text-xs font-normal text-gray-400">{{ tagged.transactions|length }}</span> {{ info_btn("Carrying all the default tags of the trip (extra tags are fine). The ones not linked to a leg, stay or visit are added to the cost; link them to one to tie the cost to a place.", "Charges with the trip's tags") }}</h2>
+      {% for t in tagged.transactions[:preview_size] %}
+      {% include "_travel_tagged_row.html" %}
+      {% else %}
+      <p class="text-xs text-gray-500">{% if trip.default_tag_names %}No charges carry the trip's tags yet ({{ trip.default_tag_names }}).{% else %}This trip has no default tags yet; set them in the trip's edit form.{% endif %}</p>
+      {% endfor %}
+      {% if tagged.transactions|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/tagged">See all {{ tagged.transactions|length }}</a>{% endif %}
+    </div>
+  </div>
+
+  {% if unlinked %}
+  <div class="card bg-white" id="unlinked">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900">Untagged charges during the trip <span class="text-xs font-normal text-gray-400">{{ unlinked|length }}</span> {{ info_btn("Expenses dated within the trip that do not carry all of its default tags and are not tied to a leg, stay or visit. Tag them to move them to the tagged charges.", "Untagged charges") }}</h2>
+      {% for t in unlinked[:preview_size] %}
+      {% include "_travel_unlinked_row.html" %}
+      {% endfor %}
+      {% if unlinked|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/unlinked">See all {{ unlinked|length }}</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}

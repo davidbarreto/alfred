@@ -872,6 +872,40 @@ async def recap_page(trip_id: int, request: Request):
     return templates.TemplateResponse(request, "travel_recap.html", {"recap": recap})
 
 
+@router.get("/{trip_id}/cards/weather", response_class=HTMLResponse)
+async def trip_weather_card(trip_id: int, request: Request):
+    """Loaded into the trip page afterwards, like the card below: the page does not wait for it."""
+    trip = await safe_get(f"/travel/trips/{trip_id}")
+    if trip is None:
+        return HTMLResponse("")
+    forecast = await safe_get(f"/travel/trips/{trip_id}/forecast")
+    return templates.TemplateResponse(request, "_travel_trip_weather.html", {"trip": trip, "forecast": forecast})
+
+
+@router.get("/{trip_id}/cards/more", response_class=HTMLResponse)
+async def trip_more_cards(trip_id: int, request: Request):
+    all_visits = request.query_params.get("all_visits") in ("1", "true")
+    trip = await safe_get(f"/travel/trips/{trip_id}", params={"all_visits": "true"} if all_visits else None)
+    if trip is None:
+        return HTMLResponse("")
+    while_away = await safe_get(f"/travel/trips/{trip_id}/while-away")
+    unlinked = await safe_get(f"/travel/trips/{trip_id}/unlinked-transactions", default=[])
+    tagged = await safe_get(f"/travel/trips/{trip_id}/tagged-transactions")
+    web_links = await safe_get(f"/travel/trips/{trip_id}/links", default=[])
+    # The trip's home city, then the cities it stayed in (passed-through ones get no group).
+    home = (trip.get("home") or {}).get("city")
+    stayed = [c["city"] for c in trip.get("cities", []) if c["role"] == "stayed"]
+    group_cities = ([home] if home else []) + [c for c in stayed if not home or c["id"] != home["id"]]
+    return templates.TemplateResponse(request, "_travel_trip_more.html", {
+        "trip": trip,
+        "link_groups": await link_groups(group_cities, {link["url"] for link in web_links}),
+        "while_away": while_away,
+        "unlinked": unlinked or [],
+        "tagged": tagged or {"transactions": [], "cost": None},
+        "preview_size": _WARNING_PREVIEW,
+    })
+
+
 @router.get("/{trip_id}", response_class=HTMLResponse)
 async def trip_page(trip_id: int, request: Request):
     return await _trip_page(trip_id, request, f"/travel/{trip_id}")
@@ -888,10 +922,6 @@ async def _trip_page(trip_id: int, request: Request, base: str):
     preview = (ahead or trip["timeline"])[:_TIMELINE_PREVIEW]
     costs = await safe_get(f"/travel/trips/{trip_id}/costs")
     other_events = await safe_get(f"/travel/trips/{trip_id}/other-events", default=[])
-    forecast = await safe_get(f"/travel/trips/{trip_id}/forecast")
-    while_away = await safe_get(f"/travel/trips/{trip_id}/while-away")
-    unlinked = await safe_get(f"/travel/trips/{trip_id}/unlinked-transactions", default=[])
-    tagged = await safe_get(f"/travel/trips/{trip_id}/tagged-transactions")
     notes = await safe_get("/organizer/notes", params={"limit": 200}, default=[])
     web_links = await safe_get(f"/travel/trips/{trip_id}/links", default=[])
     checklist_note = (
@@ -906,16 +936,11 @@ async def _trip_page(trip_id: int, request: Request, base: str):
     # Undated visits have no order of their own: keep each city's together.
     if None in visit_days:
         visit_days[None].sort(key=lambda v: v["place"]["city"]["name"])
-    # The trip's home city, then the cities it stayed in (passed-through ones get no group).
-    home = (trip.get("home") or {}).get("city")
-    stayed = [c["city"] for c in trip.get("cities", []) if c["role"] == "stayed"]
-    group_cities = ([home] if home else []) + [c for c in stayed if not home or c["id"] != home["id"]]
-    groups = await link_groups(group_cities, {l["url"] for l in web_links})
     tags, finance_tags = await asyncio.gather(
         safe_get("/travel/tags", default=[]), safe_get("/finance/tags", default=[]),
     )
     return templates.TemplateResponse(request, "travel_trip.html", {
-        "trip": trip, "base": base, "link_groups": groups,
+        "trip": trip, "base": base,
         "all_tags": [t["name"] for t in tags or []],
         "finance_tags": [t["name"] for t in finance_tags or []],
         "web_links": web_links, "link_kinds": LINK_KINDS, "links_preview": LINKS_PREVIEW,
@@ -930,10 +955,6 @@ async def _trip_page(trip_id: int, request: Request, base: str):
         "other_events": other_events or [],
         "warning_groups": _warning_groups(trip["warnings"]),
         "preview_size": _WARNING_PREVIEW,
-        "forecast": forecast,
-        "while_away": while_away,
-        "unlinked": unlinked or [],
-        "tagged": tagged or {"transactions": [], "cost": None},
         "notes": notes or [],
         "checklist_note": checklist_note,
         "entity_costs": entity_costs,

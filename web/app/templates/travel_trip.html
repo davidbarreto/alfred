@@ -119,7 +119,7 @@
     <a href="#travelers"><i class="ti ti-users"></i> Travellers</a>
     <a href="#legs"><i class="ti ti-plane"></i> Legs</a>
     <a href="#stays"><i class="ti ti-bed"></i> Stays</a>
-    {% if forecast and forecast.mode != 'none' %}<a href="#forecast"><i class="ti ti-cloud"></i> Weather</a>{% endif %}
+    <a href="#forecast" id="nav-forecast" class="hidden"><i class="ti ti-cloud"></i> Weather</a>
     {% if costs and (costs.total.transaction_count or costs.tagged.transaction_count) %}<a href="#trip-costs"><i class="ti ti-coin-euro"></i> Cost</a>{% endif %}
     <a href="#ideas"><i class="ti ti-bulb"></i> Ideas</a>
     <a href="#tagged"><i class="ti ti-receipt"></i> Charges</a>
@@ -282,55 +282,12 @@
   </div>
   {% endif %}
 
-  {% if forecast and forecast.mode != 'none' %}
-  <div class="card bg-white trip-section" id="forecast">
+  <div class="card bg-white trip-section" id="forecast" hx-get="/travel/{{ trip.id }}/cards/weather" hx-trigger="load" hx-swap="outerHTML">
     <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Weather <span class="text-xs font-normal text-gray-400">{{ {'forecast': 'forecast', 'climate': "last year's same dates", 'actual': 'actual weather', 'mixed': 'forecast and actual'}[forecast.mode] }}{% if forecast.as_of %} · {{ 'saved, ' if forecast.finished }}updated {{ forecast.as_of | short_date }}{% endif %}</span></h2>
-      {% if forecast.available %}
-      {% for city in forecast.cities %}
-      <div>
-        <p class="text-xs font-semibold text-gray-500 mb-1">{{ city.city }}</p>
-        <div class="flex flex-wrap gap-2">
-          {% for d in city.days %}
-          {# Tile colour follows the day's max temperature (°C): <5 freezing, <12 cold, <18 cool, <24 mild, <30 warm, <35 hot, else very hot #}
-          {% set t = d.max_c %}
-          {% set tone = 'bg-gray-50 border-gray-200' if t is none else 'bg-indigo-100 border-indigo-300' if t < 5 else 'bg-sky-100 border-sky-300' if t < 12 else 'bg-teal-100 border-teal-300' if t < 18 else 'bg-lime-100 border-lime-300' if t < 24 else 'bg-amber-100 border-amber-300' if t < 30 else 'bg-orange-200 border-orange-400' if t < 35 else 'bg-red-200 border-red-400' %}
-          <div class="rounded-md border px-2 py-1 text-center text-xs {{ tone }}" data-weather-day="{{ d.date }}">
-            <p class="text-gray-400">{{ d.date | short_date }}</p>
-            {% if d.status == 'no_data' %}
-            <p class="text-gray-500" title="The weather service was asked and had no values for this day yet. It is asked again tomorrow.">no data</p>
-            <p>&nbsp;</p>
-            {% elif d.status == 'out_of_range' %}
-            <p class="text-gray-500" title="Too far ahead for the forecast. It is asked once the day is within 14 days.">too far</p>
-            <p>&nbsp;</p>
-            {% else %}
-            <p class="text-gray-900">{{ d.min_c|round|int if d.min_c is not none else '–' }}° / {{ d.max_c|round|int if d.max_c is not none else '–' }}°</p>
-            <p class="text-sky-700">{% if d.rain %}<i class="ti ti-umbrella"></i> {{ d.precip_mm|round(1) }} mm{% elif d.get('precip_prob_max') is not none %}<i class="ti ti-umbrella"></i> {{ d.precip_prob_max }}%{% else %}&nbsp;{% endif %}</p>
-            {% if d.get('label') %}<p class="text-gray-700" data-weather-label="{{ d.label }}"
-               title="{% if d.label_basis == 'precip_mm' %}From the precipitation only: no rain probability for {{ 'last year' if forecast.mode == 'climate' else 'this day' }}.{% else %}From the rain probability.{% endif %}{% if d.get('feels_max_c') is not none %} Feels like {{ d.feels_max_c|round|int }}° at most.{% endif %}{% if d.sunrise %} Sun {{ d.sunrise }}–{{ d.sunset }}.{% endif %}{% for part, name in [('am', 'morning'), ('pm', 'afternoon'), ('eve', 'evening')] %}{% if d.get('precip_prob_' ~ part) is not none %} {{ name|capitalize }} {{ d['precip_prob_' ~ part] }}% ({{ d.part_labels[part] }}).{% endif %}{% endfor %}">{{ d.label }}{% if d.get('windy') %} · <i class="ti ti-wind"></i> {{ d.wind_max_kmh|round|int }} km/h{% endif %}</p>{% endif %}
-            {% endif %}
-            {% if d.rain and not forecast.finished and trip.visits|selectattr('visit_date', 'equalto', d.date|string)|selectattr('status', 'equalto', 'planned')|list %}
-            <button type="button" class="btn btn-xs btn-ghost move-day" data-from="{{ d.date }}" title="Move this day's planned visits to another day">Move visits</button>
-            {% endif %}
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-      {% endfor %}
-      {% set gaps = namespace(no_data=false, too_far=false) %}
-      {% for city in forecast.cities %}{% for d in city.days %}{% if d.status == 'no_data' %}{% set gaps.no_data = true %}{% elif d.status == 'out_of_range' %}{% set gaps.too_far = true %}{% endif %}{% endfor %}{% endfor %}
-      {% if gaps.no_data or gaps.too_far %}
-      <p class="text-xs text-gray-400" id="forecast-gaps">
-        {% if gaps.too_far %}<strong>too far</strong>: beyond the forecast's reach (14 days), asked once the day is within it.{% endif %}
-        {% if gaps.no_data %}<strong>no data</strong>: the weather service was asked and had no values yet; asked again tomorrow.{% endif %}
-      </p>
-      {% endif %}
-      {% else %}
-      <p class="text-sm text-gray-400">{{ forecast.message or 'No weather available.' }}</p>
-      {% endif %}
+      <h2 class="text-sm font-semibold text-gray-900">Weather</h2>
+      <span class="loading loading-dots loading-sm text-gray-400"></span>
     </div>
   </div>
-  {% endif %}
 
   <div class="card bg-white trip-section" id="ideas">
     <div class="card-body p-5 space-y-3">
@@ -381,43 +338,11 @@
 
   {% set owner_kind = 'trip' %}{% set owner_id = trip.id %}{% set links_url = '/travel/' ~ trip.id ~ '/links' %}
   {% include "_travel_web_links_card.html" %}
-  {% include "_travel_link_groups.html" %}
-  <div class="card bg-white" id="while-away">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">While you are away</h2>
-      {% if while_away and while_away.birthdays %}<div><p class="text-xs font-semibold text-gray-500">Birthdays</p>
-        {% for b in while_away.birthdays %}<p class="text-sm">{{ b.date | short_date }} · {{ b.name }}</p>{% endfor %}</div>{% endif %}
-      {% if while_away and while_away.tasks %}<div><p class="text-xs font-semibold text-gray-500">Tasks due</p>
-        {% for t in while_away.tasks %}<p class="text-sm">{{ t.due | short_date }} · {{ t.title }}</p>{% endfor %}</div>{% endif %}
-      {% if while_away and while_away.charges %}<div><p class="text-xs font-semibold text-gray-500">Recurring charges</p>
-        {% for c in while_away.charges %}<p class="text-sm">{{ c.date | short_date }} · {{ c.merchant or 'Charge' }} · {{ c.amount }} {{ c.currency }}</p>{% endfor %}</div>{% endif %}
-      {% if not (while_away and (while_away.birthdays or while_away.tasks or while_away.charges)) %}<p class="text-sm text-gray-400">No birthdays, tasks or recurring charges fall on these dates.</p>{% endif %}
+  <div class="card bg-white" id="tagged" hx-get="/travel/{{ trip.id }}/cards/more{{ '?all_visits=1' if all_visits }}" hx-trigger="load" hx-swap="outerHTML">
+    <div class="card-body p-5">
+      <span class="loading loading-dots loading-sm text-gray-400"></span>
     </div>
   </div>
-
-  <div class="card bg-white" id="tagged">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Charges with the trip's tags <span class="text-xs font-normal text-gray-400">{{ tagged.transactions|length }}</span> {{ info_btn("Carrying all the default tags of the trip (extra tags are fine). The ones not linked to a leg, stay or visit are added to the cost; link them to one to tie the cost to a place.", "Charges with the trip's tags") }}</h2>
-      {% for t in tagged.transactions[:preview_size] %}
-      {% include "_travel_tagged_row.html" %}
-      {% else %}
-      <p class="text-xs text-gray-500">{% if trip.default_tag_names %}No charges carry the trip's tags yet ({{ trip.default_tag_names }}).{% else %}This trip has no default tags yet; set them in the trip's edit form.{% endif %}</p>
-      {% endfor %}
-      {% if tagged.transactions|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/tagged">See all {{ tagged.transactions|length }}</a>{% endif %}
-    </div>
-  </div>
-
-  {% if unlinked %}
-  <div class="card bg-white" id="unlinked">
-    <div class="card-body p-5 space-y-2">
-      <h2 class="text-sm font-semibold text-gray-900">Untagged charges during the trip <span class="text-xs font-normal text-gray-400">{{ unlinked|length }}</span> {{ info_btn("Expenses dated within the trip that do not carry all of its default tags and are not tied to a leg, stay or visit. Tag them to move them to the tagged charges.", "Untagged charges") }}</h2>
-      {% for t in unlinked[:preview_size] %}
-      {% include "_travel_unlinked_row.html" %}
-      {% endfor %}
-      {% if unlinked|length > preview_size %}<a class="text-xs text-[#378ADD] hover:underline" href="/travel/{{ trip.id }}/unlinked">See all {{ unlinked|length }}</a>{% endif %}
-    </div>
-  </div>
-  {% endif %}
   </div>
   </div>
 
@@ -736,7 +661,10 @@ document.querySelectorAll('.plan-idea').forEach((button) => button.addEventListe
   if (ok) location.reload(); else alert(data.error || 'Could not plan the visit.');
 }));
 
-document.querySelectorAll('.move-day').forEach((button) => button.addEventListener('click', async () => {
+// Delegated: the weather card arrives after the page.
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('.move-day');
+  if (!button) return;
   const to = prompt(`Move the planned visits of ${button.dataset.from} to which day? (YYYY-MM-DD)`);
   if (!to) return;
   const outdoorOnly = confirm('Move only visits at places tagged Outdoor?\n\nOK = only Outdoor, Cancel = all planned visits of that day.');
@@ -746,7 +674,7 @@ document.querySelectorAll('.move-day').forEach((button) => button.addEventListen
   if (!ok) { alert(data.error || 'Could not move the visits.'); return; }
   if (data.failed.length) alert(`${data.failed.length} visit(s) could not be moved.`);
   location.reload();
-}));
+});
 
 document.getElementById('generate-checklist')?.addEventListener('click', async () => {
   const message = document.getElementById('generate-checklist-msg');

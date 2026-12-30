@@ -428,7 +428,7 @@ class TestTripPage:
 
     def test_while_away_and_ideas_cards_show_an_empty_state(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/trips/1": _detail(), "/travel/places": []})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text + client.get("/travel/1").text
         assert 'id="while-away"' in html and "No birthdays, tasks or recurring charges" in html
         assert 'id="ideas"' in html and "No ideas left to plan" in html
 
@@ -1154,7 +1154,7 @@ class TestUnlinkedPreview:
     def test_trip_page_shows_five_charges_and_a_link_to_the_rest(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/unlinked-transactions": self._charges(8)})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert "Shop 4" in html and "Shop 5" not in html
         assert 'href="/travel/1/unlinked"' in html and "See all 8" in html
 
@@ -1188,7 +1188,7 @@ class TestTaggedCharges:
     def test_trip_page_lists_five_with_a_link_to_the_rest_and_marks_the_linked_ones(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/tagged-transactions": self._tagged(8)})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert "Shop 4" in html and "Shop 5" not in html
         assert 'href="/travel/1/tagged"' in html and "See all 8" in html
         assert "added to cost" in html and ">linked<" in html
@@ -1196,7 +1196,7 @@ class TestTaggedCharges:
     def test_unlinked_tagged_charges_get_link_controls_and_linked_ones_do_not(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/tagged-transactions": self._tagged(2)})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert html.count("link-unlinked") == 1 and 'value="legs:' in html
         assert client.get("/travel/1/tagged").text.count("unlinked-target") == 1
 
@@ -1214,12 +1214,12 @@ class TestTaggedCharges:
     def test_no_tagged_charges_means_an_empty_card_and_no_tagged_part(self, client, mock_api):
         costs = {**self._costs(), "tagged": _cost("0.00", 0), "overall": _cost("100.00", 2)}
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": costs})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1").text + client.get("/travel/1/cards/more").text
         assert 'id="tagged"' in html and "no default tags yet" in html and 'id="cost-tagged"' not in html
 
     def test_card_shows_an_empty_message_when_the_trip_has_default_tags_but_no_charges(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(default_tag_names="travel, hotel"), "/travel/places": [], "/travel/trips/1/costs": None})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert 'id="tagged"' in html and "No charges carry the trip's tags yet" in html
 
     def test_tagged_page_lists_every_charge(self, client, mock_api):
@@ -1393,7 +1393,7 @@ class TestForecast:
     def test_card_shows_days_and_marks_rain(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast()})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/weather").text
         assert 'data-weather-day="2026-12-18"' in html and "4.2 mm" in html and "6°" in html
 
     def test_a_day_shows_its_label_probability_wind_and_day_parts(self, client, mock_api):
@@ -1403,7 +1403,7 @@ class TestForecast:
                "windy": True, "part_labels": {"am": "good", "eve": "wet"}}
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast(cities=[{"city": "Beta", "days": [day]}])})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/weather").text
         assert 'data-weather-label="wet"' in html and "70%" in html and "52 km/h" in html
         assert "Evening 70% (wet)" in html and "Morning 20% (good)" in html and "Afternoon" not in html
 
@@ -1412,7 +1412,7 @@ class TestForecast:
                "precip_prob_max": None, "label": "wet", "label_basis": "precip_mm", "windy": False, "part_labels": {}}
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast(mode="climate", cities=[{"city": "Beta", "days": [day]}])})
-        assert "no rain probability for last year" in client.get("/travel/1").text
+        assert "no rain probability for last year" in client.get("/travel/1/cards/weather").text
 
     def test_days_without_data_or_out_of_range_are_labelled_with_a_legend(self, client, mock_api):
         days = [{"date": "2026-12-17", "min_c": 1.2, "max_c": 5.6, "precip_mm": 0.0, "rain": False, "status": "ok"},
@@ -1420,23 +1420,23 @@ class TestForecast:
                 {"date": "2026-12-26", "min_c": None, "max_c": None, "precip_mm": None, "rain": False, "status": "out_of_range"}]
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast(cities=[{"city": "Beta", "days": days}])})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/weather").text
         assert "no data" in html and "too far" in html and 'id="forecast-gaps"' in html
 
     def test_no_legend_when_every_day_has_values(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast()})
-        assert 'id="forecast-gaps"' not in client.get("/travel/1").text
+        assert 'id="forecast-gaps"' not in client.get("/travel/1/cards/weather").text
 
     def test_unavailable_weather_says_so_and_the_page_still_renders(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast(available=False, cities=[], message="The weather service is not available")})
-        assert "The weather service is not available" in client.get("/travel/1").text
+        assert "The weather service is not available" in client.get("/travel/1/cards/weather").text
 
     def test_no_card_for_a_finished_trip(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/forecast": self._forecast(mode="none", available=False)})
-        assert 'id="forecast"' not in client.get("/travel/1").text
+        assert 'id="forecast"' not in client.get("/travel/1/cards/weather").text
 
 
 class TestWhileAway:
@@ -1446,14 +1446,14 @@ class TestWhileAway:
                 "charges": [{"recurring_id": 3, "merchant": "Streaming", "amount": "9.99", "currency": "EUR", "date": "2026-12-25"}]}
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/while-away": away})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert "While you are away" in html and "Some Person" in html and "Renew insurance" in html and "9.99 EUR" in html
 
     def test_empty_state_when_nothing_happens(self, client, mock_api):
         away = {"trip_id": 1, "birthdays": [], "tasks": [], "charges": []}
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/while-away": away})
-        assert "No birthdays, tasks or recurring charges" in client.get("/travel/1").text
+        assert "No birthdays, tasks or recurring charges" in client.get("/travel/1/cards/more").text
 
 
 class TestPrintPage:
@@ -1486,13 +1486,13 @@ class TestUnlinkedCharges:
                      "type": "expense", "amount": "12.50", "currency": "EUR", "amount_eur": "12.50"}]
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None,
                           "/travel/trips/1/unlinked-transactions": unlinked})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert "Untagged charges during the trip" in html and "Some Shop" in html and "12.50 EUR" in html
         assert 'value="legs:' in html and 'value="stays:' in html
 
     def test_no_card_when_everything_is_linked(self, client, mock_api):
         _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None})
-        assert "Charges not linked" not in client.get("/travel/1").text
+        assert "Charges not linked" not in client.get("/travel/1/cards/more").text
 
 
 class TestMoveVisitsPortal:
@@ -1508,8 +1508,9 @@ class TestMoveVisitsPortal:
             {"date": "2026-12-19", "min_c": 1, "max_c": 3, "precip_mm": 6.0, "rain": True}]}]}
         _route(mock_api, {"/travel/trips/1": _detail(visits=[_visit(11, day="2026-12-18")]), "/travel/places": [],
                           "/travel/trips/1/costs": None, "/travel/trips/1/forecast": forecast})
-        html = client.get("/travel/1").text
-        assert html.count("move-day") >= 2 and 'data-from="2026-12-18"' in html and 'data-from="2026-12-19"' not in html
+        html = client.get("/travel/1/cards/weather").text
+        assert html.count("move-day") == 1 and 'data-from="2026-12-18"' in html and 'data-from="2026-12-19"' not in html
+        assert "closest('.move-day')" in client.get("/travel/1").text
 
 
 class TestEventLinksPortal:
@@ -1719,7 +1720,7 @@ class TestLinkGroups:
             "/travel/cities/5/links": [], "/travel/countries/2/links": [_lk(5, "https://country.example/")],
             "/travel/countries/3/links": [_lk(6, "https://other.example/")],
         })
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert html.index("Links · Home") < html.index("Links · Alpha") < html.index("Links · Examplia") < html.index("Links · Otherland")
         assert "Links · Beta" not in html and "Links · Gamma" not in html and "Links · Passland" not in html
         assert "Dup" not in html  # the trip's own link is not repeated in Alpha's group
@@ -1731,7 +1732,7 @@ class TestLinkGroups:
         trip = _detail(cities=[{"city": {"id": 4, "name": "Alpha", "country": _country()}, "role": "stayed"}])
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/places": [], "/travel/trips/1": trip,
                           "/travel/cities/4/links": many, "/travel/countries/2/links": []})
-        html = client.get("/travel/1").text
+        html = client.get("/travel/1/cards/more").text
         assert "See all 8 links" in html and 'href="/travel/cities/4/links"' in html
         assert "https://example.com/14" in html and "https://example.com/15" not in html
 
@@ -1739,7 +1740,7 @@ class TestLinkGroups:
         _route(mock_api, {"/travel/trips/1/costs": None, "/travel/places": [], "/travel/trips/1": self._trip_with_cities(),
                           "/travel/cities/7/links": [], "/travel/cities/4/links": [], "/travel/cities/5/links": [],
                           "/travel/countries/2/links": [], "/travel/countries/3/links": []})
-        assert "Links · " not in client.get("/travel/1").text
+        assert "Links · " not in client.get("/travel/1/cards/more").text
 
 class TestChargesPage:
     def _charges(self):
@@ -1842,3 +1843,39 @@ class TestTimelineViews:
         _route(mock_api, {"/travel/trips/1/today": today, "/travel/trips/1": _detail(timeline=[_visit_row(11)])})
         html = client.get("/travel/1/today").text
         assert 'data-visit="11"' in html and 'data-status="missed"' in html
+
+
+class TestTripPageDeferredCards:
+    """The weather, links, "while you are away" and charge cards load after the page, so it does not wait for them."""
+
+    def test_the_page_asks_for_them_later(self, client, mock_api):
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None})
+
+        html = client.get("/travel/1").text
+
+        assert 'hx-get="/travel/1/cards/weather"' in html and 'hx-get="/travel/1/cards/more"' in html
+        fetched = {c.args[0] for c in mock_api["get"].await_args_list}
+        assert not fetched & {
+            "/travel/trips/1/forecast", "/travel/trips/1/while-away", "/travel/trips/1/unlinked-transactions",
+            "/travel/trips/1/tagged-transactions",
+        }
+
+    def test_the_weather_card_reveals_its_nav_link(self, client, mock_api):
+        forecast = {"trip_id": 1, "mode": "forecast", "available": False, "message": "Not available", "cities": []}
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/trips/1/forecast": forecast})
+
+        html = client.get("/travel/1/cards/weather").text
+
+        assert "<html" not in html and 'id="nav-forecast" hx-swap-oob="true"' in html
+
+    def test_showing_all_visits_is_passed_on_to_the_deferred_cards(self, client, mock_api):
+        _route(mock_api, {"/travel/trips/1": _detail(), "/travel/places": [], "/travel/trips/1/costs": None})
+
+        assert 'hx-get="/travel/1/cards/more?all_visits=1"' in client.get("/travel/1?all_visits=1").text
+
+    def test_a_missing_trip_leaves_the_cards_empty(self, client, mock_api):
+        _route(mock_api, {"/travel/trips/1": None})
+
+        for card in ("weather", "more"):
+            response = client.get(f"/travel/1/cards/{card}")
+            assert response.status_code == 200 and response.text == ""

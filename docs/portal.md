@@ -78,6 +78,10 @@ A count or total on a page (a stat tile, "3 nights", "5 legs", a spend figure, a
 
 The trip page's warnings card shows only its title and count, linking to `/travel/{id}/warnings`. Other cards that list things that can grow (calendar events, unlinked charges) show the first 5 and a "See all N" link to a separate page with everything (`/travel/{id}/warnings`, `/travel/{id}/unlinked`), grouped and foldable with `<details>` when there are several groups. Never an in-place expand, even when rows carry their own controls: the full page repeats them (shared row partial and script). Never render an unbounded list on a detail page.
 
+## Cards that load after the page
+
+A card that is slow to fetch and not needed to read the page gets its own route returning a partial, and a placeholder with `hx-get` + `hx-trigger="load"` + `hx-swap="outerHTML"` (the finance health card; the trip page's weather and bottom cards). Keep the placeholder's `id` if the section nav points at it. Scripts for buttons inside such a card must be delegated from `document`: the elements do not exist when the page's scripts run.
+
 ## Pagination pattern
 
 All paginated sections follow the same offset-based pattern:

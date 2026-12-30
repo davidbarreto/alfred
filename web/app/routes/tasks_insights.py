@@ -130,7 +130,12 @@ async def tasks_insights_page(request: Request):
     cutoff_30d = (today - timedelta(days=30)).isoformat()
 
     active_task_ids = {t["id"] for t in all_tasks}
-    active_history = [c for c in task_history if c["task_id"] in active_task_ids]
+    recorded = [c for c in task_history if c["task_id"] in active_task_ids]
+    # A skip is not a completion: it never counts as done, and its cycle is not expected either.
+    active_history = [c for c in recorded if c.get("status") != "SKIPPED"]
+    skipped_30d_by_task = Counter(
+        c["task_id"] for c in recorded if c.get("status") == "SKIPPED" and c["occurrence_date"] >= cutoff_30d
+    )
 
     # ── Habit stats ─────────────────────────────────────────────
     completions_by_date: Counter = Counter(c["occurrence_date"] for c in active_history)
@@ -145,7 +150,9 @@ async def tasks_insights_page(request: Request):
     recurring_tasks = [t for t in all_tasks if t.get("recurrence_rule")]
     for t in recurring_tasks:
         c30 = completions_30d_by_task.get(t["id"], 0)
-        exp = _expected_30d(t["recurrence_rule"])
+        skipped = skipped_30d_by_task[t["id"]]
+        exp = max(_expected_30d(t["recurrence_rule"]) - skipped, 0)
+        t["skipped_30d"] = skipped
         t["completions_30d"] = c30
         t["expected_30d"] = exp
         t["rate_30d"] = round(c30 / exp * 100) if exp > 0 else None
@@ -170,7 +177,7 @@ async def tasks_insights_page(request: Request):
     # ── Productivity by day of week ────────────────────────────────
     weekday_counts: Counter = Counter()
     for t in all_tasks:
-        if t.get("completed_at"):
+        if t.get("completed_at") and t["status"] == "DONE":
             weekday_counts[date.fromisoformat(t["completed_at"][:10]).strftime("%a")] += 1
     for c in active_history:
         weekday_counts[date.fromisoformat(c["occurrence_date"]).strftime("%a")] += 1
@@ -193,7 +200,7 @@ async def tasks_insights_page(request: Request):
     # ── Time to complete (one-off tasks only) ───────────────────────
     time_to_complete: Counter = Counter()
     for t in all_tasks:
-        if t.get("recurrence_rule") or not t.get("completed_at") or not t.get("created_at"):
+        if t.get("recurrence_rule") or t["status"] != "DONE" or not t.get("completed_at") or not t.get("created_at"):
             continue
         completed = datetime.fromisoformat(t["completed_at"].replace("Z", "+00:00"))
         created = datetime.fromisoformat(t["created_at"].replace("Z", "+00:00"))

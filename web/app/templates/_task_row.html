@@ -6,15 +6,22 @@
   {% if row.edge %}<span class="absolute inset-y-0 left-0 w-[3px] {{ row.edge }}"></span>{% endif %}
 
   <div data-task-head class="flex items-start sm:items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-gray-50">
+    {% if row.skipped %}
+    <i class="ti ti-player-skip-forward w-5 text-center text-gray-400 flex-shrink-0" title="{{ row.skipped }}"></i>
+    {% else %}
     <input type="checkbox" class="checkbox checkbox-sm flex-shrink-0 mt-0.5 sm:mt-0" aria-label="Mark done"
            {% if row.done %}checked disabled{% endif %}
            hx-post="/tasks/{{ task.id }}/done" hx-target="#task-list" hx-swap="innerHTML">
+    {% endif %}
     <div class="flex-1 min-w-0 sm:flex sm:items-center sm:gap-3">
       <div class="text-sm font-medium break-words sm:flex-1 sm:min-w-0 sm:truncate
         {% if task.status == 'DONE' %}line-through text-gray-400{% elif row.done %}text-gray-400{% else %}text-gray-900{% endif %}">{{ task.title }}</div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs mt-0.5 sm:mt-0 sm:flex-shrink-0">
         {% if task.urgency == 'URGENT' and not row.done %}
         <span class="text-[#E24B4A] font-medium"><i class="ti ti-alert-triangle"></i> Urgent</span>
+        {% endif %}
+        {% if row.skipped %}
+        <span class="text-gray-500">{{ row.skipped }}</span>
         {% endif %}
         {% if task.status == 'DOING' %}
         <span class="text-[#378ADD]"><i class="ti ti-player-play"></i> In progress</span>
@@ -48,20 +55,27 @@
     <div class="flex flex-wrap gap-1.5">
       <button type="button" class="{{ action }}" onclick='openEditTask({{ task | tojson }})'><i class="ti ti-pencil"></i>Edit</button>
       {% if row.done %}
-      <button type="button" class="{{ action }}" title="Undo the latest completion"
+      <button type="button" class="{{ action }}" title="Undo the latest completion or skip"
               hx-post="/tasks/{{ task.id }}/undo" hx-target="#task-list" hx-swap="innerHTML"
-              hx-confirm="Undo the latest completion of this task?"><i class="ti ti-arrow-back-up"></i>Undo</button>
+              hx-confirm="Undo the latest completion or skip of this task?"><i class="ti ti-arrow-back-up"></i>Undo</button>
       {% endif %}
       {% if not task.recurrence_rule and task.status == 'TODO' %}
       <button type="button" class="{{ action }}"
               hx-patch="/tasks/{{ task.id }}/doing" hx-target="#task-list" hx-swap="innerHTML"><i class="ti ti-player-play"></i>In progress</button>
       {% endif %}
-      {% if task.status != 'DONE' %}
+      {% if not row.done %}
+      <button type="button" class="{{ action }}"
+              title="{{ 'Skip this cycle: not counted as done' if task.recurrence_rule else 'Close it without doing it' }}"
+              hx-post="/tasks/{{ task.id }}/skip" hx-target="#task-list" hx-swap="innerHTML"><i class="ti ti-player-skip-forward"></i>{{ "Skip" if task.recurrence_rule else "Won't do" }}</button>
+      {% endif %}
+      {% if task.status not in ('DONE', 'CANCELLED') %}
       <button type="button" class="{{ action }}"
               onclick='openDoneOnDate({{ task.id }}, {{ "true" if task.recurrence_rule else "false" }})'><i class="ti ti-calendar-check"></i>Done on date…</button>
       {% endif %}
+      {% if task.status not in ('DONE', 'CANCELLED') %}
       <button type="button" class="{{ action }}"
               hx-post="/tasks/{{ task.id }}/snooze" hx-target="#task-list" hx-swap="innerHTML"><i class="ti ti-moon"></i>Snooze reminder</button>
+      {% endif %}
       {% if task.recurrence_rule %}
       <button type="button" class="{{ action }}"
               hx-get="/tasks/{{ task.id }}/history" hx-target="#task-history-content" hx-swap="innerHTML"

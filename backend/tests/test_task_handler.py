@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi import HTTPException
@@ -131,3 +131,22 @@ class TestHandleTaskSnooze:
         with pytest.raises(HTTPException) as exc_info:
             await handle_task("snooze", {"id": "5"}, mock_service, working_memory_service=None)
         assert exc_info.value.status_code == 503
+
+
+class TestHandleTaskSkip:
+    async def test_passes_the_date_to_the_service(self, mock_service):
+        mock_service.skip_task = AsyncMock(return_value=None)
+
+        with pytest.raises(HTTPException) as exc:
+            await handle_task("skip", {"id": "5", "occurrence_date": "2026-09-01"}, mock_service)
+
+        assert exc.value.status_code == 404
+        mock_service.skip_task.assert_awaited_once_with(5, date(2026, 9, 1))
+
+    async def test_a_rejected_skip_is_400(self, mock_service):
+        mock_service.skip_task = AsyncMock(side_effect=ValueError("already done"))
+
+        with pytest.raises(HTTPException) as exc:
+            await handle_task("skip", {"id": "5"}, mock_service)
+
+        assert exc.value.status_code == 400

@@ -193,6 +193,16 @@ async def mark_task_done(
     return await _list_response(request, toast=None if occurrence_date else {"message": "Done", "undo": task_id})
 
 
+@router.post("/{task_id}/skip", response_class=HTMLResponse)
+async def skip_task(task_id: int, request: Request):
+    try:
+        task = await api.post(f"/organizer/tasks/{task_id}/skip")
+    except httpx.HTTPError:
+        return HTMLResponse("Could not skip task.", status_code=502)
+    message = "Skipped" if task.get("recurrence_rule") else "Marked won't do"
+    return await _list_response(request, toast={"message": message, "undo": task_id})
+
+
 @router.post("/{task_id}/undo", response_class=HTMLResponse)
 async def undo_task_done(task_id: int, request: Request):
     try:
@@ -203,7 +213,7 @@ async def undo_task_done(task_id: int, request: Request):
             if not completions:
                 return HTMLResponse("Nothing to undo.", status_code=409)
             await api.delete(f"/organizer/tasks/{task_id}/completions/{completions[0]['id']}")
-        elif task.get("status") == "DONE":
+        elif task.get("status") in ("DONE", "CANCELLED"):
             await api.patch(f"/organizer/tasks/{task_id}", json={"status": "TODO"})
         else:
             return HTMLResponse("Nothing to undo.", status_code=409)
@@ -263,6 +273,7 @@ async def _render_history(
             "date": c["occurrence_date"],
             "day": date.fromisoformat(c["occurrence_date"]).strftime("%a"),
             "completed_on": datetime.fromisoformat(c["completed_at"]).astimezone().date().isoformat(),
+            "skipped": c.get("status") == "SKIPPED",
         }
         for c in raw_completions
     ]
@@ -303,6 +314,17 @@ async def update_task_completion(
         return await _render_history(request, task_id, editing_id=completion_id, error=str(detail))
     except httpx.HTTPError:
         return await _render_history(request, task_id, editing_id=completion_id, error="Could not save changes.")
+    return await _render_history(request, task_id, changed=True)
+
+
+@router.post("/{task_id}/completions/{completion_id}/status", response_class=HTMLResponse)
+async def set_task_completion_status(
+    task_id: int, completion_id: int, request: Request, status: Annotated[str, Form()]
+):
+    try:
+        await api.patch(f"/organizer/tasks/{task_id}/completions/{completion_id}", json={"status": status})
+    except httpx.HTTPError:
+        return await _render_history(request, task_id, error="Could not save changes.")
     return await _render_history(request, task_id, changed=True)
 
 

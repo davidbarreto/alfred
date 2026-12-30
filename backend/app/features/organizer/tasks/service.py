@@ -8,6 +8,7 @@ from app.shared.protocols.storage import StorageProvider
 from app.features.organizer.tasks.tables import Task
 from app.features.organizer.tasks.board import build_board
 from app.features.organizer.tasks.schemas import (
+    CompletionStatus,
     TaskBoardRead,
     TaskCompletionRead,
     TaskCompletionUpdate,
@@ -47,14 +48,6 @@ class CompletionConflictError(Exception):
     """Another completion already exists for the requested occurrence date."""
 
 
-def _compute_streak(dates: list[date], rule: str, today: date) -> int:
-    return compute_streak(dates, rule, today)
-
-
-def _missed_count(rule: str, completions: list[date], today: date) -> int:
-    return missed_count(rule, completions, today)
-
-
 def _cycle_update(task, deadline: datetime) -> TaskUpdate:
     """Move a recurring task to the cycle ending at `deadline`; a long-cycle task's window
     (`available_from`) moves with it, keeping the same lead."""
@@ -83,18 +76,7 @@ class TaskService:
         if task_orm is None:
             return None
         task_read = TaskRead.model_validate(task_orm)
-        if task_orm.recurrence_rule is not None:
-            today = local_today()
-            completed = await self._repo.get_completed_task_ids_for_date([task_id], today)
-            task_read.is_done_today = task_id in completed
-            completions_map = await self._repo.get_completions_by_task([task_id])
-            dates = completions_map.get(task_id, [])
-            task_read.total_completions = len(dates)
-            task_read.streak = _compute_streak(dates, task_orm.recurrence_rule, today)
-            task_read.missed_count = _missed_count(task_orm.recurrence_rule, dates, today)
-            task_read.is_done_in_cycle = is_done_in_cycle(
-                task_orm.recurrence_rule, dates, today, task_orm.deadline, task_orm.available_from
-            )
+        await self._add_recurrence_stats([task_read], local_today())
         return task_read
 
     async def get_tasks(self, filters: TaskFilters) -> list[TaskRead]:
@@ -107,36 +89,50 @@ class TaskService:
         task_reads.sort(key=lambda t: t.status == "DONE" or t.is_done_in_cycle)
         return task_reads
 
-    async def _add_recurrence_stats(self, task_reads: list[TaskRead], today: date) -> dict[int, list[date]]:
-        """Fill the completion-derived fields of the recurring tasks; returns their completion dates."""
+    async def _add_recurrence_stats(
+        self, task_reads: list[TaskRead], today: date
+    ) -> tuple[dict[int, list[date]], dict[int, set[date]]]:
+        """Fill the completion-derived fields of the recurring tasks.
+
+        Returns their completion dates (skips included) and, apart, the skipped dates.
+        """
         recurring_ids = [t.id for t in task_reads if t.recurrence_rule is not None]
         if not recurring_ids:
-            return {}
+            return {}, {}
         completed_today = await self._repo.get_completed_task_ids_for_date(recurring_ids, today)
         completions_map = await self._repo.get_completions_by_task(recurring_ids)
+        skipped_map = await self._repo.get_skipped_dates(recurring_ids)
         for task in task_reads:
             rule = task.recurrence_rule
             if rule is None:
                 continue
             task.is_done_today = task.id in completed_today
             dates = completions_map.get(task.id, [])
-            task.total_completions = len(dates)
-            task.streak = _compute_streak(dates, rule, today)
-            task.missed_count = _missed_count(rule, dates, today)
+            skipped = skipped_map.get(task.id, set())
+            done = [d for d in dates if d not in skipped]
+            task.total_completions = len(done)
+            task.streak = compute_streak(dates, rule, today, skipped)
+            task.missed_count = missed_count(rule, dates, today)
             task.is_done_in_cycle = is_done_in_cycle(rule, dates, today, task.deadline, task.available_from)
-        return completions_map
+            task.is_skipped_in_cycle = task.is_done_in_cycle and not is_done_in_cycle(
+                rule, done, today, task.deadline, task.available_from
+            )
+        return completions_map, skipped_map
 
     async def get_board(self) -> TaskBoardRead:
         today = local_today()
         open_orm = await self._repo.get_open_tasks()
         open_ids = {t.id for t in open_orm}
-        finished_orm = [t for t in await self._repo.get_tasks_completed_on(today) if t.id not in open_ids]
-        task_reads = [TaskRead.model_validate(t) for t in [*open_orm, *finished_orm]]
-        completions = await self._add_recurrence_stats(task_reads, today)
-        last_done_on = {task_id: dates[0] for task_id, dates in completions.items() if dates}
-        last_done_at = await self._repo.get_last_completed_at(list(last_done_on))
-        logger.debug("Task board: open=%d finished_today=%d", len(open_orm), len(finished_orm))
-        return build_board(task_reads, last_done_on, last_done_at, today)
+        closed_orm = [
+            *await self._repo.get_tasks_completed_on(today),
+            *await self._repo.get_tasks_cancelled_on(today),
+        ]
+        closed_orm = [t for t in closed_orm if t.id not in open_ids]
+        task_reads = [TaskRead.model_validate(t) for t in [*open_orm, *closed_orm]]
+        completions, skipped = await self._add_recurrence_stats(task_reads, today)
+        last_done_at = await self._repo.get_last_completed_at(list(completions))
+        logger.debug("Task board: open=%d closed_today=%d", len(open_orm), len(closed_orm))
+        return build_board(task_reads, completions, skipped, last_done_at, today)
 
     async def get_completed_one_offs(self, limit: int, offset: int) -> list[TaskRead]:
         tasks = await self._repo.get_completed_one_offs(limit, offset)
@@ -211,22 +207,56 @@ class TaskService:
         occ_date = occurrence_date or local_today()
         existing = await self._repo.get_completion(task_id, occ_date)
         if existing is not None:
-            return TaskCompletionRead.model_validate(existing)
+            if existing.status == "DONE":
+                return TaskCompletionRead.model_validate(existing)
+            # It was done after all: the completion takes the place of the skip.
+            await self._repo.delete_completion(existing)
 
-        if backdate:
-            # completed_at normally records when the user clicked; backdate records
-            # that the task was actually done on the occurrence date (forgot to tick it).
-            completion = await self._repo.complete_occurrence(task_id, occ_date, occ_date)
-        else:
-            completion = await self._repo.complete_occurrence(task_id, occ_date)
+        # completed_at normally records when the user clicked; backdate records
+        # that the task was actually done on the occurrence date (forgot to tick it).
+        completion = await self._close_occurrence(task, occ_date, occ_date if backdate else None)
+        await mark_block_done(self._saved_plans, "task", task_id, occ_date, local_now())
+        return TaskCompletionRead.model_validate(completion)
+
+    async def skip_task(
+        self, task_id: int, occurrence_date: date | None = None
+    ) -> TaskRead | TaskCompletionRead | None:
+        """Close a task without doing it: a recurring one skips one cycle, a one-off is cancelled."""
+        task = await self._repo.get_task(task_id)
+        if task is None:
+            return None
+        if task.status == "CANCELLED" or (task.recurrence_rule is None and task.status == "DONE"):
+            raise ValueError(f"Task is already in terminal state: {task.status.lower()}")
+
+        if task.recurrence_rule is None:
+            logger.info("Task skipped (non-recurring): id=%d", task_id)
+            return await self.update_task(task_id, TaskUpdate(status="CANCELLED", urgency="NORMAL"))
+
+        if occurrence_date is not None and occurrence_date > local_today():
+            raise ValueError("Skip date cannot be in the future.")
+        occ_date = occurrence_date or local_today()
+        existing = await self._repo.get_completion(task_id, occ_date)
+        if existing is not None:
+            if existing.status == "SKIPPED":
+                return TaskCompletionRead.model_validate(existing)
+            raise ValueError(f"Task is already done for {occ_date.isoformat()}; change it in its history.")
+        completion = await self._close_occurrence(task, occ_date, status="SKIPPED")
+        return TaskCompletionRead.model_validate(completion)
+
+    async def _close_occurrence(
+        self, task: Task, occ_date: date, completed_on: date | None = None,
+        status: CompletionStatus = "DONE",
+    ):
+        """Record one cycle of a recurring task as done or skipped and move it to the next."""
+        task_id = task.id
+        completion = await self._repo.complete_occurrence(task_id, occ_date, completed_on, status)
         if task.urgency == "URGENT":
-            # A completed occurrence resets urgency so the next cycle starts fresh --
+            # A closed occurrence resets urgency so the next cycle starts fresh --
             # otherwise a recurring task escalated once (age or overdue) stays flagged
             # URGENT forever, since created_at/recurrence never change on their own.
             await self._repo.update_task(task_id, TaskUpdate(urgency="NORMAL"))
             logger.info("Task urgency reset on occurrence completion: id=%d", task_id)
-        logger.info("Task occurrence completed: id=%d occurrence_date=%s", task_id, occ_date)
-        await mark_block_done(self._saved_plans, "task", task_id, occ_date, local_now())
+        logger.info("Task occurrence closed: id=%d occurrence_date=%s status=%s", task_id, occ_date, status)
         if task.deadline is not None:
             # A recurring task's deadline marks its current cycle; move it on so it never goes stale.
             lead = cycle_lead(task.deadline, task.available_from)
@@ -234,7 +264,7 @@ class TaskService:
             if advanced > task.deadline:
                 await self.update_task(task_id, _cycle_update(task, advanced))
                 logger.info("Recurring task deadline advanced: id=%d", task_id)
-        return TaskCompletionRead.model_validate(completion)
+        return completion
 
     async def update_completion(
         self, task_id: int, completion_id: int, data: TaskCompletionUpdate
@@ -253,7 +283,7 @@ class TaskService:
             if await self._repo.get_completion(task_id, new_occ) is not None:
                 raise CompletionConflictError(f"A completion already exists for {new_occ.isoformat()}.")
 
-        updated = await self._repo.update_completion(completion, new_occ, data.completed_on)
+        updated = await self._repo.update_completion(completion, new_occ, data.completed_on, data.status)
         logger.info(
             "Task completion updated: task_id=%d completion_id=%d fields=%s",
             task_id, completion_id, list(data.model_dump(exclude_unset=True).keys()),

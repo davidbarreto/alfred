@@ -133,6 +133,7 @@
               {% else %}
               <span class="text-xs text-gray-300">{{ t.completions_30d }}×</span>
               {% endif %}
+              {% if t.skipped_30d %}<div class="text-[10px] text-gray-400">{{ t.skipped_30d }} skipped</div>{% endif %}
             </td>
             <td class="px-4 py-2.5 text-center">
               {% if missed > 0 %}

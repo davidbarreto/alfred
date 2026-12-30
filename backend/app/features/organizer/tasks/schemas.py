@@ -8,6 +8,8 @@ from fastapi import Query
 from app.shared.utils.timezone import local_timezone
 
 TaskStatus: TypeAlias = Literal["TODO", "DOING", "DONE", "CANCELLED"]
+# How one cycle of a recurring task was closed.
+CompletionStatus: TypeAlias = Literal["DONE", "SKIPPED"]
 TaskPriority: TypeAlias = Literal["LOW", "MEDIUM", "HIGH"]
 TaskUrgency: TypeAlias = Literal["NORMAL", "URGENT"]
 
@@ -54,7 +56,10 @@ class TaskRead(TaskBase):
     created_at: datetime
     completed_at: datetime | None = None
     is_done_today: bool = False
+    # The current cycle is closed, by a completion or a skip.
     is_done_in_cycle: bool = False
+    # It was closed by a skip: nothing was done in it.
+    is_skipped_in_cycle: bool = False
     streak: int | None = None
     total_completions: int | None = None
     missed_count: int | None = None
@@ -85,7 +90,8 @@ class BoardTaskRead(TaskRead):
 class TaskBoardRead(BaseModel):
     today: list[BoardTaskRead] = []
     this_week: list[BoardTaskRead] = []
-    upcoming: list[BoardTaskRead] = []
+    next_30_days: list[BoardTaskRead] = []
+    later: list[BoardTaskRead] = []
     no_date: list[BoardTaskRead] = []
     done: list[BoardTaskRead] = []
 
@@ -136,6 +142,7 @@ class TaskCompletionRead(BaseModel):
     task_id: int
     occurrence_date: date
     completed_at: datetime
+    status: CompletionStatus = "DONE"
 
     model_config = {"from_attributes": True}
 
@@ -144,12 +151,13 @@ class TaskCompletionUpdate(BaseModel):
     occurrence_date: date | None = None
     # Calendar day the task was actually done; stored as noon local time on that day.
     completed_on: date | None = None
+    status: CompletionStatus | None = None
 
     @model_validator(mode="after")
     def _require_a_field(self) -> "TaskCompletionUpdate":
         # PydanticCustomError (not ValueError) keeps the 422 body JSON-serializable.
-        if self.occurrence_date is None and self.completed_on is None:
-            raise PydanticCustomError("missing_fields", "Provide occurrence_date and/or completed_on.")
+        if self.occurrence_date is None and self.completed_on is None and self.status is None:
+            raise PydanticCustomError("missing_fields", "Provide occurrence_date, completed_on and/or status.")
         return self
 
 

@@ -56,7 +56,7 @@ def client(mock_service, mock_working_memory_service, mock_reminder_settings):
 
 
 class TestGetTaskBoard:
-    def test_returns_the_five_groups(self, client, mock_service):
+    def test_returns_the_groups(self, client, mock_service):
         item = BoardTaskRead(**_task_read().model_dump(), due_on=date(2024, 6, 2), missed=True)
         mock_service.get_board.return_value = TaskBoardRead(today=[item])
 
@@ -64,7 +64,7 @@ class TestGetTaskBoard:
 
         assert response.status_code == 200
         data = response.json()
-        assert list(data) == ["today", "this_week", "upcoming", "no_date", "done"]
+        assert list(data) == ["today", "this_week", "next_30_days", "later", "no_date", "done"]
         assert data["today"][0]["due_on"] == "2024-06-02"
         assert data["today"][0]["missed"] is True
         assert data["today"][0]["last_done_on"] is None
@@ -401,3 +401,37 @@ class TestUpdateTaskCompletion:
 
     def test_requires_auth(self, client):
         assert client.patch("/organizer/tasks/1/completions/7", json={"completed_on": "2026-09-02"}).status_code == 403
+
+
+class TestSkipTask:
+    def test_one_off_returns_the_cancelled_task(self, client, mock_service):
+        mock_service.skip_task.return_value = _task_read(status="CANCELLED")
+
+        response = client.post("/organizer/tasks/1/skip", headers=AUTH)
+
+        assert response.json()["status"] == "CANCELLED"
+        mock_service.skip_task.assert_awaited_once_with(1, None)
+
+    def test_recurring_returns_the_task(self, client, mock_service):
+        mock_service.skip_task.return_value = TaskCompletionRead(
+            id=3, task_id=1, occurrence_date=date(2026, 9, 1), completed_at=datetime(2026, 9, 1), status="SKIPPED"
+        )
+        mock_service.get_task.return_value = _task_read(recurrence_rule="FREQ=DAILY", is_skipped_in_cycle=True)
+
+        response = client.post("/organizer/tasks/1/skip?occurrence_date=2026-09-01", headers=AUTH)
+
+        assert response.json()["is_skipped_in_cycle"] is True
+        mock_service.skip_task.assert_awaited_once_with(1, date(2026, 9, 1))
+
+    def test_not_found_is_404(self, client, mock_service):
+        mock_service.skip_task.return_value = None
+
+        assert client.post("/organizer/tasks/9/skip", headers=AUTH).status_code == 404
+
+    def test_rejected_skip_is_400(self, client, mock_service):
+        mock_service.skip_task.side_effect = ValueError("already done")
+
+        assert client.post("/organizer/tasks/1/skip", headers=AUTH).status_code == 400
+
+    def test_requires_auth(self, client):
+        assert client.post("/organizer/tasks/1/skip").status_code == 403

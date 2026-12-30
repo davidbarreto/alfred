@@ -1,7 +1,7 @@
 import pytest
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
-from app.features.organizer.tasks.service import TaskService, _compute_streak, _missed_count
+from app.features.organizer.tasks.service import TaskService
 from app.features.organizer.tasks.recurrence import (
     compute_streak,
     is_done_in_cycle,
@@ -67,6 +67,7 @@ def mock_embedding_service():
 def service(mock_provider, mock_session):
     svc = TaskService(provider=mock_provider, session=mock_session)
     svc._repo = AsyncMock()
+    svc._repo.get_skipped_dates.return_value = {}
     return svc
 
 
@@ -74,6 +75,7 @@ def service(mock_provider, mock_session):
 def service_with_embeddings(mock_provider, mock_session, mock_embedding_service):
     svc = TaskService(provider=mock_provider, session=mock_session, embedding_service=mock_embedding_service)
     svc._repo = AsyncMock()
+    svc._repo.get_skipped_dates.return_value = {}
     return svc
 
 
@@ -344,12 +346,12 @@ class TestCompleteTaskBackdated:
         service._repo.get_task.return_value = _make_task_orm(recurrence_rule="FREQ=MONTHLY")
         service._repo.get_completion.return_value = None
         service._repo.complete_occurrence.return_value = MagicMock(
-            id=1, task_id=1, occurrence_date=date(2026, 9, 10), completed_at=datetime.now()
+            id=1, task_id=1, occurrence_date=date(2026, 9, 10), completed_at=datetime.now(), status="DONE"
         )
 
         await service.complete_task(1, date(2026, 9, 10), backdate=True)
 
-        service._repo.complete_occurrence.assert_called_once_with(1, date(2026, 9, 10), date(2026, 9, 10))
+        service._repo.complete_occurrence.assert_called_once_with(1, date(2026, 9, 10), date(2026, 9, 10), "DONE")
 
     @pytest.mark.parametrize("rule", [None, "FREQ=DAILY"])
     async def test_future_date_is_rejected(self, service, rule):
@@ -384,11 +386,12 @@ class TestCompleteTask:
         completion.task_id = 1
         completion.occurrence_date = date(2026, 6, 22)
         completion.completed_at = MagicMock()
+        completion.status = "DONE"
         service._repo.complete_occurrence.return_value = completion
 
         result = await service.complete_task(1, date(2026, 6, 22))
 
-        service._repo.complete_occurrence.assert_called_once_with(1, date(2026, 6, 22))
+        service._repo.complete_occurrence.assert_called_once_with(1, date(2026, 6, 22), None, "DONE")
         assert isinstance(result, TaskCompletionRead)
 
     async def test_recurring_defaults_to_today(self, service):
@@ -396,17 +399,17 @@ class TestCompleteTask:
         service._repo.get_task.return_value = task_orm
         service._repo.get_completion.return_value = None
         service._repo.complete_occurrence.return_value = MagicMock(
-            id=1, task_id=1, occurrence_date=date.today(), completed_at=MagicMock()
+            id=1, task_id=1, occurrence_date=date.today(), completed_at=MagicMock(), status="DONE"
         )
 
         await service.complete_task(1)
 
-        service._repo.complete_occurrence.assert_called_once_with(1, date.today())
+        service._repo.complete_occurrence.assert_called_once_with(1, date.today(), None, "DONE")
 
     async def test_recurring_idempotent_when_already_done(self, service):
         task_orm = _make_task_orm(recurrence_rule="FREQ=DAILY")
         service._repo.get_task.return_value = task_orm
-        existing = MagicMock(id=5, task_id=1, occurrence_date=date(2026, 6, 22), completed_at=MagicMock())
+        existing = MagicMock(id=5, task_id=1, occurrence_date=date(2026, 6, 22), completed_at=MagicMock(), status="DONE")
         service._repo.get_completion.return_value = existing
 
         result = await service.complete_task(1, date(2026, 6, 22))
@@ -444,7 +447,7 @@ class TestCompleteTask:
         service._repo.get_task.return_value = task_orm
         service._repo.get_completion.return_value = None
         service._repo.complete_occurrence.return_value = MagicMock(
-            id=1, task_id=1, occurrence_date=date.today(), completed_at=MagicMock()
+            id=1, task_id=1, occurrence_date=date.today(), completed_at=MagicMock(), status="DONE"
         )
 
         await service.complete_task(1)
@@ -471,7 +474,7 @@ class TestCompleteMarksPlanBlock:
         service._repo.get_task.return_value = _make_task_orm(id=7, recurrence_rule="FREQ=DAILY")
         service._repo.get_completion.return_value = None
         service._repo.complete_occurrence.return_value = MagicMock(
-            id=1, task_id=7, occurrence_date=date(2026, 6, 22), completed_at=MagicMock()
+            id=1, task_id=7, occurrence_date=date(2026, 6, 22), completed_at=MagicMock(), status="DONE"
         )
 
         await service.complete_task(7, date(2026, 6, 22))
@@ -481,7 +484,7 @@ class TestCompleteMarksPlanBlock:
     async def test_an_occurrence_already_done_marks_nothing(self, service, plans):
         service._repo.get_task.return_value = _make_task_orm(recurrence_rule="FREQ=DAILY")
         service._repo.get_completion.return_value = MagicMock(
-            id=5, task_id=1, occurrence_date=date(2026, 6, 22), completed_at=MagicMock()
+            id=5, task_id=1, occurrence_date=date(2026, 6, 22), completed_at=MagicMock(), status="DONE"
         )
 
         await service.complete_task(1, date(2026, 6, 22))
@@ -504,7 +507,7 @@ class TestCompleteRecurringDeadline:
         ]
         service._repo.get_completion.return_value = None
         service._repo.complete_occurrence.return_value = MagicMock(
-            id=1, task_id=1, occurrence_date=occ, completed_at=MagicMock()
+            id=1, task_id=1, occurrence_date=occ, completed_at=MagicMock(), status="DONE"
         )
         service._repo.update_task.return_value = _make_task_orm(recurrence_rule=rule)
         await service.complete_task(1, occ)
@@ -523,7 +526,7 @@ class TestCompleteRecurringDeadline:
         service._repo.get_task.side_effect = [task, task]
         service._repo.get_completion.return_value = None
         service._repo.complete_occurrence.return_value = MagicMock(
-            id=1, task_id=1, occurrence_date=date(2026, 4, 20), completed_at=MagicMock()
+            id=1, task_id=1, occurrence_date=date(2026, 4, 20), completed_at=MagicMock(), status="DONE"
         )
         service._repo.update_task.return_value = _make_task_orm(recurrence_rule=rule)
 
@@ -683,90 +686,90 @@ class TestCancelTask:
 
 class TestComputeStreak:
     def test_empty_dates_returns_zero(self):
-        assert _compute_streak([], "FREQ=DAILY", date.today()) == 0
+        assert compute_streak([], "FREQ=DAILY", date.today()) == 0
 
     # --- DAILY ---
 
     def test_daily_single_today(self):
         today = date(2025, 6, 10)
-        assert _compute_streak([today], "FREQ=DAILY", today) == 1
+        assert compute_streak([today], "FREQ=DAILY", today) == 1
 
     def test_daily_consecutive_days(self):
         today = date(2025, 6, 10)
         dates = [today - timedelta(days=i) for i in range(5)]
-        assert _compute_streak(dates, "FREQ=DAILY", today) == 5
+        assert compute_streak(dates, "FREQ=DAILY", today) == 5
 
     def test_daily_streak_counts_if_not_yet_done_today(self):
         today = date(2025, 6, 10)
         yesterday = today - timedelta(days=1)
         dates = [yesterday - timedelta(days=i) for i in range(3)]
-        assert _compute_streak(dates, "FREQ=DAILY", today) == 3
+        assert compute_streak(dates, "FREQ=DAILY", today) == 3
 
     def test_daily_streak_broken_if_gap(self):
         today = date(2025, 6, 10)
         dates = [today, today - timedelta(days=2)]  # missed yesterday
-        assert _compute_streak(dates, "FREQ=DAILY", today) == 1
+        assert compute_streak(dates, "FREQ=DAILY", today) == 1
 
     def test_daily_streak_zero_if_last_completion_too_old(self):
         today = date(2025, 6, 10)
-        assert _compute_streak([today - timedelta(days=2)], "FREQ=DAILY", today) == 0
+        assert compute_streak([today - timedelta(days=2)], "FREQ=DAILY", today) == 0
 
     def test_daily_deduplicates_same_date(self):
         today = date(2025, 6, 10)
         dates = [today, today, today - timedelta(days=1)]
-        assert _compute_streak(dates, "FREQ=DAILY", today) == 2
+        assert compute_streak(dates, "FREQ=DAILY", today) == 2
 
     # --- WEEKLY ---
 
     def test_weekly_single_this_week(self):
         today = date(2025, 6, 10)  # Tuesday
-        assert _compute_streak([today], "FREQ=WEEKLY", today) == 1
+        assert compute_streak([today], "FREQ=WEEKLY", today) == 1
 
     def test_weekly_consecutive_weeks(self):
         today = date(2025, 6, 10)
         dates = [today - timedelta(weeks=i) for i in range(4)]
-        assert _compute_streak(dates, "FREQ=WEEKLY", today) == 4
+        assert compute_streak(dates, "FREQ=WEEKLY", today) == 4
 
     def test_weekly_streak_zero_if_skipped_week(self):
         today = date(2025, 6, 10)
         dates = [today, today - timedelta(weeks=2)]  # skipped a week
-        assert _compute_streak(dates, "FREQ=WEEKLY", today) == 1
+        assert compute_streak(dates, "FREQ=WEEKLY", today) == 1
 
     def test_weekly_streak_zero_if_too_old(self):
         today = date(2025, 6, 10)
-        assert _compute_streak([today - timedelta(weeks=2)], "FREQ=WEEKLY", today) == 0
+        assert compute_streak([today - timedelta(weeks=2)], "FREQ=WEEKLY", today) == 0
 
     # --- MONTHLY ---
 
     def test_monthly_single_this_month(self):
         today = date(2025, 6, 10)
-        assert _compute_streak([today], "FREQ=MONTHLY", today) == 1
+        assert compute_streak([today], "FREQ=MONTHLY", today) == 1
 
     def test_monthly_consecutive_months(self):
         today = date(2025, 6, 10)
         dates = [date(2025, 6, 5), date(2025, 5, 3), date(2025, 4, 20), date(2025, 3, 1)]
-        assert _compute_streak(dates, "FREQ=MONTHLY", today) == 4
+        assert compute_streak(dates, "FREQ=MONTHLY", today) == 4
 
     def test_monthly_streak_zero_if_skipped_month(self):
         today = date(2025, 6, 10)
         dates = [date(2025, 6, 5), date(2025, 4, 3)]  # skipped May
-        assert _compute_streak(dates, "FREQ=MONTHLY", today) == 1
+        assert compute_streak(dates, "FREQ=MONTHLY", today) == 1
 
     def test_monthly_streak_zero_if_too_old(self):
         today = date(2025, 6, 10)
-        assert _compute_streak([date(2025, 4, 1)], "FREQ=MONTHLY", today) == 0
+        assert compute_streak([date(2025, 4, 1)], "FREQ=MONTHLY", today) == 0
 
     # --- YEARLY / fallback ---
 
     def test_yearly_returns_total_count(self):
         today = date(2025, 6, 10)
         dates = [date(2025, 1, 1), date(2024, 1, 1), date(2023, 1, 1)]
-        assert _compute_streak(dates, "FREQ=YEARLY", today) == 3
+        assert compute_streak(dates, "FREQ=YEARLY", today) == 3
 
     def test_unknown_rule_returns_total_count(self):
         today = date(2025, 6, 10)
         dates = [date(2025, 1, 1), date(2024, 6, 15)]
-        assert _compute_streak(dates, "FREQ=UNKNOWN", today) == 2
+        assert compute_streak(dates, "FREQ=UNKNOWN", today) == 2
 
 
 class TestParseByday:
@@ -928,65 +931,65 @@ class TestMissedCount:
 
     def test_weekly_byday_all_missed(self):
         # MO, WE scheduled; today=Fri; neither done → 2 missed
-        assert _missed_count("FREQ=WEEKLY;BYDAY=MO,WE", [], self._FRI) == 2
+        assert missed_count("FREQ=WEEKLY;BYDAY=MO,WE", [], self._FRI) == 2
 
     def test_weekly_byday_one_done(self):
         # MO done, WE missed → 1 missed
-        assert _missed_count("FREQ=WEEKLY;BYDAY=MO,WE", [self._MON], self._FRI) == 1
+        assert missed_count("FREQ=WEEKLY;BYDAY=MO,WE", [self._MON], self._FRI) == 1
 
     def test_weekly_byday_all_done(self):
-        assert _missed_count("FREQ=WEEKLY;BYDAY=MO,WE", [self._MON, self._WED], self._FRI) == 0
+        assert missed_count("FREQ=WEEKLY;BYDAY=MO,WE", [self._MON, self._WED], self._FRI) == 0
 
     def test_weekly_byday_today_scheduled_not_counted(self):
         # FRI is in BYDAY but today hasn't ended → not counted as missed
-        assert _missed_count("FREQ=WEEKLY;BYDAY=MO,FR", [self._MON], self._FRI) == 0
+        assert missed_count("FREQ=WEEKLY;BYDAY=MO,FR", [self._MON], self._FRI) == 0
 
     def test_weekly_byday_future_day_not_counted(self):
         # Today is Tuesday; WE/FR are future → only MO matters
         tue = date(2025, 6, 3)
-        assert _missed_count("FREQ=WEEKLY;BYDAY=MO,WE,FR", [], tue) == 1
+        assert missed_count("FREQ=WEEKLY;BYDAY=MO,WE,FR", [], tue) == 1
 
     def test_weekly_byday_today_is_monday_nothing_missed_yet(self):
-        assert _missed_count("FREQ=WEEKLY;BYDAY=MO,WE,FR", [], self._MON) == 0
+        assert missed_count("FREQ=WEEKLY;BYDAY=MO,WE,FR", [], self._MON) == 0
 
     # --- WEEKLY without BYDAY ---
 
     def test_weekly_no_byday_friday_not_done(self):
-        assert _missed_count("FREQ=WEEKLY", [], self._FRI) == 1
+        assert missed_count("FREQ=WEEKLY", [], self._FRI) == 1
 
     def test_weekly_no_byday_friday_done_earlier(self):
-        assert _missed_count("FREQ=WEEKLY", [self._MON], self._FRI) == 0
+        assert missed_count("FREQ=WEEKLY", [self._MON], self._FRI) == 0
 
     def test_weekly_no_byday_thursday_not_done(self):
         # Thursday (weekday 3) is below the threshold of 4 → not yet late
-        assert _missed_count("FREQ=WEEKLY", [], self._THU) == 0
+        assert missed_count("FREQ=WEEKLY", [], self._THU) == 0
 
     def test_weekly_no_byday_early_week_not_late(self):
-        assert _missed_count("FREQ=WEEKLY", [], self._WED) == 0
+        assert missed_count("FREQ=WEEKLY", [], self._WED) == 0
 
     # --- MONTHLY ---
 
     def test_monthly_late_in_month_not_done(self):
         late = date(2025, 6, 25)
-        assert _missed_count("FREQ=MONTHLY", [], late) == 1
+        assert missed_count("FREQ=MONTHLY", [], late) == 1
 
     def test_monthly_late_in_month_done(self):
         late = date(2025, 6, 25)
-        assert _missed_count("FREQ=MONTHLY", [date(2025, 6, 10)], late) == 0
+        assert missed_count("FREQ=MONTHLY", [date(2025, 6, 10)], late) == 0
 
     def test_monthly_early_in_month_not_late(self):
         early = date(2025, 6, 10)
-        assert _missed_count("FREQ=MONTHLY", [], early) == 0
+        assert missed_count("FREQ=MONTHLY", [], early) == 0
 
     # --- DAILY ---
 
     def test_daily_always_zero(self):
-        assert _missed_count("FREQ=DAILY", [], self._FRI) == 0
+        assert missed_count("FREQ=DAILY", [], self._FRI) == 0
 
     # --- Unknown ---
 
     def test_unknown_rule_returns_zero(self):
-        assert _missed_count("FREQ=UNKNOWN", [], self._FRI) == 0
+        assert missed_count("FREQ=UNKNOWN", [], self._FRI) == 0
 
 
 class TestGetDistinctTags:
@@ -1001,7 +1004,7 @@ class TestGetDistinctTags:
 
 class TestUpdateCompletion:
     def _completion(self, occ=date(2026, 9, 1)):
-        return MagicMock(id=7, task_id=1, occurrence_date=occ, completed_at=datetime.now())
+        return MagicMock(id=7, task_id=1, occurrence_date=occ, completed_at=datetime.now(), status="DONE")
 
     async def test_updates_both_dates(self, service):
         from app.features.organizer.tasks.schemas import TaskCompletionUpdate
@@ -1009,14 +1012,14 @@ class TestUpdateCompletion:
         service._repo.get_task_completion.return_value = existing
         service._repo.get_completion.return_value = None
         service._repo.update_completion.return_value = MagicMock(
-            id=7, task_id=1, occurrence_date=date(2026, 8, 1), completed_at=datetime.now()
+            id=7, task_id=1, occurrence_date=date(2026, 8, 1), completed_at=datetime.now(), status="DONE"
         )
 
         result = await service.update_completion(
             1, 7, TaskCompletionUpdate(occurrence_date=date(2026, 8, 1), completed_on=date(2026, 9, 2))
         )
 
-        service._repo.update_completion.assert_called_once_with(existing, date(2026, 8, 1), date(2026, 9, 2))
+        service._repo.update_completion.assert_called_once_with(existing, date(2026, 8, 1), date(2026, 9, 2), None)
         assert result.occurrence_date == date(2026, 8, 1)
 
     async def test_not_found_returns_none(self, service):
@@ -1050,7 +1053,7 @@ class TestUpdateCompletion:
         from app.features.organizer.tasks.schemas import TaskCompletionUpdate
         service._repo.get_task_completion.return_value = self._completion(date(2026, 9, 1))
         service._repo.update_completion.return_value = MagicMock(
-            id=7, task_id=1, occurrence_date=date(2026, 9, 1), completed_at=datetime.now()
+            id=7, task_id=1, occurrence_date=date(2026, 9, 1), completed_at=datetime.now(), status="DONE"
         )
 
         await service.update_completion(
@@ -1072,3 +1075,95 @@ class TestIsPendingToday:
 
     def test_recurring_task_done_this_cycle_is_not_pending(self):
         assert is_pending_today("FREQ=DAILY", True, date(2026, 6, 22)) is False
+
+
+def _completion_orm(**kwargs):
+    defaults = dict(id=1, task_id=1, occurrence_date=date.today(), completed_at=datetime.now(), status="DONE")
+    return MagicMock(**{**defaults, **kwargs})
+
+
+class TestSkipTask:
+    async def test_recurring_records_a_skip_and_moves_the_deadline(self, service):
+        task = _make_task_orm(recurrence_rule="FREQ=DAILY", deadline=datetime.combine(date.today(), datetime.min.time()))
+        service._repo.get_task.return_value = task
+        service._repo.get_completion.return_value = None
+        service._repo.complete_occurrence.return_value = _completion_orm(status="SKIPPED")
+        service.update_task = AsyncMock()
+
+        result = await service.skip_task(1)
+
+        service._repo.complete_occurrence.assert_awaited_once_with(1, local_today(), None, "SKIPPED")
+        service.update_task.assert_awaited_once()
+        assert result.status == "SKIPPED"
+
+    async def test_one_off_is_cancelled(self, service):
+        service._repo.get_task.return_value = _make_task_orm()
+        service.update_task = AsyncMock()
+
+        await service.skip_task(1)
+
+        service.update_task.assert_awaited_once_with(1, TaskUpdate(status="CANCELLED", urgency="NORMAL"))
+        service._repo.complete_occurrence.assert_not_called()
+
+    @pytest.mark.parametrize("status", ["DONE", "CANCELLED"])
+    async def test_closed_one_off_is_rejected(self, service, status):
+        service._repo.get_task.return_value = _make_task_orm(status=status)
+
+        with pytest.raises(ValueError, match="terminal"):
+            await service.skip_task(1)
+
+    async def test_a_done_occurrence_is_not_turned_into_a_skip(self, service):
+        service._repo.get_task.return_value = _make_task_orm(recurrence_rule="FREQ=DAILY")
+        service._repo.get_completion.return_value = _completion_orm()
+
+        with pytest.raises(ValueError, match="already done"):
+            await service.skip_task(1)
+
+    async def test_future_date_is_rejected(self, service):
+        service._repo.get_task.return_value = _make_task_orm(recurrence_rule="FREQ=DAILY")
+
+        with pytest.raises(ValueError, match="future"):
+            await service.skip_task(1, local_today() + timedelta(days=1))
+
+    async def test_missing_task_is_none(self, service):
+        service._repo.get_task.return_value = None
+
+        assert await service.skip_task(9) is None
+
+    async def test_completing_a_skipped_occurrence_replaces_the_skip(self, service):
+        service._repo.get_task.return_value = _make_task_orm(recurrence_rule="FREQ=DAILY", deadline=None)
+        skip = _completion_orm(status="SKIPPED")
+        service._repo.get_completion.return_value = skip
+        service._repo.complete_occurrence.return_value = _completion_orm(id=2)
+
+        result = await service.complete_task(1)
+
+        service._repo.delete_completion.assert_awaited_once_with(skip)
+        assert (result.id, result.status) == (2, "DONE")
+
+
+class TestSkipStats:
+    async def test_a_skipped_today_closes_the_cycle_without_counting_as_done(self, service):
+        today = local_today()
+        service._repo.get_task.return_value = TaskRead(
+            id=1, title="Water plants", recurrence_rule="FREQ=DAILY", created_at=datetime(2026, 1, 1)
+        )
+        service._repo.get_completed_task_ids_for_date.return_value = set()
+        service._repo.get_completions_by_task.return_value = {1: [today, today - timedelta(days=1)]}
+        service._repo.get_skipped_dates.return_value = {1: {today}}
+
+        task = await service.get_task(1)
+
+        assert (task.is_done_in_cycle, task.is_skipped_in_cycle) == (True, True)
+        assert (task.total_completions, task.streak) == (1, 1)
+
+    @pytest.mark.parametrize("rule,step", [
+        ("FREQ=DAILY", timedelta(days=1)),
+        ("FREQ=WEEKLY", timedelta(weeks=1)),
+        ("FREQ=MONTHLY", timedelta(days=31)),
+    ])
+    def test_a_skip_neither_breaks_nor_adds_to_the_streak(self, rule, step):
+        today = date(2026, 12, 15)
+        dates = [today, today - step, today - 2 * step]
+
+        assert compute_streak(dates, rule, today, {today - step}) == 2

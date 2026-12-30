@@ -54,7 +54,7 @@ class TestBanner:
         assert resp.text.strip() == ""
 
 
-_EMPTY_BOARD = {"today": [], "this_week": [], "upcoming": [], "no_date": [], "done": []}
+_EMPTY_BOARD = {"today": [], "this_week": [], "next_30_days": [], "later": [], "no_date": [], "done": []}
 
 
 def _tasks_page_get(path, params=None, **kwargs):

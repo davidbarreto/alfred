@@ -7,9 +7,9 @@ import pytest
 from app.shared.task_board import day_label
 
 
-def _board(today=(), this_week=(), upcoming=(), no_date=(), done=()):
-    return {"today": list(today), "this_week": list(this_week), "upcoming": list(upcoming),
-            "no_date": list(no_date), "done": list(done)}
+def _board(today=(), this_week=(), next_30_days=(), later=(), no_date=(), done=()):
+    return {"today": list(today), "this_week": list(this_week), "next_30_days": list(next_30_days),
+            "later": list(later), "no_date": list(no_date), "done": list(done)}
 
 
 def _backend(board=None, tags=(), task=None, completions=()):
@@ -45,13 +45,13 @@ class TestBoardPage:
     def test_draws_the_groups_with_counts_and_today_and_this_week_open(self, client, mock_api):
         mock_api["get"].side_effect = _backend(_board(
             today=[_task(1, "Pay rent"), _task(2, "Call bank")], this_week=[_task(3, "Gym")],
-            upcoming=[_task(4, "Renew passport")], no_date=[_task(5, "Read book")],
+            next_30_days=[_task(4, "Renew passport")], no_date=[_task(5, "Read book")],
         ))
 
         text = client.get("/tasks/").text
 
         groups = [chunk.split("</summary>")[0] for chunk in text.split("<details data-group=")[1:]]
-        assert [g.split('"')[1] for g in groups] == ["today", "this_week", "upcoming", "no_date", "done"]
+        assert [g.split('"')[1] for g in groups] == ["today", "this_week", "next_30_days", "no_date", "done"]
         assert ["open" in g.split(">")[0] for g in groups] == [True, True, False, False, False]
         assert '<span class="font-normal text-gray-400" data-group-count>2</span>' in groups[0]
         assert text.index("Pay rent") < text.index("Gym") < text.index("Renew passport") < text.index("Read book")
@@ -618,7 +618,7 @@ class TestUndo:
 
         assert resp.status_code == 200
         mock_api["delete"].assert_called_once_with("/organizer/tasks/1/completions/7")
-        assert "No completions yet." in resp.text
+        assert "Nothing recorded yet." in resp.text
 
     def test_history_delete_failure_shows_the_error(self, client, mock_api):
         mock_api["delete"].side_effect = httpx.HTTPError("boom")
@@ -679,3 +679,52 @@ class TestDeleteTask:
         mock_api["delete"].side_effect = httpx.HTTPError("boom")
 
         assert client.delete("/tasks/5").status_code == 502
+
+
+class TestSkip:
+    def test_open_rows_offer_skip_or_wont_do(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(
+            today=[_task(1, recurrence_rule="FREQ=DAILY"), _task(2)],
+        ))
+
+        text = client.get("/tasks/").text
+
+        assert 'hx-post="/tasks/1/skip"' in _detail(text, 1)
+        assert "Won&#39;t do" in _detail(text, 2)
+
+    @pytest.mark.parametrize("extra,label", [
+        ({"is_done_in_cycle": True, "is_skipped_in_cycle": True}, "Skipped"),
+        ({"status": "CANCELLED"}, "Won't do"),
+    ])
+    def test_a_skipped_row_is_labelled_and_has_no_checkbox(self, client, mock_api, extra, label):
+        mock_api["get"].side_effect = _backend(_board(done=[_task(1) | extra]))
+
+        row = client.get("/tasks/").text.split('id="task-1"')[1]
+
+        assert label.replace("'", "&#39;") in row or label in row
+        assert 'type="checkbox"' not in row.split("data-task-detail")[0]
+        assert 'hx-post="/tasks/1/skip"' not in row
+
+    def test_skip_calls_the_backend_and_offers_undo(self, client, mock_api):
+        mock_api["get"].side_effect = _backend()
+        mock_api["post"].return_value = _task(4, recurrence_rule="FREQ=DAILY")
+
+        resp = client.post("/tasks/4/skip")
+
+        mock_api["post"].assert_called_once_with("/organizer/tasks/4/skip")
+        assert json.loads(resp.headers["HX-Trigger"])["task-toast"] == {"message": "Skipped", "undo": 4}
+
+    def test_undo_reopens_a_wont_do_one_off(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(task=_task(4, status="CANCELLED"))
+
+        client.post("/tasks/4/undo")
+
+        mock_api["patch"].assert_called_once_with("/organizer/tasks/4", json={"status": "TODO"})
+
+    def test_history_can_turn_a_done_entry_into_a_skip(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(task=_task(1, recurrence_rule="FREQ=DAILY"), completions=[_completion()])
+
+        resp = client.post("/tasks/1/completions/7/status", data={"status": "SKIPPED"})
+
+        assert resp.status_code == 200
+        mock_api["patch"].assert_called_once_with("/organizer/tasks/1/completions/7", json={"status": "SKIPPED"})

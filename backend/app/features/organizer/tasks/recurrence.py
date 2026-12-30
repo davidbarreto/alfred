@@ -102,7 +102,9 @@ def is_done_in_cycle(
     return today in dates
 
 
-def compute_streak(dates: list[date], rule: str, today: date) -> int:
+def compute_streak(dates: list[date], rule: str, today: date, skipped: set[date] = frozenset()) -> int:
+    """Consecutive periods with a completion. `dates` closes periods, skips included: a period
+    that was only skipped neither breaks the streak nor counts towards it."""
     if not dates:
         return 0
     sorted_dates = sorted(set(dates), reverse=True)
@@ -114,7 +116,7 @@ def compute_streak(dates: list[date], rule: str, today: date) -> int:
         expected = sorted_dates[0]
         for d in sorted_dates:
             if d == expected:
-                streak += 1
+                streak += d not in skipped
                 expected -= timedelta(days=1)
             else:
                 break
@@ -131,11 +133,12 @@ def compute_streak(dates: list[date], rule: str, today: date) -> int:
         last_week = _iso_week(today - timedelta(weeks=1))
         if weeks[0] < last_week:
             return 0
+        done = {_iso_week(d) for d in sorted_dates if d not in skipped}
         streak = 0
         yr, wk = weeks[0]
         for w_yr, w_wk in weeks:
             if (w_yr, w_wk) == (yr, wk):
-                streak += 1
+                streak += (w_yr, w_wk) in done
                 prev = date.fromisocalendar(yr, wk, 1) - timedelta(weeks=1)
                 yr, wk = _iso_week(prev)
             else:
@@ -153,11 +156,12 @@ def compute_streak(dates: list[date], rule: str, today: date) -> int:
         last_month = _month_key(first_of_month - timedelta(days=1))
         if months[0] < last_month:
             return 0
+        done = {_month_key(d) for d in sorted_dates if d not in skipped}
         streak = 0
         yr, mo = months[0]
         for m_yr, m_mo in months:
             if (m_yr, m_mo) == (yr, mo):
-                streak += 1
+                streak += (m_yr, m_mo) in done
                 prev = date(yr, mo, 1) - timedelta(days=1)
                 yr, mo = prev.year, prev.month
             else:
@@ -165,7 +169,7 @@ def compute_streak(dates: list[date], rule: str, today: date) -> int:
         return streak
 
     else:
-        return len(sorted_dates)
+        return len([d for d in sorted_dates if d not in skipped])
 
 
 def missed_count(rule: str, completions: list[date], today: date) -> int:

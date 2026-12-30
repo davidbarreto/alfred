@@ -41,6 +41,7 @@ async def _build(session: AsyncSession) -> str:
     completions_map: dict[int, list[date]] = {}
     if recurring_ids:
         completions_map = await task_repo.get_completions_by_task(recurring_ids)
+    skipped_map = await task_repo.get_skipped_dates(recurring_ids) if recurring_ids else {}
 
     overdue_lines: list[str] = []
     due_today_lines: list[str] = []
@@ -53,7 +54,12 @@ async def _build(session: AsyncSession) -> str:
             dates = completions_map.get(t.id, [])
             done = is_done_in_cycle(t.recurrence_rule, dates, today, t.deadline, t.available_from)
             mc = missed_count(t.recurrence_rule, dates, today)
-            mark = "✓" if done else ("✗" if mc > 0 else "○")
+            skipped = skipped_map.get(t.id, set())
+            done_dates = [d for d in dates if d not in skipped]
+            if done and not is_done_in_cycle(t.recurrence_rule, done_dates, today, t.deadline, t.available_from):
+                mark = "–"
+            else:
+                mark = "✓" if done else ("✗" if mc > 0 else "○")
             note = f" ({mc} missed)" if mc > 0 else ""
             habit_lines.append(f"  {mark} {t.title}{note}")
         elif t.deadline and t.deadline < today_start:
@@ -84,6 +90,6 @@ async def _build(session: AsyncSession) -> str:
     if due_today_lines:
         parts.append("Due today:\n" + "\n".join(due_today_lines))
     if habit_lines:
-        parts.append("Habits (✓ done  ○ pending  ✗ missed):\n" + "\n".join(habit_lines))
+        parts.append("Habits (✓ done  – skipped  ○ pending  ✗ missed):\n" + "\n".join(habit_lines))
 
     return "\n".join(parts)

@@ -45,6 +45,7 @@ def _patch_repos():
     ):
         MockTaskRepo.return_value.get_tasks = AsyncMock(return_value=[])
         MockTaskRepo.return_value.get_completions_by_task = AsyncMock(return_value={})
+        MockTaskRepo.return_value.get_skipped_dates = AsyncMock(return_value={})
         MockEventRepo.return_value.get_events = AsyncMock(return_value=[])
         yield MockTaskRepo, MockEventRepo
 

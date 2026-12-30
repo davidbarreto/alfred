@@ -580,6 +580,16 @@ COMMAND_DEFINITIONS = {
             "requires_args": True,
             "arg_keys": ["id"]
         },
+        "skip": {
+            "description": "Won't do a task by ID: skips one cycle of a recurring one, cancels a one-off",
+            "details": "Use when the user did not and will not do it; never use 'complete' for that. A skip is kept "
+                       "in the history as skipped, is not counted as done and keeps the streak. --date (YYYY-MM-DD, "
+                       "not in the future) picks the cycle of a recurring task.",
+            "aliases": ["/taskskip", "/tskip"],
+            "flags": TASK_COMPLETE_FLAGS,
+            "requires_args": True,
+            "arg_keys": ["id"]
+        },
         "cancel": {
             "description": "Cancel a task by ID",
             "aliases": ["/taskcancel", "/tcancel", "/tc"],

@@ -57,6 +57,7 @@ _KNOWN_INTENTS = {
     "place.add",
     "place.list",
     "place.grade",
+    "task.skip",
     "contact.birthday",
     "contact.birthdays",
     "contact.search",

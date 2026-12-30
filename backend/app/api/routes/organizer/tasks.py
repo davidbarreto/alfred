@@ -146,6 +146,20 @@ async def complete_task(
     return result
 
 
+@router.post("/{task_id}/skip", response_model=TaskRead)
+async def skip_task(task_id: int, service: TaskServiceDep, occurrence_date: date | None = Query(None)):
+    """Won't do: skips one cycle of a recurring task, cancels a one-off."""
+    try:
+        result = await service.skip_task(task_id, occurrence_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    if isinstance(result, TaskCompletionRead):
+        result = await service.get_task(task_id)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    return result
+
+
 @router.post("/{task_id}/cancel", response_model=TaskRead)
 async def cancel_task(task_id: int, service: TaskServiceDep):
     try:

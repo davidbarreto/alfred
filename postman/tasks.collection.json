@@ -276,7 +276,7 @@
             "exec": [
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "const board = pm.response.json();",
-              "pm.test('Has the five groups', () => pm.expect(board).to.have.all.keys('today', 'this_week', 'upcoming', 'no_date', 'done'));",
+              "pm.test('Has the groups', () => pm.expect(board).to.have.all.keys('today', 'this_week', 'next_30_days', 'later', 'no_date', 'done'));",
               "pm.test('Completed task is listed once, in done', () => {",
               "    const id = Number(pm.environment.get('task_id'));",
               "    const groups = Object.keys(board).filter(name => board[name].some(t => t.id === id));",
@@ -534,6 +534,152 @@
           "raw": "{{base_url}}/organizer/tasks/{{task_id}}/completions/{{deleted_completion_id}}",
           "host": ["{{base_url}}"],
           "path": ["organizer", "tasks", "{{task_id}}", "completions", "{{deleted_completion_id}}"]
+        }
+      }
+    },
+    {
+      "name": "09g - Skip a Past Cycle",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{task_id}}/skip?occurrence_date=2019-06-03",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{task_id}}",
+            "skip"
+          ],
+          "query": [
+            {
+              "key": "occurrence_date",
+              "value": "2019-06-03"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "09h - Skip Is Listed As Skipped",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const skip = pm.response.json().find((c) => c.occurrence_date === '2019-06-03');",
+              "pm.test('Recorded as skipped', () => pm.expect(skip.status).to.eql('SKIPPED'));",
+              "pm.environment.set('skip_completion_id', skip.id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{task_id}}/completions",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{task_id}}",
+            "completions"
+          ]
+        }
+      }
+    },
+    {
+      "name": "09i - Turn The Skip Into Done",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Now done', () => pm.expect(pm.response.json().status).to.eql('DONE'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{task_id}}/completions/{{skip_completion_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{task_id}}",
+            "completions",
+            "{{skip_completion_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"DONE\"}"
+        }
+      }
+    },
+    {
+      "name": "09j - Skip A Done Cycle (rejected)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{task_id}}/skip?occurrence_date=2019-06-03",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{task_id}}",
+            "skip"
+          ],
+          "query": [
+            {
+              "key": "occurrence_date",
+              "value": "2019-06-03"
+            }
+          ]
         }
       }
     },
@@ -986,6 +1132,104 @@
             "organizer",
             "tasks",
             "{{overdue_task_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "11j - Create One-off To Skip",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.environment.set('skipped_task_id', pm.response.json().id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\": \"One-off not to be done\"}"
+        }
+      }
+    },
+    {
+      "name": "11k - Won't Do (skip one-off)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Cancelled', () => pm.expect(pm.response.json().status).to.eql('CANCELLED'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{skipped_task_id}}/skip",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{skipped_task_id}}",
+            "skip"
+          ]
+        }
+      }
+    },
+    {
+      "name": "11l - Delete Skipped One-off",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/tasks/{{skipped_task_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "tasks",
+            "{{skipped_task_id}}"
           ]
         }
       }

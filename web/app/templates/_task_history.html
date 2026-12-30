@@ -63,19 +63,28 @@
   </li>
   {% else %}
   <li class="flex items-center gap-2 text-sm text-gray-600 py-1 border-b border-gray-50 last:border-0 group/row">
+    {% if c.skipped %}
+    <i class="ti ti-player-skip-forward text-gray-400" style="font-size:0.85rem"></i>
+    {% else %}
     <i class="ti ti-calendar-check text-emerald-400" style="font-size:0.85rem"></i>
+    {% endif %}
     <span class="font-mono text-xs text-gray-500 w-24 flex-shrink-0">{{ c.date }}</span>
     <span class="text-xs text-gray-400">{{ c.day }}</span>
-    {% if c.completed_on != c.date %}
+    {% if c.skipped %}
+    <span class="text-[10px] text-gray-500">skipped</span>
+    {% elif c.completed_on != c.date %}
     <span class="text-[10px] text-gray-400" title="Done on {{ c.completed_on }}">
       <i class="ti ti-clock" style="font-size:0.7rem"></i> {{ c.completed_on }}
     </span>
     {% endif %}
-    <button class="ml-auto text-gray-300 hover:text-gray-600 opacity-0 group-hover/row:opacity-100 transition-opacity"
-            title="Remove this completion"
+    <button class="ml-auto text-[10px] text-[#378ADD] hover:underline"
+            hx-post="/tasks/{{ task.id }}/completions/{{ c.id }}/status" hx-vals='{"status": "{{ 'DONE' if c.skipped else 'SKIPPED' }}"}'
+            hx-target="#task-history-content" hx-swap="innerHTML">Mark as {{ "done" if c.skipped else "skipped" }}</button>
+    <button class="text-gray-300 hover:text-gray-600 opacity-0 group-hover/row:opacity-100 transition-opacity"
+            title="Remove this entry"
             hx-delete="/tasks/{{ task.id }}/completions/{{ c.id }}"
             hx-target="#task-history-content" hx-swap="innerHTML"
-            hx-confirm="Remove the completion for {{ c.date }}?">
+            hx-confirm="Remove the entry for {{ c.date }}?">
       <i class="ti ti-arrow-back-up" style="font-size:0.85rem"></i>
     </button>
     <button class="text-gray-300 hover:text-gray-600 opacity-0 group-hover/row:opacity-100 transition-opacity"
@@ -89,6 +98,6 @@
   {% endfor %}
 </ul>
 {% else %}
-<p class="text-sm text-gray-400 text-center py-4">No completions yet.</p>
+<p class="text-sm text-gray-400 text-center py-4">Nothing recorded yet.</p>
 {% endif %}
 {% if error and not editing_id %}<p class="text-xs text-[#E24B4A] mt-2">{{ error }}</p>{% endif %}

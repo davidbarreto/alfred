@@ -46,52 +46,71 @@ def _due(task: TaskRead, today: date) -> tuple[date | None, bool]:
     return today, False
 
 
+def _ahead(day: date, today: date) -> str:
+    """The group of a day after this week."""
+    return "next_30_days" if day <= today + timedelta(days=30) else "later"
+
+
 def _group(task: TaskRead, due_on: date | None, today: date) -> str:
     if (due_on is not None and due_on <= today) or task.urgency == "URGENT" or task.status == "DOING":
         return "today"
     if due_on is not None:
-        return "this_week" if due_on <= _end_of_week(today) else "upcoming"
+        return "this_week" if due_on <= _end_of_week(today) else _ahead(due_on, today)
     if task.available_from is not None and _local_date(task.available_from) > today:
-        return "upcoming"
+        return _ahead(_local_date(task.available_from), today)
     return "no_date"
 
 
 def _open_order(item: BoardTaskRead) -> tuple:
-    return item.urgency != "URGENT", item.due_on or date.max, _PRIORITY_RANK[item.priority]
+    estimate = item.estimate_minutes
+    return (
+        item.urgency != "URGENT", item.due_on or date.max, _PRIORITY_RANK[item.priority],
+        estimate is None, estimate or 0,
+    )
 
 
 def build_board(
     tasks: list[TaskRead],
-    last_done_on: dict[int, date],
+    completion_dates: dict[int, list[date]],
+    skipped_dates: dict[int, set[date]],
     last_done_at: dict[int, datetime],
     today: date,
 ) -> TaskBoardRead:
-    """Group open tasks and the ones done in their current cycle.
+    """Group open tasks and the ones closed (done or skipped) in their current cycle.
 
-    `tasks` holds the open tasks and the one-offs completed today, with `is_done_in_cycle` set for
-    recurring ones. `last_done_on` and `last_done_at` describe the completions of recurring tasks.
+    `tasks` holds the open tasks and the one-offs closed today, with `is_done_in_cycle` set for
+    recurring ones. `completion_dates` (latest first, skips included), `skipped_dates` and
+    `last_done_at` describe the completions of recurring tasks.
     """
     board = TaskBoardRead()
-    done_at: dict[int, datetime] = {}
+    closed_on: dict[int, date] = {}
+    closed_at: dict[int, datetime] = {}
     for task in sorted(tasks, key=lambda t: t.id, reverse=True):
-        last_on = last_done_on.get(task.id)
+        dates = completion_dates.get(task.id, [])
+        skipped = skipped_dates.get(task.id, set())
+        last_done_on = next((d for d in dates if d not in skipped), None)
         due_on, missed = None, False
-        if task.status == "DONE":
-            last_on = _local_date(task.completed_at) if task.completed_at else last_on
-            done_at[task.id] = task.completed_at or _NEVER
+        if task.status in ("DONE", "CANCELLED"):
+            ended = task.completed_at
+            if ended and task.status == "DONE":
+                last_done_on = _local_date(ended)
+            closed_on[task.id] = _local_date(ended) if ended else date.min
+            closed_at[task.id] = ended or _NEVER
             group = "done"
         elif task.is_done_in_cycle:
-            done_at[task.id] = last_done_at.get(task.id, _NEVER)
+            closed_on[task.id] = dates[0]
+            closed_at[task.id] = last_done_at.get(task.id, _NEVER)
             group = "done"
             # A long cycle would otherwise sit in Done for months.
-            if task.deadline and is_long_cycle(task.recurrence_rule) and last_on < today:
-                due_on, group = _local_date(task.deadline), "upcoming"
+            if task.deadline and is_long_cycle(task.recurrence_rule) and dates[0] < today:
+                due_on = _local_date(task.deadline)
+                group = "this_week" if due_on <= _end_of_week(today) else _ahead(due_on, today)
         else:
             due_on, missed = _due(task, today)
             group = _group(task, due_on, today)
-        item = BoardTaskRead(**task.model_dump(), due_on=due_on, missed=missed, last_done_on=last_on)
+        item = BoardTaskRead(**task.model_dump(), due_on=due_on, missed=missed, last_done_on=last_done_on)
         getattr(board, group).append(item)
-    for group in (board.today, board.this_week, board.upcoming, board.no_date):
+    for group in (board.today, board.this_week, board.next_30_days, board.later, board.no_date):
         group.sort(key=_open_order)
-    board.done.sort(key=lambda t: (t.last_done_on or date.min, done_at[t.id]), reverse=True)
+    board.done.sort(key=lambda t: (closed_on[t.id], closed_at[t.id]), reverse=True)
     return board

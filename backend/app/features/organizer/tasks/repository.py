@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.organizer.tags.tables import Tag, tasks_tags
 from app.features.organizer.tasks.tables import Task, TaskCompletion
-from app.features.organizer.tasks.schemas import TaskCreate, TaskUpdate, TaskFilters
+from app.features.organizer.tasks.schemas import CompletionStatus, TaskCreate, TaskUpdate, TaskFilters
 from app.shared.utils.timezone import local_naive_now, local_timezone
 from app.shared.utils.tags import normalize_tag_name
 
@@ -78,7 +78,11 @@ class TaskRepository:
         result = await self._session.execute(
             select(Task)
             .options(selectinload(Task.tags))
-            .where(Task.deleted_at.is_(None), Task.status == "DONE", Task.recurrence_rule.is_(None))
+            .where(
+                Task.deleted_at.is_(None),
+                Task.status.in_(["DONE", "CANCELLED"]),
+                Task.recurrence_rule.is_(None),
+            )
             .order_by(Task.completed_at.desc().nulls_last(), Task.id.desc())
             .limit(limit)
             .offset(offset)
@@ -171,6 +175,7 @@ class TaskRepository:
             select(TaskCompletion.task_id).where(
                 TaskCompletion.task_id.in_(task_ids),
                 TaskCompletion.occurrence_date == for_date,
+                TaskCompletion.status == "DONE",
             )
         )
         return set(result.scalars().all())
@@ -205,6 +210,18 @@ class TaskRepository:
             completions[task_id].append(occ_date)
         return completions
 
+    async def get_skipped_dates(self, task_ids: list[int]) -> dict[int, set[date]]:
+        if not task_ids:
+            return {}
+        result = await self._session.execute(
+            select(TaskCompletion.task_id, TaskCompletion.occurrence_date)
+            .where(TaskCompletion.task_id.in_(task_ids), TaskCompletion.status == "SKIPPED")
+        )
+        skipped: dict[int, set[date]] = {}
+        for task_id, occ_date in result.all():
+            skipped.setdefault(task_id, set()).add(occ_date)
+        return skipped
+
     async def get_last_completed_at(self, task_ids: list[int]) -> dict[int, datetime]:
         if not task_ids:
             return {}
@@ -234,6 +251,24 @@ class TaskRepository:
             .where(
                 Task.completed_at >= start,
                 Task.completed_at < end,
+                Task.status == "DONE",
+                Task.deleted_at.is_(None),
+            )
+        )
+        return list(result.scalars().all())
+
+    async def get_tasks_cancelled_on(self, for_date: date) -> list[Task]:
+        """One-off tasks marked "won't do" on that day."""
+        start = datetime.combine(for_date, time.min, tzinfo=local_timezone())
+        end = datetime.combine(for_date + timedelta(days=1), time.min, tzinfo=local_timezone())
+        result = await self._session.execute(
+            select(Task)
+            .options(selectinload(Task.tags))
+            .where(
+                Task.completed_at >= start,
+                Task.completed_at < end,
+                Task.status == "CANCELLED",
+                Task.recurrence_rule.is_(None),
                 Task.deleted_at.is_(None),
             )
         )
@@ -253,7 +288,10 @@ class TaskRepository:
         completion: TaskCompletion,
         occurrence_date: date | None,
         completed_on: date | None,
+        status: CompletionStatus | None = None,
     ) -> TaskCompletion:
+        if status is not None:
+            completion.status = status
         if occurrence_date is not None:
             completion.occurrence_date = occurrence_date
         if completed_on is not None:
@@ -267,9 +305,10 @@ class TaskRepository:
         await self._session.commit()
 
     async def complete_occurrence(
-        self, task_id: int, occurrence_date: date, completed_on: date | None = None
+        self, task_id: int, occurrence_date: date, completed_on: date | None = None,
+        status: CompletionStatus = "DONE",
     ) -> TaskCompletion:
-        completion = TaskCompletion(task_id=task_id, occurrence_date=occurrence_date)
+        completion = TaskCompletion(task_id=task_id, occurrence_date=occurrence_date, status=status)
         if completed_on is not None:
             completion.completed_at = datetime.combine(completed_on, time(12, 0)).astimezone()
         self._session.add(completion)

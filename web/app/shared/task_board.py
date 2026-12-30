@@ -5,9 +5,10 @@ from datetime import date, timedelta
 _GROUPS = (
     ("today", "Today", True),
     ("this_week", "This week", True),
-    ("upcoming", "Upcoming", False),
+    ("next_30_days", "Next 30 days", False),
+    ("later", "Later", False),
     ("no_date", "No date", False),
-    ("done", "Done", False),
+    ("done", "Done & skipped", False),
 )
 
 
@@ -41,7 +42,7 @@ def repeats(rule: str | None) -> str:
 
 def open_tags(board: dict) -> list[str]:
     """The tags the tag filter offers: those of tasks that are still open."""
-    tags = {tag for key, _, _ in _GROUPS for task in board[key] if task["status"] != "DONE" for tag in task["tags"]}
+    tags = {tag for key, _, _ in _GROUPS for task in board[key] if task["status"] not in ("DONE", "CANCELLED") for tag in task["tags"]}
     return sorted(tags, key=str.lower)
 
 
@@ -86,13 +87,21 @@ def _edge(task: dict) -> str | None:
     return {"HIGH": "bg-[#BA7517]", "MEDIUM": "bg-[#378ADD]"}.get(task.get("priority"))
 
 
+def _skipped(task: dict) -> str | None:
+    """The label of a row closed without being done."""
+    if task.get("status") == "CANCELLED":
+        return "Won't do"
+    return "Skipped" if task.get("is_skipped_in_cycle") else None
+
+
 def _row(task: dict, today: date) -> dict:
     """The task itself (the edit form reads it) and, apart, what only the row needs."""
     last_done = task.get("last_done_on")
     place_time = [task.get("context"), f"{task['estimate_minutes']} min" if task.get("estimate_minutes") else None]
     return {
         "task": task,
-        "done": task.get("status") == "DONE" or bool(task.get("is_done_in_cycle")),
+        "done": task.get("status") in ("DONE", "CANCELLED") or bool(task.get("is_done_in_cycle")),
+        "skipped": _skipped(task),
         "day": day_label(task, today),
         "cadence": cadence(task.get("recurrence_rule")),
         "repeats": repeats(task.get("recurrence_rule")),

@@ -1,4 +1,8 @@
+from datetime import timedelta
+
 import httpx
+
+from app.shared.timezone import local_today
 
 def _task(id=1, title="Buy milk", status="TODO", priority="LOW", urgency="NORMAL",
           deadline=None, tags=None, recurrence_rule=None, created_at=None, completed_at=None,
@@ -60,6 +64,20 @@ def _fake_get(tasks=None, history=None, pause_history=None, overload_status=None
         return []
 
     return fake_get
+
+
+class TestSkips:
+    def test_skips_are_not_done_and_not_expected(self, client, mock_api):
+        today = local_today()
+        tasks = [_task(id=1, title="Water plants", recurrence_rule="FREQ=WEEKLY")]
+        history = [_completion(1, (today - timedelta(weeks=w)).isoformat()) for w in (1, 2, 3)]
+        history.append({**_completion(1, today.isoformat()), "status": "SKIPPED"})
+        mock_api["get"].side_effect = _fake_get(tasks=tasks, history=history)
+
+        text = client.get("/tasks/insights").text
+
+        assert "100%" in text
+        assert "1 skipped" in text
 
 
 class TestHabitStats:
@@ -193,8 +211,8 @@ class TestPauseHistory:
 class TestTimeToComplete:
     def test_buckets_by_created_to_completed_delta(self, client, mock_api):
         tasks = [
-            _task(id=1, created_at="2026-08-01T00:00:00+00:00", completed_at="2026-08-01T00:30:00+00:00"),
-            _task(id=2, created_at="2026-08-01T00:00:00+00:00", completed_at="2026-08-10T00:00:00+00:00"),
+            _task(id=1, status="DONE", created_at="2026-08-01T00:00:00+00:00", completed_at="2026-08-01T00:30:00+00:00"),
+            _task(id=2, status="DONE", created_at="2026-08-01T00:00:00+00:00", completed_at="2026-08-10T00:00:00+00:00"),
         ]
         mock_api["get"].side_effect = _fake_get(tasks=tasks)
 

@@ -526,7 +526,7 @@ class TestCompletedOneOffs:
 
         query = session.execute.await_args.args[0]
         sql = str(query)
-        assert "tasks.status = " in sql
+        assert "tasks.status IN " in sql
         assert "tasks.recurrence_rule IS NULL" in sql
         assert "tasks.deleted_at IS NULL" in sql
         assert "ORDER BY organizer.tasks.completed_at DESC NULLS LAST, organizer.tasks.id DESC" in sql

@@ -78,6 +78,13 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=29, text="Check off task 6", intent="task.complete"),
     IntentExample(id=30, text="I'm done with task 9", intent="task.complete"),
 
+    # --- task.skip ---
+    IntentExample(id=423, text="Skip task 5 this week", intent="task.skip"),
+    IntentExample(id=424, text="I won't do task 12", intent="task.skip"),
+    IntentExample(id=425, text="Skip task 8, I was travelling", intent="task.skip"),
+    IntentExample(id=426, text="I didn't do task 3 and I'm not going to", intent="task.skip"),
+    IntentExample(id=427, text="Mark task 6 as skipped", intent="task.skip"),
+
     # --- task.delete ---
     IntentExample(id=31, text="Delete task 10", intent="task.delete"),
     IntentExample(id=32, text="Remove task 3 from my list", intent="task.delete"),

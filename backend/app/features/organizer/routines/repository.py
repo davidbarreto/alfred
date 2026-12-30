@@ -48,17 +48,16 @@ class RoutineRepository:
         )
         return list(result.scalars().all())
 
-    async def get_event_ids_by_routine(self, routine_ids: list[int]) -> dict[int, list[int]]:
+    async def get_events_by_routine(self, routine_ids: list[int]) -> dict[int, list[CalendarEvent]]:
+        """Attached events, with their skips and overrides (both loaded eagerly by the mapping)."""
         if not routine_ids:
             return {}
         result = await self._session.execute(
-            select(CalendarEvent.routine_id, CalendarEvent.id)
-            .where(CalendarEvent.routine_id.in_(routine_ids))
-            .order_by(CalendarEvent.id)
+            select(CalendarEvent).where(CalendarEvent.routine_id.in_(routine_ids)).order_by(CalendarEvent.id)
         )
-        mapping: dict[int, list[int]] = {}
-        for routine_id, event_id in result.all():
-            mapping.setdefault(routine_id, []).append(event_id)
+        mapping: dict[int, list[CalendarEvent]] = {}
+        for event in result.scalars().all():
+            mapping.setdefault(event.routine_id, []).append(event)
         return mapping
 
     async def create_routine(self, data: RoutineCreate) -> Routine:

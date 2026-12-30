@@ -21,6 +21,8 @@ Enum value sets are defined once (`TASK_CONTEXTS`, `EVENT_AVAILABILITIES`, `EVEN
 
 `routines/expansion.py` expands steps with pure functions; nothing is stored per occurrence.
 
+**Next date and finished** (`routines/occurrences.py`, derived on every read): `next_date` is the next day the routine happens (from its events, skips and moves included, or from its own rule). A routine is `finished` when it has events and none of them happens again, or its scheduled rule has run out (`last_date` says when). A routine with no events is not finished. Lists are ordered soonest first, then undated, then finished (most recent first). The portal hides finished routines behind "Show hidden" (`/routines?hidden=1`); they can still be attached to a new event, which brings them back.
+
 ## Skipping, moving and ending recurring events
 
 Alfred stores one master row with an RRULE and expands it in `CalendarEventService.get_events`.

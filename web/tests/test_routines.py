@@ -52,7 +52,7 @@ class TestRoutinesPage:
     def test_event_based_routine_with_steps_and_attached_events(self, client, mock_api):
         mock_api["get"].side_effect = _routes(
             [_routine(steps=[_step(), _step(2, "Leave", offset_minutes=-50, duration_minutes=20, context="out", location="Course", checklist_note_id=26)],
-                      event_ids=[7])],
+                      events=[{"id": 7, "title": "Evening class"}])],
             events=[{"id": 7, "title": "Evening class"}, {"id": 8, "title": "Dentist"}],
         )
 
@@ -78,9 +78,27 @@ class TestRoutinesPage:
         assert 'data-scheduled="true"' in text
         assert "Attach to an event" not in text
 
-    def test_attached_event_missing_from_the_upcoming_list_still_gets_a_label(self, client, mock_api):
-        mock_api["get"].side_effect = _routes([_routine(event_ids=[99])], events=[])
-        assert "Event #99" in client.get("/routines").text
+    def test_past_attached_event_shows_its_title(self, client, mock_api):
+        mock_api["get"].side_effect = _routes([_routine(events=[{"id": 99, "title": "School party"}])], events=[])
+        assert "School party" in client.get("/routines").text
+
+    def test_finished_routines_are_hidden_until_asked_for(self, client, mock_api):
+        mock_api["get"].side_effect = _routes([
+            _routine(1, "Dinner", next_date="2026-10-06"),
+            _routine(2, "Old party", finished=True, last_date="2026-09-05"),
+        ])
+
+        text = client.get("/routines").text
+        assert "Next: Tue 6 Oct 2026" in text and "Old party" not in text
+        assert "Show hidden (1)" in text and 'href="/routines?hidden=1"' in text
+
+        text = client.get("/routines?hidden=1").text
+        assert "Old party" in text and "Last: Sat 5 Sep 2026" in text and "Hide finished" in text
+
+    def test_all_finished_is_not_the_first_use_empty_state(self, client, mock_api):
+        mock_api["get"].side_effect = _routes([_routine(finished=True)])
+        text = client.get("/routines").text
+        assert "Every routine here is finished" in text and "No routines yet" not in text
 
     def test_paused_routine_offers_resume(self, client, mock_api):
         mock_api["get"].side_effect = _routes([_routine(active=False)])

@@ -108,10 +108,21 @@ class RoutineUpdate(BaseModel):
         return self
 
 
+class RoutineEventRef(BaseModel):
+    id: int
+    title: str
+
+    model_config = {"from_attributes": True}
+
+
 class RoutineRead(RoutineBase):
     id: int
     steps: list[RoutineStepRead] = []
     event_ids: list[int] = []
+    events: list[RoutineEventRef] = []
+    next_date: date | None = Field(default=None, description="Next day the routine happens")
+    last_date: date | None = Field(default=None, description="Last day it happened, set only when finished")
+    finished: bool = Field(default=False, description="Its events are all over, or its repeat rule has run out")
     created_at: datetime
     updated_at: datetime
 

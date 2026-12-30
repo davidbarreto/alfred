@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -42,11 +42,25 @@ def _scheduled(steps=None, **overrides):
     return _routine(steps=steps, recurrence_rule="FREQ=DAILY", starts_on=date(2026, 10, 1), **overrides)
 
 
+def _event(id=7, start=datetime(2026, 10, 10, 18, 0), rule=None, **overrides):
+    defaults = dict(
+        id=id, title=f"Event {id}", start_datetime=start, end_datetime=start + timedelta(hours=1), all_day=False,
+        recurrence_rule=rule, timezone=None, skips=[], overrides=[],
+    )
+    defaults.update(overrides)
+    return SimpleNamespace(**defaults)
+
+
+@pytest.fixture(autouse=True)
+def _frozen_now(monkeypatch):
+    monkeypatch.setattr("app.features.organizer.routines.service.local_naive_now", lambda: _NOW)
+
+
 @pytest.fixture
 def service():
     svc = RoutineService(session=AsyncMock())
     svc._repo = AsyncMock()
-    svc._repo.get_event_ids_by_routine.return_value = {}
+    svc._repo.get_events_by_routine.return_value = {}
     svc._repo.get_notes.return_value = {}
     svc._repo.note_exists.return_value = True
     svc._repo.position_taken.return_value = False
@@ -85,7 +99,7 @@ class TestGetRoutine:
 
     async def test_includes_attached_event_ids(self, service):
         service._repo.get_routine.return_value = _routine()
-        service._repo.get_event_ids_by_routine.return_value = {1: [7, 9]}
+        service._repo.get_events_by_routine.return_value = {1: [_event(7), _event(9)]}
         assert (await service.get_routine(1)).event_ids == [7, 9]
 
     async def test_unknown_routine_is_none(self, service):
@@ -94,9 +108,9 @@ class TestGetRoutine:
 
     async def test_list_attaches_event_ids_per_routine(self, service):
         service._repo.get_routines.return_value = [_routine(1), _routine(2)]
-        service._repo.get_event_ids_by_routine.return_value = {2: [4]}
+        service._repo.get_events_by_routine.return_value = {2: [_event(4)]}
         result = await service.get_routines()
-        assert [r.event_ids for r in result] == [[], [4]]
+        assert {r.id: r.event_ids for r in result} == {1: [], 2: [4]}
 
 
 class TestUpdateRoutine:
@@ -117,7 +131,7 @@ class TestUpdateRoutine:
 
     async def test_cannot_become_scheduled_while_attached_to_events(self, service):
         service._repo.get_routine.return_value = _routine()
-        service._repo.get_event_ids_by_routine.return_value = {1: [7]}
+        service._repo.get_events_by_routine.return_value = {1: [_event(7)]}
         with pytest.raises(RoutineValidationError, match="detach"):
             await service.update_routine(1, RoutineUpdate(recurrence_rule="FREQ=DAILY", starts_on=date(2026, 10, 1)))
 
@@ -273,7 +287,7 @@ class TestAttach:
     async def test_attaches_event_based_routine(self, service):
         service._repo.get_routine.return_value = _routine()
         service._repo.event_exists.return_value = True
-        service._repo.get_event_ids_by_routine.return_value = {1: [7]}
+        service._repo.get_events_by_routine.return_value = {1: [_event(7)]}
 
         result = await service.attach(1, 7)
 
@@ -304,3 +318,70 @@ class TestAttach:
     async def test_detach_unknown_event(self, service):
         service._repo.event_exists.return_value = False
         assert await service.detach(7) is False
+
+
+class TestTimingAndOrder:
+    async def _one(self, service, *events, routine=None):
+        service._repo.get_routines.return_value = [routine or _routine()]
+        service._repo.get_events_by_routine.return_value = {1: list(events)}
+        return (await service.get_routines())[0]
+
+    async def test_past_one_off_event_finishes_the_routine(self, service):
+        result = await self._one(service, _event(start=datetime(2026, 9, 5, 14, 0)))
+        assert (result.finished, result.next_date, result.last_date) == (True, None, date(2026, 9, 5))
+        assert [(e.id, e.title) for e in result.events] == [(7, "Event 7")]
+
+    async def test_future_event_gives_the_next_date(self, service):
+        result = await self._one(service, _event(start=datetime(2026, 10, 10, 18, 0)))
+        assert (result.finished, result.next_date) == (False, date(2026, 10, 10))
+
+    async def test_one_live_event_among_past_ones_keeps_it(self, service):
+        result = await self._one(service, _event(1, datetime(2026, 9, 5, 14, 0)), _event(2))
+        assert result.finished is False
+
+    async def test_routine_without_events_is_not_finished(self, service):
+        result = await self._one(service)
+        assert (result.finished, result.next_date) == (False, None)
+
+    async def test_all_day_event_counts_for_the_whole_day(self, service):
+        midnight = datetime(2026, 10, 1)
+        result = await self._one(service, _event(start=midnight, end_datetime=midnight, all_day=True))
+        assert result.finished is False
+
+    async def test_running_series_gives_its_next_occurrence(self, service):
+        result = await self._one(service, _event(start=datetime(2026, 9, 1, 18, 0), rule="FREQ=WEEKLY"))
+        assert (result.finished, result.next_date) == (False, date(2026, 10, 6))
+
+    async def test_skipped_occurrence_is_not_the_next_one(self, service):
+        event = _event(
+            start=datetime(2026, 9, 1, 18, 0), rule="FREQ=WEEKLY",
+            skips=[SimpleNamespace(occurrence_date=date(2026, 10, 6))],
+        )
+        assert (await self._one(service, event)).next_date == date(2026, 10, 13)
+
+    async def test_ended_series_finishes_the_routine(self, service):
+        event = _event(start=datetime(2026, 9, 1, 18, 0), rule="FREQ=WEEKLY;COUNT=3")
+        result = await self._one(service, event)
+        assert (result.finished, result.last_date) == (True, date(2026, 9, 15))
+
+    async def test_unreadable_rule_does_not_hide_the_routine(self, service):
+        assert (await self._one(service, _event(rule="FREQ=SOMETIMES"))).finished is False
+
+    async def test_scheduled_routine_with_a_spent_rule_is_finished(self, service):
+        routine = _routine(recurrence_rule="FREQ=DAILY;COUNT=2", starts_on=date(2026, 9, 1))
+        result = await self._one(service, routine=routine)
+        assert (result.finished, result.last_date) == (True, date(2026, 9, 2))
+
+    async def test_scheduled_routine_running_today_is_next_today(self, service):
+        result = await self._one(service, routine=_scheduled())
+        assert (result.finished, result.next_date) == (False, date(2026, 10, 1))
+
+    async def test_soonest_first_then_undated_then_finished(self, service):
+        service._repo.get_routines.return_value = [_routine(i) for i in range(1, 6)]
+        service._repo.get_events_by_routine.return_value = {
+            1: [_event(1, datetime(2026, 8, 1, 9, 0))],
+            3: [_event(3, datetime(2026, 11, 1, 9, 0))],
+            4: [_event(4, datetime(2026, 10, 2, 9, 0))],
+            5: [_event(5, datetime(2026, 9, 1, 9, 0))],
+        }
+        assert [r.id for r in await service.get_routines()] == [4, 3, 2, 5, 1]

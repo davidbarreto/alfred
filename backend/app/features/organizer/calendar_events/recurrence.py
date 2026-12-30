@@ -1,4 +1,5 @@
 import re
+from collections.abc import Collection, Sequence
 from datetime import date, datetime, time, timedelta, timezone as dt_timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -75,6 +76,42 @@ def expand_occurrences(
     for wall in rule.between(after, before, inc=True)[:_MAX_OCCURRENCES]:
         start_utc = wall.replace(tzinfo=zone).astimezone(dt_timezone.utc)
         spans.append((_local_from(wall, zone), (start_utc + duration).astimezone(local_timezone()).replace(tzinfo=None)))
+    return spans
+
+
+def _overlaps(start: datetime, end: datetime, range_start: datetime | None, range_end: datetime | None) -> bool:
+    return (range_end is None or start <= range_end) and (range_start is None or end >= range_start)
+
+
+def series_spans(
+    start_datetime: datetime,
+    end_datetime: datetime,
+    recurrence_rule: str,
+    range_start: datetime | None,
+    range_end: datetime | None,
+    event_timezone: str | None,
+    skipped: Collection[date],
+    overrides: Sequence,
+) -> list[tuple[datetime, datetime]]:
+    """The occurrences of a series as they really happen: skipped dates left out, moved ones where they are now.
+
+    `overrides` are objects with `occurrence_date`, `start_datetime` and `end_datetime`.
+    """
+    moved = {o.occurrence_date: o for o in overrides}
+    spans = [
+        (start, end)
+        for start, end in expand_occurrences(
+            start_datetime, end_datetime, recurrence_rule, range_start, range_end, event_timezone
+        )
+        if start.date() not in skipped and start.date() not in moved
+    ]
+    # A moved occurrence is listed by where it is now, which can fall in the range
+    # even when the series' own occurrence does not (and the other way around).
+    spans.extend(
+        (o.start_datetime, o.end_datetime)
+        for o in moved.values()
+        if o.occurrence_date not in skipped and _overlaps(o.start_datetime, o.end_datetime, range_start, range_end)
+    )
     return spans
 
 

@@ -11,10 +11,17 @@
       <h1 class="text-base font-semibold text-gray-900">Routines</h1>
       <p class="text-xs text-gray-400">Daily-life rhythm that reserves time. No done state, never a reminder.</p>
     </div>
+    <div class="flex items-center gap-2">
+    {% if finished_count %}
+    <a href="/routines{% if not show_hidden %}?hidden=1{% endif %}" class="btn btn-sm btn-ghost text-gray-500">
+      {{ 'Hide finished' if show_hidden else 'Show hidden (%d)' % finished_count }}
+    </a>
+    {% endif %}
     <button onclick="document.getElementById('new-routine').classList.toggle('hidden')"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#378ADD] text-xs font-medium text-white hover:bg-[#2f7bc4] transition-colors">
       <i class="ti ti-plus text-sm"></i>New routine
     </button>
+    </div>
   </div>
 
   <div id="new-routine" class="card bg-white hidden">
@@ -53,20 +60,25 @@
 
   {% if not available %}
   <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Routines are unavailable right now.</p></div></div>
+  {% elif not routines and finished_count %}
+  <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">Every routine here is finished. Use "Show hidden" to see them.</p></div></div>
   {% elif not routines %}
   <div class="card bg-white"><div class="card-body p-5"><p class="text-sm text-gray-400">No routines yet. A routine is a list of steps placed around an event (for example, dinner preparation before a class) or on a daily or weekly schedule.</p></div></div>
   {% endif %}
 
   <div class="space-y-4">
     {% for r in routines %}
-    <div class="card bg-white {% if not r.active %}opacity-60{% endif %}" id="routine-{{ r.id }}" data-scheduled="{{ 'true' if r.scheduled else 'false' }}">
+    <div class="card bg-white {% if not r.active or r.finished %}opacity-60{% endif %}" id="routine-{{ r.id }}" data-scheduled="{{ 'true' if r.scheduled else 'false' }}">
       <div class="card-body p-5 space-y-4">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <p class="text-sm font-semibold text-gray-900">{{ r.name }}
               <span class="ml-2 px-2 py-0.5 rounded-full text-xs font-normal bg-gray-100 text-gray-500">{{ 'scheduled' if r.scheduled else 'around events' }}</span>
               {% if not r.active %}<span class="ml-1 px-2 py-0.5 rounded-full text-xs font-normal bg-gray-100 text-gray-500">paused</span>{% endif %}
+              {% if r.finished %}<span class="ml-1 px-2 py-0.5 rounded-full text-xs font-normal bg-gray-100 text-gray-500">finished</span>{% endif %}
             </p>
+            {% if r.next_label %}<p class="text-xs text-gray-500">Next: {{ r.next_label }}</p>{% endif %}
+            {% if r.last_label %}<p class="text-xs text-gray-500">Last: {{ r.last_label }}</p>{% endif %}
             {% if r.description %}<p class="text-xs text-gray-500">{{ r.description }}</p>{% endif %}
             {% if r.scheduled %}<p class="text-xs text-gray-400"><code>{{ r.recurrence_rule }}</code> from {{ r.starts_on }}</p>{% endif %}
           </div>

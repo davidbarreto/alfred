@@ -2325,7 +2325,7 @@ COMMAND_DEFINITIONS = {
             "arg_keys": ["name"],
         },
         "list": {
-            "description": "List routines with their steps and attached event ids",
+            "description": "List routines, next one first, with their steps, events, next_date and finished (all its events are over)",
             "aliases": ["/routinelist", "/routines"],
             "flags": {"--active": "active"},
         },

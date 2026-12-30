@@ -1,14 +1,18 @@
 import logging
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.organizer.routines.expansion import parse_recurrence
+from app.features.organizer.routines.occurrences import Timing, events_timing, schedule_timing
 from app.features.organizer.routines.repository import RoutineRepository
 from app.features.organizer.routines.schemas import (
     ChecklistNote,
     RoutineCreate,
     RoutineDetail,
+    RoutineEventRef,
     RoutineRead,
     RoutineStepBase,
     RoutineStepCreate,
@@ -18,6 +22,7 @@ from app.features.organizer.routines.schemas import (
     RoutineUpdate,
 )
 from app.features.organizer.routines.tables import Routine, RoutineStep
+from app.shared.utils.timezone import local_naive_now
 
 logger = logging.getLogger(__name__)
 
@@ -57,15 +62,21 @@ class RoutineService:
         self._repo = RoutineRepository(session)
 
     async def get_routines(self, active: bool | None = None) -> list[RoutineRead]:
+        """Soonest first, then those with no date (by name), then finished ones (most recently finished first)."""
         routines = await self._repo.get_routines(active)
-        event_ids = await self._repo.get_event_ids_by_routine([r.id for r in routines])
-        return [self._read(r, event_ids.get(r.id, [])) for r in routines]
+        events = await self._repo.get_events_by_routine([r.id for r in routines])
+        now = local_naive_now()
+        timed = [(r, self._timing(r, events.get(r.id, []), now)) for r in routines]
+        upcoming = sorted((p for p in timed if p[1].next_at is not None), key=lambda p: p[1].next_at)
+        undated = [p for p in timed if p[1].next_at is None and not p[1].finished]
+        finished = sorted((p for p in timed if p[1].finished), key=lambda p: p[1].last_at or datetime.min, reverse=True)
+        return [self._read(r, events.get(r.id, []), timing) for r, timing in (*upcoming, *undated, *finished)]
 
     async def get_routine(self, routine_id: int) -> RoutineDetail | None:
         routine = await self._repo.get_routine(routine_id)
         if routine is None:
             return None
-        event_ids = await self._repo.get_event_ids_by_routine([routine_id])
+        events = await self._repo.get_events_by_routine([routine_id])
         notes = await self._repo.get_notes([s.checklist_note_id for s in routine.steps if s.checklist_note_id])
         steps = [
             RoutineStepDetail(
@@ -78,7 +89,7 @@ class RoutineService:
             )
             for step in routine.steps
         ]
-        base = self._read(routine, event_ids.get(routine_id, []))
+        base = self._read(routine, events.get(routine_id, []))
         return RoutineDetail(**{**base.model_dump(), "steps": steps})
 
     async def get_routines_by_ids(self, routine_ids: list[int]) -> list[RoutineRead]:
@@ -111,12 +122,12 @@ class RoutineService:
         if (rule is None) != (starts_on is None):
             raise RoutineValidationError("recurrence_rule and starts_on must be set together (or both cleared)")
         _validate_rule(rule, starts_on)
-        event_ids = (await self._repo.get_event_ids_by_routine([routine_id])).get(routine_id, [])
+        events = (await self._repo.get_events_by_routine([routine_id])).get(routine_id, [])
         if (rule is not None) != _is_scheduled(routine):
-            self._check_kind_change(routine, scheduled=rule is not None, event_ids=event_ids)
+            self._check_kind_change(routine, scheduled=rule is not None, event_ids=[e.id for e in events])
         updated = await self._repo.update_routine(routine_id, data)
         logger.info("Routine updated: id=%d fields=%s", routine_id, list(changes.keys()))
-        return self._read(updated, event_ids)
+        return self._read(updated, events)
 
     async def delete_routine(self, routine_id: int) -> bool:
         if await self._repo.get_routine(routine_id) is None:
@@ -188,8 +199,8 @@ class RoutineService:
             raise RoutineValidationError(f"Event {event_id} not found")
         await self._repo.set_event_routine(event_id, routine_id)
         logger.info("Routine attached: routine_id=%d event_id=%d", routine_id, event_id)
-        event_ids = (await self._repo.get_event_ids_by_routine([routine_id])).get(routine_id, [])
-        return self._read(routine, event_ids)
+        events = (await self._repo.get_events_by_routine([routine_id])).get(routine_id, [])
+        return self._read(routine, events)
 
     async def detach(self, event_id: int) -> bool:
         if not await self._repo.event_exists(event_id):
@@ -198,9 +209,20 @@ class RoutineService:
         logger.info("Routine detached: event_id=%d", event_id)
         return True
 
-    def _read(self, routine: Routine, event_ids: list[int]) -> RoutineRead:
+    @staticmethod
+    def _timing(routine: Routine, events: Sequence[Any], now: datetime) -> Timing:
+        return schedule_timing(routine, now) if _is_scheduled(routine) else events_timing(events, now)
+
+    def _read(self, routine: Routine, events: Sequence[Any], timing: Timing | None = None) -> RoutineRead:
+        timing = timing or self._timing(routine, events, local_naive_now())
         base = RoutineRead.model_validate(routine)
-        return base.model_copy(update={"event_ids": event_ids})
+        return base.model_copy(update={
+            "event_ids": [e.id for e in events],
+            "events": [RoutineEventRef.model_validate(e) for e in events],
+            "next_date": timing.next_at.date() if timing.next_at else None,
+            "last_date": timing.last_at.date() if timing.last_at else None,
+            "finished": timing.finished,
+        })
 
     @staticmethod
     def _merge_step(step: RoutineStep, changes: dict[str, Any]) -> dict[str, Any]:

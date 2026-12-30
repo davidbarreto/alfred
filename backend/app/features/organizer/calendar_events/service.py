@@ -17,7 +17,12 @@ from app.features.organizer.calendar_events.schemas import (
     EventRead,
 )
 from app.features.organizer.calendar_events.repository import CalendarEventRepository
-from app.features.organizer.calendar_events.recurrence import end_rule_before, expand_occurrences, occurrence_instance_id
+from app.features.organizer.calendar_events.recurrence import (
+    end_rule_before,
+    expand_occurrences,
+    occurrence_instance_id,
+    series_spans,
+)
 from app.features.location.places.service import PlaceService
 from app.features.organizer.everyday_places.service import EverydayPlaceService
 
@@ -97,10 +102,6 @@ def _require_occurrence(event: Any, day: date) -> None:
     _occurrence_span(event, day)
 
 
-def _overlaps(start: datetime, end: datetime, range_start: datetime | None, range_end: datetime | None) -> bool:
-    return (range_end is None or start <= range_end) and (range_start is None or end >= range_start)
-
-
 class CalendarEventService:
 
     def __init__(self, provider: StorageProvider | None, session: AsyncSession) -> None:
@@ -165,13 +166,15 @@ class CalendarEventService:
                 occurrences.append(event_read)
                 continue
             try:
-                spans = expand_occurrences(
+                spans = series_spans(
                     event_read.start_datetime,
                     event_read.end_datetime,
                     event_read.recurrence_rule,
                     filters.start_from,
                     filters.start_to,
                     event_read.timezone,
+                    set(event_read.skips),
+                    event_read.overrides,
                 )
             except (ValueError, OverflowError) as exc:
                 logger.warning(
@@ -180,20 +183,8 @@ class CalendarEventService:
                 )
                 occurrences.append(event_read)
                 continue
-            skipped = set(event_read.skips)
-            moved = {o.occurrence_date: o for o in event_read.overrides}
             occurrences.extend(
-                event_read.model_copy(update={"start_datetime": s, "end_datetime": e})
-                for s, e in spans
-                if s.date() not in skipped and s.date() not in moved
-            )
-            # A moved occurrence is listed by where it is now, which can fall in the range
-            # even when the series' own occurrence does not (and the other way around).
-            occurrences.extend(
-                event_read.model_copy(update={"start_datetime": o.start_datetime, "end_datetime": o.end_datetime})
-                for o in moved.values()
-                if o.occurrence_date not in skipped
-                and _overlaps(o.start_datetime, o.end_datetime, filters.start_from, filters.start_to)
+                event_read.model_copy(update={"start_datetime": start, "end_datetime": end}) for start, end in spans
             )
         occurrences.sort(key=lambda e: e.start_datetime)
         return occurrences

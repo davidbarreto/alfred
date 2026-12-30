@@ -1,4 +1,6 @@
 
+from datetime import date
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
@@ -34,18 +36,23 @@ def _timing_label(step: dict) -> str:
     return f"{_clock(step.get('window_start'))}–{_clock(step.get('window_end'))}"
 
 
-def _describe(routine: dict, event_titles: dict[int, str]) -> dict:
+def _day(value: str | None) -> str:
+    return date.fromisoformat(value).strftime("%a %-d %b %Y") if value else ""
+
+
+def _describe(routine: dict) -> dict:
     steps = [{**s, "timing_label": _timing_label(s)} for s in routine.get("steps", [])]
     return {
         **routine,
         "scheduled": bool(routine.get("recurrence_rule")),
         "steps": steps,
-        "events": [{"id": i, "title": event_titles.get(i, f"Event #{i}")} for i in routine.get("event_ids", [])],
+        "next_label": _day(routine.get("next_date")),
+        "last_label": _day(routine.get("last_date")),
     }
 
 
 @router.get("", response_class=HTMLResponse)
-async def routines_page(request: Request):
+async def routines_page(request: Request, hidden: bool = False):
     routines = await safe_get("/organizer/routines")
     upcoming = await safe_get(
         "/organizer/calendar-events",
@@ -56,9 +63,12 @@ async def routines_page(request: Request):
     event_titles: dict[int, str] = {}
     for event in upcoming:
         event_titles.setdefault(event["id"], event["title"])
+    described = [_describe(r) for r in (routines or [])]
     return templates.TemplateResponse(request, "routines.html", {
         "available": routines is not None,
-        "routines": [_describe(r, event_titles) for r in (routines or [])],
+        "routines": [r for r in described if hidden or not r.get("finished")],
+        "finished_count": sum(1 for r in described if r.get("finished")),
+        "show_hidden": hidden,
         "event_options": list(event_titles.items()),
         "note_options": [(n["id"], n["title"]) for n in notes],
         "contexts": _CONTEXTS,

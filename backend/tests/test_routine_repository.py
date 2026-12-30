@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -43,14 +44,14 @@ class TestQueries:
         assert "routines.active IS true" in sql
         assert "routines.recurrence_rule IS NOT NULL" in sql
 
-    async def test_event_ids_grouped_by_routine(self):
-        session = _session(rows=[(1, 7), (1, 9), (2, 4)])
-        result = await RoutineRepository(session).get_event_ids_by_routine([1, 2])
-        assert result == {1: [7, 9], 2: [4]}
+    async def test_events_grouped_by_routine(self):
+        events = [SimpleNamespace(id=i, routine_id=r) for r, i in ((1, 7), (1, 9), (2, 4))]
+        result = await RoutineRepository(_session(rows=events)).get_events_by_routine([1, 2])
+        assert {key: [e.id for e in value] for key, value in result.items()} == {1: [7, 9], 2: [4]}
 
-    async def test_event_ids_with_no_routines_skips_the_query(self):
+    async def test_events_with_no_routines_skips_the_query(self):
         session = _session()
-        assert await RoutineRepository(session).get_event_ids_by_routine([]) == {}
+        assert await RoutineRepository(session).get_events_by_routine([]) == {}
         session.execute.assert_not_called()
 
     async def test_routines_by_ids_with_no_ids_skips_the_query(self):

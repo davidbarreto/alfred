@@ -30,6 +30,21 @@ def cadence(rule: str | None) -> str | None:
     return "recurring"
 
 
+def repeats(rule: str | None) -> str:
+    """The value of the Repeats filter a task falls under."""
+    if not rule:
+        return "one-off"
+    if "FREQ=DAILY" in rule:
+        return "daily"
+    return "weekly" if "FREQ=WEEKLY" in rule else "monthly"
+
+
+def open_tags(board: dict) -> list[str]:
+    """The tags the tag filter offers: those of tasks that are still open."""
+    tags = {tag for key, _, _ in _GROUPS for task in board[key] if task["status"] != "DONE" for tag in task["tags"]}
+    return sorted(tags, key=str.lower)
+
+
 def short_day(value: date, today: date) -> str:
     text = f"{value.day} {value:%b}"
     return text if value.year == today.year else f"{text} {value.year}"
@@ -80,6 +95,7 @@ def _row(task: dict, today: date) -> dict:
         "done": task.get("status") == "DONE" or bool(task.get("is_done_in_cycle")),
         "day": day_label(task, today),
         "cadence": cadence(task.get("recurrence_rule")),
+        "repeats": repeats(task.get("recurrence_rule")),
         "place_time": " · ".join(p for p in place_time if p),
         "edge": _edge(task),
         "last_done": short_day(date.fromisoformat(last_done), today) if last_done else None,

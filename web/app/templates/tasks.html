@@ -3,6 +3,7 @@
 {% block title %}Tasks{% endblock %}
 
 {% block content %}
+{% set contexts = ["computer", "phone", "home", "out", "anywhere"] %}
 <div class="page space-y-4">
   <div class="page-head">
     <h1 class="text-base font-semibold text-gray-900">Tasks</h1>
@@ -24,6 +25,40 @@
 
   <div id="overload-banner" hx-get="/overload/banner" hx-trigger="load, catchup-applied from:body" hx-swap="innerHTML"></div>
   <div id="catchup-panel"></div>
+
+  <div id="task-filters" class="filter-bar">
+    <label class="filter-wide sm:flex-1">
+      <span class="sr-only">Search</span>
+      <input type="search" data-filter="text" autocomplete="off" placeholder="Search tasks…"
+             class="input input-sm input-bordered w-full">
+    </label>
+    <label>
+      <span class="sr-only">Where</span>
+      <select data-filter="where" class="select select-sm select-bordered w-full">
+        <option value="">Where: any</option>
+        {% for c in contexts %}
+        <option value="{{ c }}">{{ c | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span class="sr-only">Repeats</span>
+      <select data-filter="repeats" class="select select-sm select-bordered w-full">
+        <option value="">Repeats: any</option>
+        <option value="recurring">Any recurring</option>
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly or longer</option>
+        <option value="one-off">One-off</option>
+      </select>
+    </label>
+    <label class="filter-wide sm:w-56">
+      <span class="sr-only">Tags</span>
+      <input data-filter="tags" placeholder="Any tag" data-tag-input data-known-only
+             data-known='{{ open_tags | tojson }}'>
+    </label>
+    <button type="button" data-filter-clear class="justify-self-start text-xs text-[#378ADD] hover:underline sm:self-center" hidden>Clear</button>
+  </div>
 
   <!-- Task list -->
   <div id="task-list">
@@ -94,7 +129,7 @@
           <label class="text-xs text-gray-500 mb-1 block">Where</label>
           <select name="context" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full focus:outline-none focus:ring-1 focus:ring-[#378ADD]">
             <option value="">Not set</option>
-            {% for c in ["computer", "phone", "home", "out", "anywhere"] %}
+            {% for c in contexts %}
             <option value="{{ c }}">{{ c | capitalize }}</option>
             {% endfor %}
           </select>
@@ -186,7 +221,10 @@
   <form method="dialog" class="modal-backdrop"><button>close</button></form>
 </dialog>
 
+<script src="/static/js/task-filters.js"></script>
 <script>
+const _taskFilters = TaskFilters.bind(document.getElementById('task-filters'), document.getElementById('task-list'));
+
 let _doneOnTaskId = null;
 function openDoneOnDate(taskId, recurring) {
   _doneOnTaskId = taskId;
@@ -245,6 +283,7 @@ function swapTaskList(html) {
   list.innerHTML = html;
   htmx.process(list);
   _restoreTaskList(state);
+  _taskFilters.refresh();
 }
 
 const _taskList = document.getElementById('task-list');
@@ -256,7 +295,10 @@ _taskList.addEventListener('click', e => {
 });
 let _swapState = null;
 _taskList.addEventListener('htmx:beforeSwap', () => { _swapState = _taskListState(); });
-_taskList.addEventListener('htmx:afterSwap', () => { if (_swapState) _restoreTaskList(_swapState); });
+_taskList.addEventListener('htmx:afterSwap', () => {
+  if (_swapState) _restoreTaskList(_swapState);
+  _taskFilters.refresh();
+});
 
 let _toastTimer = null;
 function showTaskToast(message, undoId) {

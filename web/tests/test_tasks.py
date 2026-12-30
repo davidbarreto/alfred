@@ -53,7 +53,7 @@ class TestBoardPage:
         groups = [chunk.split("</summary>")[0] for chunk in text.split("<details data-group=")[1:]]
         assert [g.split('"')[1] for g in groups] == ["today", "this_week", "upcoming", "no_date", "done"]
         assert ["open" in g.split(">")[0] for g in groups] == [True, True, False, False, False]
-        assert '<span class="font-normal text-gray-400">2</span>' in groups[0]
+        assert '<span class="font-normal text-gray-400" data-group-count>2</span>' in groups[0]
         assert text.index("Pay rent") < text.index("Gym") < text.index("Renew passport") < text.index("Read book")
 
     def test_empty_groups_are_left_out_but_done_keeps_its_link(self, client, mock_api):
@@ -74,6 +74,29 @@ class TestBoardPage:
         mock_api["get"].side_effect = _backend(_board(today=[_task(1, "Pay rent")]))
 
         assert "Pay rent" in client.get("/tasks/?filter=habits").text
+
+    def test_has_the_filter_bar_and_its_script(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(1, "Pay rent")]))
+
+        text = client.get("/tasks/").text
+
+        for name in ("text", "where", "repeats", "tags"):
+            assert f'data-filter="{name}"' in text
+        assert "data-filter-clear" in text
+        assert 'src="/static/js/task-filters.js"' in text
+
+    def test_tag_filter_offers_only_tags_of_open_tasks(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(
+            today=[_task(1, tags=["Work", "errand"])],
+            done=[_task(2, status="DONE", tags=["finished"]),
+                  _task(3, recurrence_rule="FREQ=DAILY", is_done_in_cycle=True, tags=["habit"])],
+        ), tags=["finished", "cancelled-only"])
+
+        text = client.get("/tasks/").text
+
+        offered = '["errand", "habit", "Work"]'
+        assert f"data-open-tags='{offered}'" in text
+        assert f"data-known-only\n             data-known='{offered}'" in text
 
     def test_backend_failure_is_shown(self, client, mock_api):
         mock_api["get"].side_effect = httpx.ConnectError("down")
@@ -185,6 +208,28 @@ class TestRow:
 
         assert text.count('hx-target="#task-list"') == sum(
             text.count(f"hx-{verb}=") for verb in ("post", "patch", "delete"))
+
+
+class TestRowFilterData:
+    def test_row_says_what_the_filters_match_on(self, client, mock_api):
+        mock_api["get"].side_effect = _backend(_board(today=[
+            _task(1, 'Fix "that" <door>', context="home", tags=["house"]),
+        ]))
+
+        row = client.get("/tasks/").text.split("data-task-row")[1].split(">\n")[0]
+
+        assert 'data-title="Fix &#34;that&#34; &lt;door&gt;"' in row
+        assert 'data-where="home"' in row
+        assert """data-tags='["house"]'""" in row
+
+    @pytest.mark.parametrize("rule,kind", [
+        (None, "one-off"), ("FREQ=DAILY", "daily"), ("FREQ=WEEKLY;BYDAY=MO", "weekly"),
+        ("FREQ=WEEKLY;INTERVAL=2", "weekly"), ("FREQ=MONTHLY", "monthly"), ("FREQ=YEARLY", "monthly"),
+    ])
+    def test_repeats_kind(self, client, mock_api, rule, kind):
+        mock_api["get"].side_effect = _backend(_board(today=[_task(recurrence_rule=rule)]))
+
+        assert f'data-repeats="{kind}"' in client.get("/tasks/").text
 
 
 class TestDayLabel:

@@ -13,11 +13,11 @@
 
     <!-- Stat cards -->
     <div class="stat-row mb-4">
-      <a href="/tasks/?filter=habits" class="card bg-white hover:shadow-sm transition-shadow"><div class="card-body p-4">
+      <a href="/tasks/?repeats=recurring" class="card bg-white hover:shadow-sm transition-shadow"><div class="card-body p-4">
         <p class="text-xs text-gray-400 uppercase tracking-wide">Active habits</p>
         <p class="text-2xl font-semibold text-gray-900 mt-1">{{ active_habits }}</p>
       </div></a>
-      <a href="/tasks/?filter=habits" class="card bg-white hover:shadow-sm transition-shadow"><div class="card-body p-4">
+      <a href="/tasks/?repeats=recurring" class="card bg-white hover:shadow-sm transition-shadow"><div class="card-body p-4">
         <p class="text-xs text-gray-400 uppercase tracking-wide">Done this week</p>
         <p class="text-2xl font-semibold text-[#378ADD] mt-1">{{ done_this_week }}</p>
       </div></a>
@@ -27,7 +27,7 @@
           {% if best_streak %}🔥 {{ best_streak }}{% else %}—{% endif %}
         </p>
       </div></a>
-      <a href="/tasks/?filter=habits" class="card bg-white hover:shadow-sm transition-shadow"><div class="card-body p-4">
+      <a href="/tasks/?repeats=recurring" class="card bg-white hover:shadow-sm transition-shadow"><div class="card-body p-4">
         <p class="text-xs text-gray-400 uppercase tracking-wide">Need attention</p>
         <p class="text-2xl font-semibold mt-1 {% if needs_attention %}text-[#E24B4A]{% else %}text-gray-900{% endif %}">
           {{ needs_attention }}
@@ -110,7 +110,7 @@
 
           <tr class="hover:bg-gray-50">
             <td class="px-4 py-2.5 font-medium text-gray-800">
-              <a href="/tasks/?filter=habits" class="hover:text-[#378ADD] transition-colors">{{ t.title }}</a>
+              <a href="/tasks/?repeats=recurring" class="hover:text-[#378ADD] transition-colors">{{ t.title }}</a>
             </td>
             <td class="px-4 py-2.5 text-gray-500 text-xs">{{ freq }}</td>
             <td class="px-4 py-2.5 text-center">
@@ -193,7 +193,7 @@
             {% for t in missed_habits %}
             <tr class="hover:bg-gray-50">
               <td class="px-4 py-2.5 font-medium text-gray-800">
-                <a href="/tasks/?filter=habits" class="hover:text-[#378ADD] transition-colors">{{ t.title }}</a>
+                <a href="/tasks/?repeats=recurring" class="hover:text-[#378ADD] transition-colors">{{ t.title }}</a>
               </td>
               <td class="px-4 py-2.5 text-right text-[#E24B4A] text-xs">{{ t.missed_count }} missed</td>
             </tr>

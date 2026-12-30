@@ -1,7 +1,8 @@
 {% set task = row.task %}
 {% set tone_class = {"late": "text-[#E24B4A] font-medium", "soon": "text-[#BA7517]", "plain": "text-gray-400"} %}
 {% set action = "btn btn-xs btn-ghost border border-gray-200 gap-1 font-normal text-gray-600" %}
-<div class="relative" id="task-{{ task.id }}">
+<div class="relative" id="task-{{ task.id }}" data-task-row data-title="{{ task.title }}"
+     data-where="{{ task.context or '' }}" data-repeats="{{ row.repeats }}" data-tags='{{ task.tags | tojson }}'>
   {% if row.edge %}<span class="absolute inset-y-0 left-0 w-[3px] {{ row.edge }}"></span>{% endif %}
 
   <div data-task-head class="flex items-start sm:items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-gray-50">

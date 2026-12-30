@@ -8,7 +8,7 @@ from typing import Annotated, Optional
 
 import app.client as api
 from app.templates_config import templates
-from app.shared.task_board import board_groups
+from app.shared.task_board import board_groups, open_tags
 from app.shared.timezone import local_today
 
 router = APIRouter(prefix="/tasks")
@@ -21,10 +21,10 @@ async def _board_context() -> dict:
     try:
         board = await api.get("/organizer/tasks/board")
     except httpx.HTTPStatusError as e:
-        return {"groups": [], "api_error": f"API error {e.response.status_code}: {e.response.text[:200]}"}
+        return {"groups": [], "open_tags": [], "api_error": f"API error {e.response.status_code}: {e.response.text[:200]}"}
     except httpx.HTTPError as e:
-        return {"groups": [], "api_error": f"Cannot reach backend: {e}"}
-    return {"groups": board_groups(board, today), "api_error": None}
+        return {"groups": [], "open_tags": [], "api_error": f"Cannot reach backend: {e}"}
+    return {"groups": board_groups(board, today), "open_tags": open_tags(board), "api_error": None}
 
 
 async def _list_response(request: Request, toast: dict | None = None, headers: dict | None = None) -> HTMLResponse:

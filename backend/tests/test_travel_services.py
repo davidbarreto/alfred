@@ -587,3 +587,22 @@ class TestTagService:
     async def test_delete_unknown(self, tags):
         tags._repo.delete_tag.return_value = False
         assert await tags.delete_tag(1) is False
+
+
+async def test_linked_events_are_read_in_one_batch():
+    service = TripService.__new__(TripService)
+    service._calendar = AsyncMock()
+    service._calendar.get_events_by_ids.return_value = {4: "event"}
+    visits = [SimpleNamespace(calendar_event_id=i) for i in (4, None, 8)]
+
+    assert await service._linked_events(visits) == {4: "event"}
+    service._calendar.get_events_by_ids.assert_awaited_once_with([4, 8])
+    service._calendar.get_event.assert_not_awaited()
+
+
+async def test_no_linked_events_needs_no_query():
+    service = TripService.__new__(TripService)
+    service._calendar = AsyncMock()
+
+    assert await service._linked_events([SimpleNamespace(calendar_event_id=None)]) == {}
+    service._calendar.get_events_by_ids.assert_not_awaited()

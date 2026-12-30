@@ -13,7 +13,7 @@ from app.features.travel.settings_service import TravelSettingsService
 def service():
     svc = TravelSettingsService(AsyncMock())
     svc._settings = AsyncMock()
-    svc._settings.get_value.return_value = None
+    svc._settings.list_values.return_value = {}
     svc._trips = AsyncMock()
     svc._trips.snapshot_home_value.return_value = 2
     svc._places = AsyncMock()
@@ -80,7 +80,7 @@ class TestSnoozeOtherEvents:
         assert (await service.get()).snooze_other_events is False
         await service.update(TravelSettingsUpdate(snooze_other_events=True))
         service._settings.set_value.assert_awaited_once_with("travel.snooze_other_events", "1")
-        service._settings.get_value.side_effect = lambda key: "1" if key == "travel.snooze_other_events" else None
+        service._settings.list_values.return_value = {"travel.snooze_other_events": "1"}
         assert (await service.get()).snooze_other_events is True
 
 
@@ -96,7 +96,7 @@ class TestMovedConstants:
 
     @pytest.mark.asyncio
     async def test_rain_threshold_is_read_as_a_number_with_decimals(self, service):
-        service._settings.get_value.side_effect = lambda key: "2.5" if key == "travel.rain_mm" else None
+        service._settings.list_values.return_value = {"travel.rain_mm": "2.5"}
         assert (await service.get()).rain_mm == 2.5
 
     @pytest.mark.asyncio
@@ -107,7 +107,7 @@ class TestMovedConstants:
 
 
 def _stored(service, **values):
-    service._settings.get_value.side_effect = lambda key: {f"travel.{k}": v for k, v in values.items()}.get(key)
+    service._settings.list_values.return_value = {f"travel.{k}": v for k, v in values.items()}
 
 
 @freeze_time("2026-11-16 12:00:00")
@@ -137,3 +137,11 @@ class TestHomeSnapshot:
         service._settings.set_value.side_effect = lambda *a: order.append("save")
         await service.update(TravelSettingsUpdate(airport_buffer_min=150))
         assert order == ["snapshot", "save"]
+
+
+@pytest.mark.asyncio
+async def test_reads_every_setting_in_one_query(service):
+    await service.get()
+
+    service._settings.list_values.assert_awaited_once_with("travel.")
+    service._settings.get_value.assert_not_called()

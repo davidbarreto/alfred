@@ -45,6 +45,18 @@ def _orm_event(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**defaults)
 
 
+class TestGetEventsByIds:
+    async def test_returns_events_keyed_by_id_from_one_query(self):
+        service = CalendarEventService(provider=None, session=AsyncMock())
+        service._repo = AsyncMock()
+        service._repo.get_events_by_ids.return_value = [_orm_event(id=2), _orm_event(id=5)]
+
+        events = await service.get_events_by_ids([2, 5, 9])
+
+        service._repo.get_events_by_ids.assert_awaited_once_with([2, 5, 9])
+        assert {event_id: event.id for event_id, event in events.items()} == {2: 2, 5: 5}
+
+
 class TestSync:
     @pytest.fixture
     def mock_provider(self):

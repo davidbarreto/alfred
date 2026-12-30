@@ -157,6 +157,10 @@ class CalendarEventService:
             return None
         return EventRead.model_validate(event_orm)
 
+    async def get_events_by_ids(self, event_ids: list[int]) -> dict[int, EventRead]:
+        """The stored events with these ids, keyed by id; ids with no event are left out."""
+        return {e.id: EventRead.model_validate(e) for e in await self._repo.get_events_by_ids(event_ids)}
+
     async def get_events(self, filters: EventFilters) -> list[EventRead]:
         events_orm = await self._repo.get_events(filters)
         occurrences: list[EventRead] = []

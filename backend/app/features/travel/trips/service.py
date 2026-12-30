@@ -175,13 +175,8 @@ class TripService:
         return {(row.city_id, row.day): forecast_day(row, limits) for row in await self._weather_repo.get_weather(trip_id)}
 
     async def _linked_events(self, visits: list[VisitRead]) -> dict:
-        events = {}
-        for visit in visits:
-            if visit.calendar_event_id is not None:
-                event = await self._calendar.get_event(visit.calendar_event_id)
-                if event is not None:
-                    events[visit.calendar_event_id] = event
-        return events
+        ids = [v.calendar_event_id for v in visits if v.calendar_event_id is not None]
+        return await self._calendar.get_events_by_ids(ids) if ids else {}
 
     async def get_today(self, trip_id: int) -> TripToday | None:
         """The next step and today's visits; planned and missed visits of past days stay out (include_all_visits)."""

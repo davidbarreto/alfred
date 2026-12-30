@@ -190,7 +190,7 @@ class TestSettingsService:
     @pytest.fixture
     def service(self):
         svc = TravelSettingsService(AsyncMock())
-        svc._settings = SimpleNamespace(get_value=AsyncMock(return_value=None), set_value=AsyncMock())
+        svc._settings = SimpleNamespace(list_values=AsyncMock(return_value={}), set_value=AsyncMock())
         svc._places = SimpleNamespace(get_home=AsyncMock(return_value=None))
         return svc
 
@@ -201,7 +201,7 @@ class TestSettingsService:
         )
 
     async def test_reads_stored_values(self, service):
-        service._settings.get_value.side_effect = lambda key, default=None: {"travel.airport_buffer_min": "90"}.get(key)
+        service._settings.list_values.return_value = {"travel.airport_buffer_min": "90"}
         assert (await service.get()).airport_buffer_min == 90
 
     async def test_update_stores_only_the_given_fields(self, service):

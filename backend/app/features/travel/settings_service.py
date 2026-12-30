@@ -84,8 +84,9 @@ class TravelSettingsService:
 
     async def get(self) -> TravelSettingsRead:
         values: dict[str, int | str | bool | None] = {}
+        stored = await self._settings.list_values(_KEY_PREFIX)
         for field, default in DEFAULTS.items():
-            raw = await self._settings.get_value(_key(field))
+            raw = stored.get(_key(field))
             if isinstance(default, bool):
                 values[field] = raw == "1" if raw else default
             else:

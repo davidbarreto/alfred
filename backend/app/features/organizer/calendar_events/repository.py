@@ -34,6 +34,14 @@ class CalendarEventRepository:
         )
         return result.scalars().first()
 
+    async def get_events_by_ids(self, event_ids: list[int]) -> list[CalendarEvent]:
+        result = await self._session.execute(
+            select(CalendarEvent)
+            .options(selectinload(CalendarEvent.tags), selectinload(CalendarEvent.invitees))
+            .where(CalendarEvent.id.in_(event_ids))
+        )
+        return list(result.scalars().all())
+
     async def get_event_by_provider_id(self, provider_id: str) -> CalendarEvent | None:
         result = await self._session.execute(
             select(CalendarEvent)

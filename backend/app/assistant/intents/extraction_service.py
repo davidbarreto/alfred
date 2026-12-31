@@ -48,6 +48,22 @@ class GetTasksArgs(BaseModel):
     filter: str | None = Field(default=None)
 
 
+_ID_AS_SAID = "The number the user gave ('task five' -> 5). Omit if they gave none; never guess it."
+
+
+class ItemIdArgs(BaseModel):
+    id: int | None = Field(default=None, description=_ID_AS_SAID)
+
+
+class UpdateTaskArgs(ItemIdArgs):
+    title: str | None = Field(default=None, description="New title, only when renaming. Omit otherwise.")
+    priority: Literal["low", "medium", "high"] | None = Field(default=None)
+    status: Literal["todo", "doing", "done", "cancelled"] | None = Field(
+        default=None, description="New status, if stated ('in progress' -> 'doing'). Omit otherwise."
+    )
+    deadline: str | None = Field(default=None, description="New due date in ISO 8601 (YYYY-MM-DD), only if stated.")
+
+
 class CreateNoteArgs(BaseModel):
     title: str | None = Field(default=None)
     content: str | None = Field(default=None)
@@ -254,6 +270,12 @@ _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "task.add": CreateTaskArgs,
     "task.list": GetTasksArgs,
     "task.search": SearchTasksArgs,
+    "task.update": UpdateTaskArgs,
+    "task.complete": ItemIdArgs,
+    "task.skip": ItemIdArgs,
+    "task.delete": ItemIdArgs,
+    "note.delete": ItemIdArgs,
+    "event.delete": ItemIdArgs,
     "note.add": CreateNoteArgs,
     "event.add": CreateEventArgs,
     "event.list": GetCalendarArgs,
@@ -281,7 +303,7 @@ _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "contact.list": ContactListArgs,
 }
 
-_INTENTS_WITH_DATES = {"task.add", "event.add", "event.list", "finance.transaction_add", "weather.current", "reminder.set", "place.grade"}
+_INTENTS_WITH_DATES = {"task.add", "task.update", "event.add", "event.list", "finance.transaction_add", "weather.current", "reminder.set", "place.grade"}
 
 
 def get_schema_for_intent(intent: str) -> type[BaseModel] | None:

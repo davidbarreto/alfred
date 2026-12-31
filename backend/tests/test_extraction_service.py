@@ -306,3 +306,25 @@ class TestExtractArgsMetrics:
     async def test_start_without_series_fails_soft(self):
         result = await extract_args("metric.start", "start", llm_provider=_make_provider("{}"))
         assert result == {}
+
+
+class TestExtractArgsById:
+    @pytest.mark.parametrize(
+        "intent", ["task.complete", "task.skip", "task.delete", "note.delete", "event.delete"]
+    )
+    async def test_extracts_the_spoken_id(self, intent):
+        result = await extract_args(intent, "number 5", llm_provider=_make_provider('{"id": 5}'))
+        assert result == {"id": 5}
+
+    async def test_missing_id_is_omitted(self):
+        result = await extract_args("event.delete", "cancel the gym", llm_provider=_make_provider('{"id": null}'))
+        assert result == {}
+
+    async def test_task_update_keeps_only_the_stated_changes(self):
+        payload = json.dumps({"id": 7, "deadline": "2027-01-08", "title": None, "priority": None, "status": None})
+        provider = _make_provider(payload)
+
+        result = await extract_args("task.update", "Move task 7 to next Friday", llm_provider=provider)
+
+        assert result == {"id": 7, "deadline": "2027-01-08"}
+        assert "current date" in provider.complete.call_args[1]["system"].lower()

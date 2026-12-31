@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.assistant.commands.handlers._utils import require_int
 from app.features.organizer.interviews.processes.schemas import InterviewProcessFilters
 from app.features.organizer.interviews.processes.service import InterviewProcessService
 
@@ -22,7 +23,7 @@ async def handle_interview(command: str, arguments: dict[str, Any], service: Int
         return [r.model_dump(mode="json") for r in results]
 
     if command == "get":
-        process_id = int(arguments["id"])
+        process_id = require_int(arguments, "id")
         result = await service.get_process(process_id)
         if result is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Interview process {process_id} not found")

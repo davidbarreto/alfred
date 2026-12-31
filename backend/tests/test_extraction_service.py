@@ -37,7 +37,7 @@ class TestExtractArgs:
         assert result == {}
 
     async def test_logs_finish_reason_when_session_given(self):
-        payload = json.dumps({"title": "Buy milk", "due_date": None, "priority": None, "recurrence": None})
+        payload = json.dumps({"title": "Buy milk", "deadline": None, "priority": None, "recurrence": None})
         provider = MagicMock()
         provider.provider = "google"
         provider.model = "gemini-2.0-flash"
@@ -52,13 +52,10 @@ class TestExtractArgs:
         assert mock_log.call_args.kwargs["finish_reason"] == "MAX_TOKENS"
 
     async def test_task_add_returns_create_task_args(self):
-        payload = json.dumps({"title": "Buy milk", "due_date": "tomorrow", "priority": "high", "recurrence": None})
+        payload = json.dumps({"title": "Buy milk", "deadline": "tomorrow", "priority": "high", "recurrence": None})
         provider = _make_provider(payload)
         result = await extract_args("task.add", "Buy milk tomorrow, high priority", llm_provider=provider)
-        assert result == {
-            "title": "Buy milk", "due_date": "tomorrow", "priority": "high", "recurrence": None,
-            "estimate": None, "context": None, "available_from": None,
-        }
+        assert result == {"title": "Buy milk", "deadline": "tomorrow", "priority": "high"}
 
     async def test_task_add_extracts_planning_fields(self):
         payload = json.dumps({"title": "Buy flixbus tickets", "estimate": 10, "context": "phone"})
@@ -68,7 +65,7 @@ class TestExtractArgs:
         assert result["context"] == "phone"
 
     async def test_task_add_extracts_weekly_recurrence(self):
-        payload = json.dumps({"title": "Take out the trash", "due_date": None, "priority": None, "recurrence": "FREQ=WEEKLY"})
+        payload = json.dumps({"title": "Take out the trash", "deadline": None, "priority": None, "recurrence": "FREQ=WEEKLY"})
         provider = _make_provider(payload)
         result = await extract_args("task.add", "Create the task Take out the trash, once a week", llm_provider=provider)
         assert result["recurrence"] == "FREQ=WEEKLY"
@@ -105,12 +102,10 @@ class TestExtractArgs:
         system = provider.complete.call_args[1]["system"]
         assert "title" in system
 
-    async def test_optional_fields_default_to_none(self):
-        payload = json.dumps({"title": "Review PRs"})
-        provider = _make_provider(payload)
+    async def test_empty_optional_fields_are_omitted(self):
+        provider = _make_provider(json.dumps({"title": "Review PRs", "priority": None}))
         result = await extract_args("task.add", "Review PRs", llm_provider=provider)
-        assert result["due_date"] is None
-        assert result["priority"] is None
+        assert result == {"title": "Review PRs"}
 
     async def test_invalid_json_returns_empty_dict(self):
         provider = _make_provider("not valid json at all")
@@ -126,14 +121,14 @@ class TestExtractArgs:
         assert result == {}
 
     async def test_strips_json_markdown_fences(self):
-        raw = {"title": "Buy milk", "due_date": None, "priority": None}
+        raw = {"title": "Buy milk", "deadline": None, "priority": None}
         fenced = f"```json\n{json.dumps(raw)}\n```"
         provider = _make_provider(fenced)
         result = await extract_args("task.add", "Buy milk", llm_provider=provider)
         assert result["title"] == "Buy milk"
 
     async def test_strips_plain_markdown_fences(self):
-        raw = {"title": "Buy milk", "due_date": None, "priority": None}
+        raw = {"title": "Buy milk", "deadline": None, "priority": None}
         fenced = f"```\n{json.dumps(raw)}\n```"
         provider = _make_provider(fenced)
         result = await extract_args("task.add", "Buy milk", llm_provider=provider)
@@ -155,14 +150,14 @@ class TestExtractArgsEventAdd:
         assert result["start"] == "2026-06-22T15:00:00"
         assert result["end"] == "2026-06-22T16:00:00"
 
-    async def test_event_add_optional_fields_default_to_none(self):
+    async def test_event_add_empty_optional_fields_are_omitted(self):
         payload = json.dumps({"title": "Standup"})
         provider = _make_provider(payload)
         result = await extract_args("event.add", "Add standup tomorrow", llm_provider=provider)
-        assert result["start"] is None
-        assert result["end"] is None
-        assert result["additional_notes"] is None
-        assert result["recurrence"] is None
+        assert "start" not in result
+        assert "end" not in result
+        assert "additional_notes" not in result
+        assert "recurrence" not in result
 
     async def test_event_add_date_context_in_system_prompt(self):
         payload = json.dumps({"title": "Gym"})
@@ -205,14 +200,14 @@ class TestExtractArgsTransactionAdd:
         assert result["merchant"] == "Pingo Doce"
         assert result["date"] == "2026-06-28"
 
-    async def test_transaction_add_optional_fields_default_to_none(self):
+    async def test_transaction_add_empty_optional_fields_are_omitted(self):
         payload = json.dumps({"amount": "45"})
         provider = _make_provider(payload)
         result = await extract_args("finance.transaction_add", "spent 45 euros", llm_provider=provider)
-        assert result["merchant"] is None
-        assert result["description"] is None
-        assert result["date"] is None
-        assert result["account"] is None
+        assert "merchant" not in result
+        assert "description" not in result
+        assert "date" not in result
+        assert "account" not in result
 
     async def test_transaction_add_includes_date_context_in_system_prompt(self):
         payload = json.dumps({"amount": "10"})
@@ -290,12 +285,12 @@ class TestExtractArgsMetrics:
     async def test_start_extracts_series_and_tags(self):
         payload = json.dumps({"series": "commute-work", "tags": "bus", "note": None})
         result = await extract_args("metric.start", "Starting my commute to work by bus", llm_provider=_make_provider(payload))
-        assert result == {"series": "commute-work", "tags": "bus", "note": None}
+        assert result == {"series": "commute-work", "tags": "bus"}
 
     async def test_stop_without_series_and_with_ago(self):
         payload = json.dumps({"series": None, "ago": "5m"})
         result = await extract_args("metric.stop", "I arrived 5 minutes ago", llm_provider=_make_provider(payload))
-        assert result == {"series": None, "ago": "5m"}
+        assert result == {"ago": "5m"}
 
     async def test_log_accepts_bare_number_value(self):
         payload = json.dumps({"series": "sleep", "value": 7.5, "tags": None, "note": None})
@@ -306,7 +301,7 @@ class TestExtractArgsMetrics:
     async def test_log_plain_event_has_no_value(self):
         payload = json.dumps({"series": "coffee"})
         result = await extract_args("metric.log", "Record a coffee", llm_provider=_make_provider(payload))
-        assert result["value"] is None
+        assert "value" not in result
 
     async def test_start_without_series_fails_soft(self):
         result = await extract_args("metric.start", "start", llm_provider=_make_provider("{}"))

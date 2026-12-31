@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant.commands.handlers._utils import require_int
 from app.features.watcher.repository import get_alerts, get_watcher, get_watchers
 from app.features.watcher.schemas import AlertRead, WatcherRead
 
@@ -18,7 +19,7 @@ async def handle_watcher(command: str, arguments: dict[str, Any], session: Async
         return [WatcherRead.model_validate(w).model_dump(mode="json") for w in watchers]
 
     if command == "get":
-        watcher_id = int(arguments["id"])
+        watcher_id = require_int(arguments, "id")
         watcher = await get_watcher(session=session, watcher_id=watcher_id)
         if watcher is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Watcher {watcher_id} not found")

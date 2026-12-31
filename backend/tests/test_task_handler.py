@@ -50,7 +50,31 @@ class TestHandleTaskList:
         assert called_filters.tags is None
 
 
+class TestHandleTaskSpokenArgs:
+    async def test_add_accepts_lowercase_priority(self, mock_service):
+        mock_service.create_task = AsyncMock(return_value=MagicMock())
+
+        await handle_task("add", {"title": "Replace the filter", "priority": "low"}, mock_service)
+
+        assert mock_service.create_task.call_args.args[0].priority == "LOW"
+
+    @pytest.mark.parametrize("command", ["update", "complete", "skip", "cancel", "delete", "snooze"])
+    async def test_missing_id_is_a_bad_request(self, mock_service, command):
+        with pytest.raises(HTTPException) as exc_info:
+            await handle_task(command, {}, mock_service)
+
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.detail == "id is required"
+
+
 class TestHandleTaskUpdate:
+    async def test_update_uppercases_priority(self, mock_service):
+        mock_service.update_task = AsyncMock(return_value=MagicMock())
+
+        await handle_task("update", {"id": "1", "priority": "high"}, mock_service)
+
+        mock_service.update_task.assert_awaited_once_with(1, TaskUpdate(priority="HIGH"))
+
     async def test_update_urgency_field(self, mock_service):
         mock_service.update_task = AsyncMock(return_value=MagicMock())
 

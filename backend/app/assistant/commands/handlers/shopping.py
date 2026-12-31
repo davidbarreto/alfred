@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.assistant.commands.handlers._utils import require_int
 from app.features.organizer.shopping.errors import (
     ShoppingItemAlreadyPendingError,
     ShoppingProductBlockedError,
@@ -78,7 +79,7 @@ async def _dispatch(cmd_type: str, command: str, arguments: dict[str, Any], serv
             return {"deleted": True, "id": item.id}
 
         if command == "update":
-            item_id = int(arguments["id"])
+            item_id = require_int(arguments, "id")
             fields: dict[str, Any] = {}
             if "name" in arguments:
                 fields["name"] = arguments["name"]
@@ -140,7 +141,7 @@ async def _dispatch(cmd_type: str, command: str, arguments: dict[str, Any], serv
 
 async def _resolve_shopping_item(arguments: dict[str, Any], service: ShoppingService):
     if "id" in arguments and arguments["id"] is not None:
-        item = await service.get_item(int(arguments["id"]))
+        item = await service.get_item(require_int(arguments, "id"))
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Shopping item {arguments['id']} not found")
         return item
@@ -158,7 +159,7 @@ async def _resolve_shopping_item(arguments: dict[str, Any], service: ShoppingSer
 
 async def _resolve_wishlist_item(arguments: dict[str, Any], service: ShoppingService):
     if "id" in arguments and arguments["id"] is not None:
-        item = await service.get_wish(int(arguments["id"]))
+        item = await service.get_wish(require_int(arguments, "id"))
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Wishlist item {arguments['id']} not found")
         return item

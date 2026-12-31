@@ -86,7 +86,7 @@ async def resolve_via_shortlist(
         args = parsed.get("args") or {}
         schema_cls = get_schema_for_intent(intent)
         if schema_cls is not None:
-            args = schema_cls.model_validate(args).model_dump()
+            args = schema_cls.model_validate(args).model_dump(exclude_none=True)
 
         cmd_type, _, cmd_action = intent.partition(".")
         confidence = candidates_by_intent[intent].confidence

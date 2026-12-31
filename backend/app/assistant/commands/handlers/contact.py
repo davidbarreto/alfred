@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.assistant.commands.handlers._utils import require_int
 from app.features.organizer.contacts.schemas import ContactFilters
 from app.features.organizer.contacts.service import BIRTHDAY_PERIODS, ContactService, to_card
 from app.shared.utils.timezone import local_today
@@ -49,7 +50,7 @@ async def handle_contact(command: str, arguments: dict[str, Any], service: Conta
         return [c.model_dump(mode="json") for c in results]
 
     if command == "get":
-        contact_id = int(arguments["id"])
+        contact_id = require_int(arguments, "id")
         result = await service.get_contact(contact_id)
         if result is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Contact {contact_id} not found")

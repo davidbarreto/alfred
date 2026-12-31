@@ -4,7 +4,7 @@ from typing import Any, cast
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_tags
+from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_tags, require_int
 from app.features.core.embeddings.schemas import EmbeddingSearchRequest
 from app.features.core.embeddings.service import EmbeddingService
 from app.features.core.reminders.service import snooze_undated_escalation
@@ -73,7 +73,7 @@ async def handle_task(
         payload = build_model(
             TaskCreate,
             title=arguments.get("title", ""),
-            priority=arguments.get("priority", "LOW"),
+            priority=str(arguments.get("priority") or "LOW").upper(),
             deadline=parse_dt(arguments.get("deadline")),
             tags=parse_tags(arguments.get("tags")),
             recurrence_rule=arguments.get("recurrence"),
@@ -134,12 +134,12 @@ async def handle_task(
         return [r.model_dump(mode='json') for r in results]
 
     if command == "update":
-        task_id = int(arguments["id"])
+        task_id = require_int(arguments, "id")
         update_fields: dict[str, Any] = {}
         if "title" in arguments:
             update_fields["title"] = arguments["title"]
         if "priority" in arguments:
-            update_fields["priority"] = arguments["priority"]
+            update_fields["priority"] = str(arguments["priority"]).upper()
         if "deadline" in arguments:
             update_fields["deadline"] = parse_dt(arguments["deadline"])
         if "status" in arguments:
@@ -162,7 +162,7 @@ async def handle_task(
         return result.model_dump(mode='json')
 
     if command == "complete":
-        task_id = int(arguments["id"])
+        task_id = require_int(arguments, "id")
         occurrence_date = _parse_occurrence_date(arguments.get("occurrence_date"))
         try:
             result = await service.complete_task(task_id, occurrence_date)
@@ -175,7 +175,7 @@ async def handle_task(
         return result.model_dump(mode='json')
 
     if command == "skip":
-        task_id = int(arguments["id"])
+        task_id = require_int(arguments, "id")
         occurrence_date = _parse_occurrence_date(arguments.get("occurrence_date"))
         try:
             result = await service.skip_task(task_id, occurrence_date)
@@ -188,7 +188,7 @@ async def handle_task(
         return result.model_dump(mode='json')
 
     if command == "cancel":
-        task_id = int(arguments["id"])
+        task_id = require_int(arguments, "id")
         try:
             result = await service.cancel_task(task_id)
         except ValueError as exc:
@@ -198,12 +198,12 @@ async def handle_task(
         return result.model_dump(mode='json')
 
     if command == "delete":
-        task_id = int(arguments["id"])
+        task_id = require_int(arguments, "id")
         await service.delete_task(task_id)
         return {"deleted": True, "id": task_id}
 
     if command == "snooze":
-        task_id = int(arguments["id"])
+        task_id = require_int(arguments, "id")
         existing = await service.get_task(task_id)
         if existing is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Task {task_id} not found")

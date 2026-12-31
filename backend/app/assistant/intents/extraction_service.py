@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 class CreateTaskArgs(BaseModel):
     title: str
-    due_date: str | None = Field(default=None)
+    deadline: str | None = Field(default=None, description="Due date in ISO 8601 (YYYY-MM-DD), only if stated. Omit otherwise.")
     priority: Literal["low", "medium", "high"] | None = Field(default=None)
     recurrence: str | None = Field(
         default=None,
@@ -332,7 +332,7 @@ async def extract_args(
         if raw.startswith("```"):
             raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
         parsed = schema_cls.model_validate_json(raw)
-        result = parsed.model_dump()
+        result = parsed.model_dump(exclude_none=True)
         logger.debug("Extraction successful: intent=%s fields=%s", intent, list(result.keys()))
         return result
     except Exception as exc:

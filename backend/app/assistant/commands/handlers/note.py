@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import parse_tags
+from app.assistant.commands.handlers._utils import parse_tags, require_int
 from app.features.organizer.notes.schemas import NoteCreate, NoteFilters, NoteUpdate
 from app.features.organizer.notes.service import NoteService
 
@@ -52,7 +52,7 @@ async def handle_note(command: str, arguments: dict[str, Any], service: NoteServ
         return [r.model_dump(mode='json') for r in results]
 
     if command == "get":
-        note_id = int(arguments["id"])
+        note_id = require_int(arguments, "id")
         result = await service.get_note(note_id)
         if result is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Note {note_id} not found")
@@ -68,7 +68,7 @@ async def handle_note(command: str, arguments: dict[str, Any], service: NoteServ
         return [n.model_dump(mode='json') for n in filtered]
 
     if command == "update":
-        note_id = int(arguments["id"])
+        note_id = require_int(arguments, "id")
         update_fields: dict[str, Any] = {}
         if "title" in arguments:
             update_fields["title"] = arguments["title"]
@@ -82,7 +82,7 @@ async def handle_note(command: str, arguments: dict[str, Any], service: NoteServ
         return result.model_dump(mode='json')
 
     if command == "delete":
-        note_id = int(arguments["id"])
+        note_id = require_int(arguments, "id")
         await service.delete_note(note_id)
         return {"deleted": True, "id": note_id}
 

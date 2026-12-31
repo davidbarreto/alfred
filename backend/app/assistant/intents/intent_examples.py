@@ -51,6 +51,9 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=317, text="Add a task to buy flixbus tickets, 10 min, on the phone", intent="task.add"),
     IntentExample(id=318, text="Task: write the monthly report, about 2 hours, at the computer", intent="task.add"),
     IntentExample(id=319, text="Remind me to fix the shelf this weekend, 30 minutes, at home", intent="task.add"),
+    IntentExample(id=428, text="Create a task, replace the kitchen light bulb", intent="task.add"),
+    IntentExample(id=429, text="Create a low priority task, clean the air conditioner filter", intent="task.add"),
+    IntentExample(id=430, text="Add a high priority task to call the plumber", intent="task.add"),
 
     # --- task.list ---
     IntentExample(id=11, text="What are my pending tasks?", intent="task.list"),

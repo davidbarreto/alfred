@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_int, parse_tags
+from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_int, parse_tags, require_int
 from app.features.organizer.calendar_events.schemas import EventCreate, EventFilters, EventUpdate
 from app.features.organizer.calendar_events.service import CalendarEventService
 from app.shared.utils.timezone import local_naive_now, local_timezone, local_timezone_name
@@ -123,7 +123,7 @@ async def handle_event(command: str, arguments: dict[str, Any], service: Calenda
         }
 
     if command == "update":
-        event_id = int(arguments["id"])
+        event_id = require_int(arguments, "id")
         update_fields: dict[str, Any] = {}
         if "title" in arguments:
             update_fields["title"] = arguments["title"]
@@ -146,7 +146,7 @@ async def handle_event(command: str, arguments: dict[str, Any], service: Calenda
         return result.model_dump(mode='json')
 
     if command in ("skip", "unskip", "endseries"):
-        event_id = int(arguments["id"])
+        event_id = require_int(arguments, "id")
         day = _parse_day(arguments.get("date"))
         if command == "skip":
             result = await service.skip_occurrence(event_id, day)
@@ -159,7 +159,7 @@ async def handle_event(command: str, arguments: dict[str, Any], service: Calenda
         return result.model_dump(mode="json")
 
     if command in ("reschedule", "unreschedule"):
-        event_id = int(arguments["id"])
+        event_id = require_int(arguments, "id")
         day = _parse_day(arguments.get("date"))
         if command == "reschedule":
             start, end = _new_span(day, arguments)
@@ -171,7 +171,7 @@ async def handle_event(command: str, arguments: dict[str, Any], service: Calenda
         return result.model_dump(mode="json")
 
     if command == "delete":
-        event_id = int(arguments["id"])
+        event_id = require_int(arguments, "id")
         await service.delete_event(event_id)
         return {"deleted": True, "id": event_id}
 

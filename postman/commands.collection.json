@@ -477,7 +477,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"task\",\n  \"command\": \"add\",\n  \"args\": {\n    \"title\": \"Buy groceries\",\n    \"priority\": \"HIGH\",\n    \"deadline\": \"2026-06-20\"\n  }\n}",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"task\",\n  \"command\": \"add\",\n  \"args\": {\n    \"title\": \"Buy groceries\",\n    \"priority\": \"high\",\n    \"deadline\": \"2026-06-20\"\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -723,6 +723,31 @@
             "execute"
           ]
         }
+      }
+    },
+    {
+      "name": "11a - Execute: task complete without an id is 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+              "pm.test('Says the id is missing', () => pm.expect(pm.response.json().detail).to.eql('id is required'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": {{core_message_id}},\n  \"type\": \"task\",\n  \"command\": \"complete\",\n  \"args\": {}\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": { "raw": "{{base_url}}/commands/execute", "host": ["{{base_url}}"], "path": ["commands", "execute"] }
       }
     },
     {

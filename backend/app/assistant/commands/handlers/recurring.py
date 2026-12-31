@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import parse_bool
+from app.assistant.commands.handlers._utils import parse_bool, require_int
 from app.features.finance.recurring_transactions.schemas import RecurringTransactionFilters
 from app.features.finance.recurring_transactions.service import RecurringTransactionService
 
@@ -22,7 +22,7 @@ async def handle_recurring(command: str, arguments: dict[str, Any], service: Rec
         return [r.model_dump(mode="json") for r in results]
 
     if command == "get":
-        recurring_id = int(arguments["id"])
+        recurring_id = require_int(arguments, "id")
         result = await service.get(recurring_id)
         if result is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Recurring transaction {recurring_id} not found")

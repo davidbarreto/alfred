@@ -80,6 +80,15 @@ class TestResolveViaShortlist:
         assert result.type == "task"
         assert result.args["title"] == "Buy milk"
 
+    async def test_omits_args_the_model_left_empty(self):
+        # An explicit None would override the handler's default (e.g. priority).
+        args = {"title": "Replace the filter", "priority": None, "deadline": None}
+        provider = _make_provider(json.dumps({"intent": "task.add", "args": args}))
+
+        result = await resolve_via_shortlist("create a task replace the filter", _candidates(), provider)
+
+        assert result.args == {"title": "Replace the filter"}
+
     async def test_invalid_args_for_schema_returns_none(self):
         # task.add's CreateTaskArgs requires "title" — missing it should fail validation, not crash.
         payload = json.dumps({"intent": "task.add", "args": {}})

@@ -36,7 +36,7 @@ Only the daily-use commands listed in `_MENU_COMMANDS` (`app/api/routes/integrat
 Typed text and Telegram voice go through intent detection (`app/assistant/intents/`):
 
 1. A 1-NN embedding match against `intent_examples.py` picks the intent (for example `metric.start`).
-2. Extraction schemas in `extraction_service.py` pull the arguments. Their field names must match the handler's argument keys.
+2. Extraction schemas in `extraction_service.py` pull the arguments. Their field names must match the handler's argument keys. Fields the model leaves empty are dropped (`exclude_none`), so the handler's defaults apply.
 3. The example set is re-seeded on deploy.
 
 **Misrouted phrases are fixed by adding examples, not by changing resolver logic.** Sparse examples are the usual cause of misclassification.

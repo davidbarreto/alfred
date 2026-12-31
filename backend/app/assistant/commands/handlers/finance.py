@@ -5,7 +5,7 @@ from typing import Any, get_args
 
 from fastapi import HTTPException, status
 
-from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_ids, parse_tags
+from app.assistant.commands.handlers._utils import build_model, parse_dt, parse_ids, parse_tags, require_int
 from app.assistant.commands.handlers.finance_trends import TREND_COMMANDS, handle_finance_trends
 
 logger = logging.getLogger(__name__)
@@ -247,7 +247,7 @@ async def handle_finance(
         return await _tag_transactions(arguments, transaction_service, bulk_edit_service)
 
     if command == "transaction_update":
-        txn_id = int(arguments["id"])
+        txn_id = require_int(arguments, "id")
         update_fields: dict[str, Any] = {}
         if "amount" in arguments:
             update_fields["amount"] = _parse_decimal(arguments["amount"])
@@ -267,7 +267,7 @@ async def handle_finance(
         return result.model_dump(mode='json')
 
     if command == "transaction_delete":
-        txn_id = int(arguments["id"])
+        txn_id = require_int(arguments, "id")
         deleted = await transaction_service.delete(txn_id)
         if not deleted:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Transaction {txn_id} not found")

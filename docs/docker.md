@@ -109,6 +109,7 @@ Each component has its own GitHub Actions workflow triggered by pushes to `main`
 | `deploy-mcp.yml` | `mcp/**` | runs the MCP tests, then pulls, builds and restarts `mcp` |
 | `deploy-n8n.yml` | `n8n/**` | pulls, restarts `n8n`, runs `setup_n8n.sh` |
 | `deploy-infra.yml` | `infra/docker-compose.yml` | pulls, ensures the `mcp-shared` network, runs `docker compose up -d` |
+| `deploy-site.yml` | `site/**` | nothing: publishes the static project page in `site/` to GitHub Pages, not the VPS |
 
 `infra/.env` is **not** in git: it must already exist on the VPS next to the compose file. Changing it does not trigger a deploy; apply it with `docker compose up -d` on the server.
 

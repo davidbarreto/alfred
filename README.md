@@ -2,7 +2,7 @@
 
 A self-hosted personal AI assistant: tasks, notes, calendar, contacts, shopping, finance, language practice, metrics, interview prep and day planning, reachable from Telegram, a web portal and Claude (via MCP). Everything runs from one Docker Compose stack.
 
-See [docs/features.md](docs/features.md) for what each module does.
+See [docs/features.md](docs/features.md) for what each module does. The project page is published from `site/`.
 
 ## Components
 

@@ -24,7 +24,14 @@
   .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
   .card p { font-size:15px; }
-  pre { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; overflow-x:auto; font-size:13px; line-height:1.5; }
+  .flow, .stores { display:grid; gap:12px; grid-template-columns:repeat(3,1fr); }
+  .lane { display:flex; flex-direction:column; align-items:stretch; }
+  .lane i, .down { text-align:center; font-style:normal; color:var(--accent); font-size:20px; line-height:1.8; }
+  .node { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; text-align:center; }
+  .node b { display:block; font-size:15px; }
+  .node span { display:block; color:var(--muted); font-size:13px; line-height:1.4; }
+  .core { border:2px solid var(--accent); }
+  @media (max-width:560px) { .flow { gap:6px; } .node { padding:10px 6px; } .node b { font-size:13px; } .node span { font-size:11px; } .stores { grid-template-columns:1fr; } }
   footer { border-top:1px solid var(--line); margin-top:64px; padding-top:24px; padding-bottom:48px; }
   footer a { margin-right:16px; }
   figure.shot { margin-bottom:28px; }
@@ -69,16 +76,10 @@
   </div>
 
   <h2>How it fits together</h2>
-<pre>
- Telegram            Browser            Claude
-    |                   |                  |
-   n8n              Web portal         MCP server
-    |                   |                  |
-    +---------------- FastAPI -------------+
-                        |
-           PostgreSQL + pgvector, and
-        Notion, Google and AI providers
-</pre>
+<div class="flow"><div class="lane"><div class="node"><b>Telegram</b><span>text and voice</span></div><i aria-hidden="true">↓</i><div class="node"><b>n8n</b><span>bot and schedules</span></div><i aria-hidden="true">↓</i></div><div class="lane"><div class="node"><b>Browser</b><span>desktop and phone</span></div><i aria-hidden="true">↓</i><div class="node"><b>Web portal</b><span>pages and chat</span></div><i aria-hidden="true">↓</i></div><div class="lane"><div class="node"><b>Claude</b><span>as your assistant</span></div><i aria-hidden="true">↓</i><div class="node"><b>MCP server</b><span>Alfred’s commands as tools</span></div><i aria-hidden="true">↓</i></div></div>
+  <div class="node core"><b>FastAPI backend</b><span>one API with all the logic</span></div>
+  <div class="down" aria-hidden="true">↓</div>
+  <div class="stores"><div class="node"><b>PostgreSQL + pgvector</b><span>your data and search by meaning</span></div><div class="node"><b>Notion and Google</b><span>tasks, notes, calendar, contacts</span></div><div class="node"><b>AI providers</b><span>chat and speech</span></div></div>
 
   <h2>Built with</h2>
   <div class="grid">

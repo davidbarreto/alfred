@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alfred — a self-hosted personal AI assistant</title>
+<link rel="icon" href="img/favicon.ico" sizes="48x48">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="description" content="Alfred is a self-hosted personal AI assistant, reachable from Telegram, a web portal and Claude.">
 <style>
 :root { color-scheme:light dark; --bg:#faf9f6; --alt:#f2f0ea; --card:#fff; --text:#17171d; --muted:#5d5d68; --line:#e4e1da; --accent:#8a5a1f; --on-accent:#fff; --glow:rgba(214,169,108,.38); --shadow:0 30px 70px -30px rgba(50,35,10,.35); }
@@ -21,7 +24,6 @@ nav .wrap { display:flex; align-items:center; gap:28px; height:64px; }
 nav a { text-decoration:none; color:var(--muted); font-size:15px; }
 nav a:hover { color:var(--text); }
 nav .brand { color:var(--text); font-weight:700; font-size:19px; margin-right:auto; display:flex; align-items:center; gap:10px; }
-.brand b { display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:var(--accent); color:var(--on-accent); font-size:16px; }
 nav a.button { color:var(--text); padding:6px 14px; font-size:14px; }
 @media (max-width:720px) { nav .link { display:none; } }
 .button { display:inline-block; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:12px 24px; text-decoration:none; font-weight:600; }
@@ -99,7 +101,7 @@ footer a { margin-right:16px; }
 <body>
 <nav aria-label="Main">
   <div class="wrap">
-    <a class="brand" href="#top"><b aria-hidden="true">A</b>Alfred</a>
+    <a class="brand" href="#top"><img src="img/favicon.svg" alt="" width="30" height="30">Alfred</a>
     <a class="link" href="#features">Features</a>
     <a class="link" href="#telegram">Telegram</a>
     <a class="link" href="#portal">Portal</a>

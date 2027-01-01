@@ -83,6 +83,7 @@ from app.features.metrics.settings.service import MetricsSettingsService
 from app.features.core.api_requests.service import ApiRequestService
 from app.features.core.pause.service import GlobalPauseService
 from app.features.core.urgency_reset.service import UrgencyResetService
+from app.features.core.google_auth.service import GoogleAuthService
 from app.integrations.open_meteo.client import OpenMeteoClient
 from app.integrations.open_meteo.provider import OpenMeteoProvider
 from app.integrations.google_public_holidays.factory import get_holiday_client, get_planning_holiday_provider
@@ -239,6 +240,12 @@ def get_null_calendar_provider() -> NullStorageProvider:
 @lru_cache
 def get_null_contacts_provider() -> NullStorageProvider:
     return NullStorageProvider()
+
+def get_google_auth_service(session: AsyncSession = Depends(get_session)) -> GoogleAuthService:
+    s = get_settings()
+    return GoogleAuthService(session, s.google_client_id, s.google_client_secret, verify=not s.disable_integrations)
+
+GoogleAuthServiceDep = Annotated[GoogleAuthService, Depends(get_google_auth_service)]
 
 async def get_google_calendar_client(session: AsyncSession = Depends(get_session)) -> GoogleCalendarClient:
     s = get_settings()

@@ -26,7 +26,7 @@
               "pm.test('Status is 200', () => pm.response.to.have.status(200));",
               "pm.test('Response has authorized field', () => {",
               "    const json = pm.response.json();",
-              "    pm.expect(json).to.have.property('authorized');",
+              "    pm.expect(json.authorized).to.be.a('boolean');",
               "    console.log('Google Contacts authorized:', json.authorized);",
               "});"
             ],

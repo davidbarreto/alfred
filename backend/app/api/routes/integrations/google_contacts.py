@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import require_auth
 from app.config import get_settings
 from app.db.session import get_session
-from app.dependencies import ContactServiceDep
-from app.integrations.oauth_tokens.repository import get_oauth_token, upsert_oauth_token
+from app.dependencies import ContactServiceDep, GoogleAuthServiceDep
+from app.integrations.oauth_tokens.repository import upsert_oauth_token
 
 router = APIRouter(
     prefix="/integration/google-contacts",
@@ -23,9 +23,8 @@ _SCOPES = ["https://www.googleapis.com/auth/contacts"]
 
 
 @router.get("/status", dependencies=[Depends(require_auth)])
-async def get_status(session: AsyncSession = Depends(get_session)) -> dict[str, bool]:
-    token = await get_oauth_token(session, "google_contacts")
-    return {"authorized": token is not None}
+async def get_status(service: GoogleAuthServiceDep) -> dict[str, bool]:
+    return {"authorized": await service.is_authorized("google_contacts")}
 
 
 @router.get("/oauth/url", dependencies=[Depends(require_auth)])

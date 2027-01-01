@@ -87,6 +87,10 @@ class GoogleOAuthClient:
             self._raise(resp)
             return resp.json()["access_token"]
 
+    async def verify(self) -> None:
+        """Ask Google for a fresh access token, which proves the refresh token still works."""
+        self._access_token = await self._refresh_access_token()
+
     async def _headers(self) -> dict[str, str]:
         if self._access_token is None:
             self._access_token = await self._refresh_access_token()

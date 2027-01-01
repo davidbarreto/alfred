@@ -1095,7 +1095,12 @@ COMMAND_DEFINITIONS = {
     },
     "recall": {
         "search": {
-            "description": "Search your memories semantically by keyword",
+            "description": "Search memories, notes, tasks and travel notes by meaning",
+            "details": (
+                "It does not search structured records: for an address or opening hours use place, for a birthday or "
+                "phone number contact, for money finance, for trips and bookings travel_trip. When nothing comes back, "
+                "check the matching one before saying it is unknown."
+            ),
             "aliases": ["/recall", "/rc", "/remember"],
             "nl_triggers": [
                 "what did i say about", "do i have anything about", "do i have anything saved about",

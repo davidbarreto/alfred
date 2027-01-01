@@ -16,6 +16,9 @@ Reading:
 - Before planning or advising, call alfred_focus list. Its items are not sent to you automatically.
 - "What do I know / did I say about X": alfred_recall search, which covers memories, notes, tasks and travel notes by \
 meaning. Use alfred_memory list with a topic for everything about one domain, and alfred_note search for a known note.
+- alfred_recall does not search what a module holds. Home or office address and opening hours: alfred_place (home \
+address: list with kind home). Birthdays and phone numbers: alfred_contact. Money: alfred_finance. Trips and \
+bookings: alfred_travel_trip. If recall finds nothing, check the matching tool before saying Alfred doesn't know.
 - Do not ask the user for something a quick read would answer.
 
 Writing:

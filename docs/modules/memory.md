@@ -96,6 +96,12 @@ Keys are unique and expired rows stay in the table, so a key that is written aga
 | A note you know exists | `note search` (keyword) |
 | What matters right now | `focus list` |
 | What a feature is holding (debugging) | `working_memory list` |
+| Home or office address, opening hours | `place list` (home address: `--kind home`) or `place show` |
+| Birthdays, phone numbers | `contact` |
+| Money | `finance` |
+| Trips and bookings | `travel_trip` |
+
+`recall` doesn't search what a module holds (the last four rows). When it finds nothing, check the matching module before saying Alfred doesn't know.
 
 ## What Claude can do (MCP)
 

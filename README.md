@@ -107,3 +107,7 @@ Pushes to `main` deploy automatically over SSH with GitHub Actions, one workflow
 - Modules: [interviews](docs/modules/interviews.md), [metrics](docs/modules/metrics.md), [reminders & overload](docs/modules/reminders-overload.md), [planning](docs/modules/planning.md), [shopping](docs/modules/shopping.md)
 
 Coding rules and conventions for contributors (and for Claude Code) are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+[MIT](LICENSE)

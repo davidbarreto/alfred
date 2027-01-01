@@ -89,6 +89,11 @@ class TestParseTextInstallments:
         # text in movements is no longer consulted at all (see below).
         assert signal.total_installments == 3
 
+    def test_first_installment_date_is_counted_back_from_the_position(self):
+        # The earliest row of plan 00001 is installment 2, dated 2026/05/31.
+        result = _parse_text(_STATEMENT_TEXT, _PERIOD_START, _PERIOD_END, installments_only=True)
+        assert result.installment_plans_opened[0].first_installment_date == date(2026, 4, 30)
+
     def test_plan_open_signal_detected_in_full_mode_too(self):
         result = _parse_text(_STATEMENT_TEXT, _PERIOD_START, _PERIOD_END, installments_only=False)
         assert len(result.installment_plans_opened) == 1

@@ -2095,6 +2095,7 @@ def _plan_signal(**kwargs) -> ParsedInstallmentPlanSignal:
         description="COMPRA 4681 Cars on Booking Amsterdam",
         original_amount=Decimal("248.46"),
         total_installments=3,
+        first_installment_date=date(2026, 7, 31),
     )
     defaults.update(kwargs)
     return ParsedInstallmentPlanSignal(**defaults)
@@ -2113,7 +2114,8 @@ class TestBuildInstallmentPlanActions:
         result = await service.preview(1, "x.csv", b"data")
 
         service._txn_repo.find_unmatched_transaction.assert_awaited_once_with(
-            1, "COMPRA 4681 Cars on Booking Amsterdam", Decimal("248.46")
+            1, "COMPRA 4681 Cars on Booking Amsterdam", Decimal("248.46"),
+            date_from=date(2026, 5, 17), date_to=date(2026, 7, 31), exclude_ids=set(),
         )
         action = result.installment_plan_actions[0]
         assert action.plan_ref == "00024"
@@ -2146,6 +2148,19 @@ class TestBuildInstallmentPlanActions:
         result = await service.preview(1, "x.csv", b"data")
 
         assert result.installment_plan_actions[0].matched_transaction_id == 22
+
+    @pytest.mark.asyncio
+    async def test_one_transaction_is_not_offered_to_two_plans(self):
+        signals = [_plan_signal(plan_ref="00001"), _plan_signal(plan_ref="00002")]
+        matched = MagicMock(id=22, amount=Decimal("248.46"), bank_description="COMPRA 4681 Cars on Booking Amsterdam")
+        matched.date.date.return_value = date(2026, 7, 3)
+        service = _service(_statement([], installment_plans_opened=signals))
+        service._installment_plan_repo.get_by_account_and_plan_ref.return_value = None
+        service._txn_repo.find_unmatched_transaction.side_effect = [matched, None]
+
+        await service.preview(1, "x.csv", b"data")
+
+        assert service._txn_repo.find_unmatched_transaction.await_args_list[1].kwargs["exclude_ids"] == {22}
 
     @pytest.mark.asyncio
     async def test_no_lookup_when_signal_has_no_original_amount(self):
@@ -2181,7 +2196,7 @@ class TestApplyInstallmentPlanRowMatches:
         result = await service.preview(1, "x.csv", b"data")
 
         service._txn_repo.find_open_plan_match.assert_awaited_once_with(
-            1, "COMPRA 4681 Cars on Booking Amsterdam", Decimal("248.46")
+            1, "COMPRA 4681 Cars on Booking Amsterdam", Decimal("248.46"), date(2026, 6, 1), exclude_ids=set(),
         )
         assert result.rows[0].supersedes_installment_plan_id == 55
 
@@ -2194,6 +2209,25 @@ class TestApplyInstallmentPlanRowMatches:
         result = await service.preview(1, "x.csv", b"data")
 
         assert result.rows[0].supersedes_installment_plan_id is None
+
+    @pytest.mark.asyncio
+    async def test_one_plan_is_not_claimed_by_two_rows(self):
+        rows = [_row(raw_description="COMPRA A", balance_after=None), _row(raw_description="COMPRA B", balance_after=None)]
+        service = _service(_statement(rows))
+        service._txn_repo.find_open_plan_match.side_effect = [MagicMock(id=55), None]
+
+        await service.preview(1, "x.csv", b"data")
+
+        assert service._txn_repo.find_open_plan_match.await_args_list[1].kwargs["exclude_ids"] == {55}
+
+    @pytest.mark.asyncio
+    async def test_money_coming_in_is_not_checked(self):
+        rows = [_row(amount=Decimal("248.46"), suggested_type="transfer")]
+        service = _service(_statement(rows))
+
+        await service.preview(1, "x.csv", b"data")
+
+        service._txn_repo.find_open_plan_match.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_duplicate_rows_are_not_checked(self):

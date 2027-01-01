@@ -48,7 +48,10 @@ from app.features.finance.imports.tables import ImportBatch, ImportRule
 from app.features.finance.installment_plans.repository import InstallmentPlanRepository
 from app.features.finance.installment_plans.service import InstallmentPlanService
 from app.features.finance.tags.names import merge_tag_names
-from app.features.finance.transactions.repository import TransactionRepository
+from app.features.finance.transactions.repository import (
+    PURCHASE_TO_FIRST_INSTALLMENT_DAYS,
+    TransactionRepository,
+)
 from app.features.finance.transactions.schemas import TransactionCreate
 from app.features.finance.transactions.service import build_mirror_transaction_create
 from app.features.finance.transactions.tables import Transaction
@@ -318,15 +321,24 @@ class ImportService:
         prior import) are surfaced with already_tracked=True and no match lookup,
         since matching/placeholder handling only ever happens once, at creation."""
         actions: list[InstallmentPlanActionPreview] = []
+        claimed: set[int] = set()
         for signal in signals:
             existing_plan = await self._installment_plan_repo.get_by_account_and_plan_ref(
                 account_id, signal.plan_ref
             )
             matched = None
-            if existing_plan is None and signal.original_amount is not None:
+            first_due = signal.first_installment_date
+            if existing_plan is None and signal.original_amount is not None and first_due is not None:
                 matched = await self._txn_repo.find_unmatched_transaction(
-                    account_id, signal.description, signal.original_amount
+                    account_id,
+                    signal.description,
+                    signal.original_amount,
+                    date_from=first_due - timedelta(days=PURCHASE_TO_FIRST_INSTALLMENT_DAYS),
+                    date_to=first_due,
+                    exclude_ids=set(claimed),
                 )
+                if matched is not None:
+                    claimed.add(matched.id)
             actions.append(
                 InstallmentPlanActionPreview(
                     plan_ref=signal.plan_ref,
@@ -352,14 +364,19 @@ class ImportService:
         hasn't been matched yet? Runs for every import (CSV or PDF), which is what
         makes matching independent of import order -- a CSV landing before OR after
         the PDF that created the plan both resolve the same way, since the plan
-        already exists in the DB by the time either side's row is processed."""
+        already exists in the DB by the time either side's row is processed. Only
+        money going out can be a purchase, and each plan is claimed by one row."""
+        claimed: set[int] = set()
         for row in rows:
-            if row.status != "new":
+            is_purchase = row.type == "expense" or (row.type == "transfer" and row.amount < 0)
+            if row.status != "new" or not is_purchase:
                 continue
             matched_plan = await self._txn_repo.find_open_plan_match(
-                account_id, row.bank_description, abs(row.amount)
+                account_id, row.bank_description, abs(row.amount), row.transaction_date,
+                exclude_ids=set(claimed),
             )
             if matched_plan is not None:
+                claimed.add(matched_plan.id)
                 row.supersedes_installment_plan_id = matched_plan.id
 
     def _apply_review_reasons(

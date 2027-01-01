@@ -96,6 +96,9 @@ class ParsedInstallmentPlanSignal:
     reliable however far into the plan's life this particular statement is. For a
     provider without a schedule table, read directly off a single row instead (e.g.
     Nubank's own "M/N" suffix)."""
+    first_installment_date: date | None = None
+    """When the plan's first installment is due, as far as the statement shows. Bounds
+    the search for the original purchase; without it no purchase is matched."""
 
 
 @dataclass

@@ -2,6 +2,7 @@ import pytest
 from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.finance.transactions.repository import TransactionRepository
 from app.features.finance.transactions.schemas import (
@@ -1750,3 +1751,66 @@ class TestTagAnalyticsQueries:
         sql = self._sql(session)
         assert "link_a.tag_id < link_b.tag_id" in sql
         assert "HAVING count(finance.transactions.id) >= 2" in sql
+
+
+def _compiled(session) -> str:
+    query = session.execute.call_args.args[0]
+    return str(query.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+
+
+class TestFindUnmatchedTransaction:
+    async def _find(self, session, **kwargs):
+        return await TransactionRepository(session).find_unmatched_transaction(
+            1, "COMPRA 4681 SAMPLE 4456-901 MATO CONT", Decimal("-100.00"),
+            date_from=date(2026, 10, 1), date_to=date(2026, 12, 31), **kwargs,
+        )
+
+    async def test_compares_magnitudes_of_purchases_inside_the_window(self):
+        # Card expenses are stored positive while the plan's amount is negative.
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        await self._find(session)
+
+        sql = _compiled(session)
+        assert "abs(finance.transactions.amount) = 100.00" in sql
+        assert "finance.transactions.type = 'expense'" in sql
+        assert "finance.transactions.amount < 0" in sql
+        assert "2026-10-01" in sql
+        assert "2027-01-01" in sql
+
+    async def test_returns_first_candidate_with_the_same_merchant(self):
+        other = _make_txn_orm(id=1)
+        other.bank_description = "COMPRA 4681 ANOTHER SHOP"
+        match = _make_txn_orm(id=2)
+        match.bank_description = "COMPRA 4681 SAMPLE 4456901 MATOSINHO"
+        session = _make_session()
+        session.execute.return_value = _scalar_all([other, match])
+
+        assert await self._find(session) is match
+
+    async def test_excludes_transactions_already_claimed(self):
+        session = _make_session()
+        session.execute.return_value = _scalar_all([])
+
+        await self._find(session, exclude_ids={7})
+
+        assert "NOT IN (7)" in _compiled(session)
+
+
+class TestFindOpenPlanMatch:
+    async def test_compares_magnitudes_of_plans_opened_near_the_row(self):
+        plan = MagicMock(description="COMPRA 4681 SAMPLE 4456-901 MATO CONT")
+        session = _make_session()
+        session.execute.return_value = _scalar_all([plan])
+
+        found = await TransactionRepository(session).find_open_plan_match(
+            1, "COMPRA 4681 SAMPLE 4456901 MATOSINHO", Decimal("100.00"), date(2026, 11, 1), exclude_ids={5},
+        )
+
+        assert found is plan
+        sql = _compiled(session)
+        assert "abs(finance.installment_plans.original_amount) = 100.00" in sql
+        assert "2026-10-01" in sql  # row date - 31 days
+        assert "2027-01-15" in sql  # row date + 75 days
+        assert "NOT IN (5)" in sql

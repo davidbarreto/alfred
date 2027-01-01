@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from sqlalchemy import and_, case, delete, false, func, or_, select, update
@@ -21,11 +21,19 @@ from app.features.finance.transactions.schemas import (
     TransactionFilters,
 )
 
+from app.shared.utils.statement_text import same_merchant
+
 if TYPE_CHECKING:
     from app.features.finance.transactions.bulk_edit import BulkWrite
 
 _PLACEHOLDER_NOTE_PREFIX = "Placeholder"
 _TXN_EXCLUDE = {"tags", "trip_tags"}
+# How long before a plan's first installment its purchase can have been made: up to a
+# statement cycle plus the payment term, with slack.
+PURCHASE_TO_FIRST_INSTALLMENT_DAYS = 75
+# A plan's opened_date is the start of the statement that opened it, so the purchase
+# can be up to a month after it.
+PLAN_OPENED_BEFORE_PURCHASE_DAYS = 31
 
 
 def _amount_column(currency: str):
@@ -675,36 +683,53 @@ class TransactionRepository:
         return True
 
     async def find_unmatched_transaction(
-        self, account_id: int, bank_description: str, amount: Decimal
+        self,
+        account_id: int,
+        bank_description: str,
+        amount: Decimal,
+        *,
+        date_from: date,
+        date_to: date,
+        exclude_ids: set[int] | None = None,
     ) -> Transaction | None:
-        """A pre-existing, not-yet-linked transaction matching (account, description,
-        amount) -- used right when a plan is first created (see
-        InstallmentPlanService.ensure_plan_for_ref) to check whether its original
-        lump-sum purchase was already imported earlier (e.g. by a prior CSV import).
-        No date constraint, for the same reason as find_open_plan_match below."""
-        result = await self._session.execute(
-            select(Transaction).where(
-                Transaction.account_id == account_id,
-                Transaction.bank_description == bank_description,
-                Transaction.amount == amount,
-                Transaction.amount != 0,
-                Transaction.installment_plan_id.is_(None),
-            )
+        """A pre-existing, not-yet-linked purchase matching (account, merchant,
+        amount) between two dates -- used when a plan is first created, to find its
+        original lump-sum purchase. Amounts compare by size: a purchase is stored
+        positive as an expense and negative as a transfer, whatever sign the
+        statement gave the plan. The latest match wins."""
+        query = select(Transaction).where(
+            Transaction.account_id == account_id,
+            func.abs(Transaction.amount) == abs(amount),
+            Transaction.amount != 0,
+            or_(Transaction.type == "expense", and_(Transaction.type == "transfer", Transaction.amount < 0)),
+            Transaction.date >= datetime.combine(date_from, datetime.min.time()),
+            Transaction.date < datetime.combine(date_to + timedelta(days=1), datetime.min.time()),
+            Transaction.installment_plan_id.is_(None),
         )
-        return result.scalars().first()
+        if exclude_ids:
+            query = query.where(Transaction.id.notin_(exclude_ids))
+        result = await self._session.execute(query.order_by(Transaction.date.desc(), Transaction.id.desc()))
+        return next(
+            (t for t in result.scalars().all() if same_merchant(t.bank_description or "", bank_description)),
+            None,
+        )
 
     async def find_open_plan_match(
-        self, account_id: int, bank_description: str, amount: Decimal
+        self,
+        account_id: int,
+        bank_description: str,
+        amount: Decimal,
+        row_date: date,
+        *,
+        exclude_ids: set[int] | None = None,
     ) -> InstallmentPlan | None:
         """An open installment plan whose original lump-sum purchase this row could
-        be, matched by (account, description, original_amount) -- no date constraint,
-        since a plan created retroactively (first seen mid-life, not at its opening
-        month) has no reliable original purchase date to constrain by. Skips plans
-        that already have their real original matched (a non-placeholder zeroed
-        transaction already linked); a plan with only a placeholder, or nothing yet,
-        is still eligible. Runs for every newly-parsed row of every import (not just
-        PDF-sourced ones), so a CSV import landing before OR after the PDF that
-        created the plan both resolve the same way.
+        be, matched by (account, merchant, amount) for a plan opened around the row's
+        date. Skips plans that already have their real original matched (a
+        non-placeholder zeroed transaction already linked); a plan with only a
+        placeholder, or nothing yet, is still eligible. Runs for every newly-parsed
+        row of every import (not just PDF-sourced ones), so a CSV import landing
+        before OR after the PDF that created the plan both resolve the same way.
         """
         already_matched = (
             select(Transaction.id)
@@ -719,17 +744,21 @@ class TransactionRepository:
             .correlate(InstallmentPlan)
             .exists()
         )
-        result = await self._session.execute(
-            select(InstallmentPlan).where(
-                InstallmentPlan.account_id == account_id,
-                InstallmentPlan.status == "open",
-                InstallmentPlan.original_amount.isnot(None),
-                InstallmentPlan.original_amount == amount,
-                InstallmentPlan.description == bank_description,
-                ~already_matched,
-            )
+        query = select(InstallmentPlan).where(
+            InstallmentPlan.account_id == account_id,
+            InstallmentPlan.status == "open",
+            func.abs(InstallmentPlan.original_amount) == abs(amount),
+            InstallmentPlan.opened_date >= row_date - timedelta(days=PLAN_OPENED_BEFORE_PURCHASE_DAYS),
+            InstallmentPlan.opened_date <= row_date + timedelta(days=PURCHASE_TO_FIRST_INSTALLMENT_DAYS),
+            ~already_matched,
         )
-        return result.scalars().first()
+        if exclude_ids:
+            query = query.where(InstallmentPlan.id.notin_(exclude_ids))
+        result = await self._session.execute(query.order_by(InstallmentPlan.opened_date, InstallmentPlan.id))
+        return next(
+            (p for p in result.scalars().all() if same_merchant(p.description, bank_description)),
+            None,
+        )
 
     async def create_placeholder_for_plan(
         self, account_id: int, plan_id: int, description: str, txn_date: date, note: str

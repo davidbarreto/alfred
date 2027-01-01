@@ -82,6 +82,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from dateutil.relativedelta import relativedelta
+
 from app.shared.protocols.statement import ParsedInstallmentPlanSignal, ParsedRow, ParsedStatement
 
 logger = logging.getLogger(__name__)
@@ -232,6 +234,15 @@ class _PlanInfo:
     description: str
     original_amount: Decimal
     max_position: int
+    # (position, date) of the earliest installment listed.
+    earliest: tuple[int, date] | None = None
+
+
+def _first_installment_date(earliest: tuple[int, date] | None) -> date | None:
+    if earliest is None:
+        return None
+    position, day = earliest
+    return day - relativedelta(months=position - 1)
 
 
 def _parse_text(
@@ -287,6 +298,9 @@ def _parse_text(
                         )
                     else:
                         existing.max_position = max(existing.max_position, position)
+                    info = plan_info[ref]
+                    if row_date is not None and (info.earliest is None or position < info.earliest[0]):
+                        info.earliest = (position, row_date)
                     capital = _parse_amount(data.group(3))
                     if row_date is not None and capital is not None and _within_period(
                         row_date, period_start, period_end
@@ -354,6 +368,7 @@ def _parse_text(
             description=info.description,
             original_amount=info.original_amount,
             total_installments=info.max_position,
+            first_installment_date=_first_installment_date(info.earliest),
         )
         for ref, info in plan_info.items()
     ]

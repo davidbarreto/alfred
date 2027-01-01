@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 _ACTIVE_STATUSES = {"TODO", "DOING"}
 _PRIORITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
-# How far back to look for multi-day events that started earlier but are still running today
-_EVENT_LOOKBACK_DAYS = 14
 _EVENT_LIMIT = 500
 
 
@@ -153,15 +151,11 @@ class MorningBriefingSummaryService:
 
     async def _fetch_events(self, today: date, today_start: datetime, lookahead_end: datetime) -> list[EventBriefItem]:
         service = CalendarEventService(provider=None, session=self._session)
-        event_filter = EventFilters(
-            start_from=today_start - timedelta(days=_EVENT_LOOKBACK_DAYS), start_to=lookahead_end, limit=_EVENT_LIMIT
-        )
+        event_filter = EventFilters(start_from=today_start, start_to=lookahead_end, limit=_EVENT_LIMIT)
         raw_events = await service.get_events(event_filter)
 
         items = []
         for event in raw_events:
-            if event.end_datetime < today_start:
-                continue
             event_date = event.start_datetime.date()
             end_date = event.end_datetime.date()
             if event.all_day:

@@ -362,7 +362,7 @@ class TestDashboardPage:
         assert "ti-cake" in text and "ti-cloud" in text and "ti-flag" in text
         assert "glance" not in text
 
-    def test_running_multi_day_event_shows_until_and_the_query_looks_back(self, client, mock_api):
+    def test_running_multi_day_event_shows_until_and_the_query_starts_today(self, client, mock_api):
         running = {"title": "Conference", "start_datetime": "2026-11-12T09:00:00", "end_datetime": "2026-11-14T17:00:00",
                    "all_day": False, "location": None}
         calls = []
@@ -378,7 +378,7 @@ class TestDashboardPage:
 
         assert "Conference" in text and "Until 14 Nov" in text
         params = next(p for path, p in calls if path == "/organizer/calendar-events")
-        assert params["start_from"] < "2026-11-13" and params["start_from"] >= "2026-10-29"
+        assert params["start_from"].startswith("2026-11-13T00:00:00")
 
     def test_one_failing_module_does_not_blank_the_page(self, client, mock_api):
         mock_api["get"].side_effect = _backend({

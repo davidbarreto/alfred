@@ -13,8 +13,6 @@ from app.templates_config import templates
 router = APIRouter()
 
 _TASK_SCAN_LIMIT = 200
-# Multi-day events that started earlier still show today: look back this far for them
-_EVENT_LOOKBACK_DAYS = 14
 _EVENT_LIMIT = 500
 
 
@@ -51,7 +49,7 @@ async def dashboard(request: Request):
     now = local_now()
     today = now.date()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    events_from = (today_start - timedelta(days=_EVENT_LOOKBACK_DAYS)).isoformat()
+    events_from = today_start.isoformat()
     today_end = now.replace(hour=23, minute=59, second=59, microsecond=0).isoformat()
 
     briefing_kind = cards.briefing_type(now)

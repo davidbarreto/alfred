@@ -36,6 +36,7 @@ def _make_event(id=1, title="Team sync", start_datetime=None, all_day=False):
     event.title = title
     event.start_datetime = start_datetime or datetime(2026, 7, 11, 14, 30)
     event.all_day = all_day
+    event.recurrence_rule = None
     return event
 
 
@@ -891,6 +892,24 @@ class TestBuildDueDigestEventsAndShopping:
             digest = await _service(mock_session, mock_task_service).build_due_digest()
 
         assert "Starting soon (11:00): Team sync" in digest.text
+
+    async def test_one_off_event_already_running_is_not_starting_soon(self, mock_session, mock_task_service):
+        event = _make_event(id=8, title="Time off", start_datetime=NOW - timedelta(days=3), all_day=True)
+
+        with (
+            patch("app.features.core.reminders.service.CalendarEventService") as MockEventService,
+            patch("app.features.core.reminders.service.ShoppingRepository") as MockShoppingRepo,
+            patch("app.features.core.reminders.service.WorkingMemoryRepository") as MockWMRepo,
+            patch("app.features.core.reminders.service.local_now", return_value=NOW),
+        ):
+            MockEventService.return_value.get_events = AsyncMock(return_value=[event])
+            MockShoppingRepo.return_value.list = AsyncMock(return_value=[])
+            MockWMRepo.return_value.list = AsyncMock(return_value=[])
+            MockWMRepo.return_value.upsert = AsyncMock()
+
+            digest = await _service(mock_session, mock_task_service).build_due_digest()
+
+        assert "Time off" not in digest.text
 
     async def test_all_day_event_shows_all_day_not_midnight(self, mock_session, mock_task_service):
         event = _make_event(id=6, title="Schedule tax dates", start_datetime=NOW, all_day=True)

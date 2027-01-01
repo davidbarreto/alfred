@@ -158,7 +158,8 @@ class TestGetEvents:
         await repo.get_events(EventFilters(start_from=datetime(2026, 6, 1), start_to=datetime(2026, 6, 30)))
 
         query = str(session.execute.call_args[0][0])
-        assert "recurrence_rule IS NULL AND organizer.calendar_events.start_datetime >=" in query
+        # A one-off event matches by overlap, so a multi-day one still running is included.
+        assert "recurrence_rule IS NULL AND organizer.calendar_events.end_datetime >=" in query
         assert "recurrence_rule IS NOT NULL AND organizer.calendar_events.start_datetime <=" in query
 
     async def test_range_query_without_start_to_still_bounds_non_recurring_only(self):

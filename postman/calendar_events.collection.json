@@ -2634,6 +2634,129 @@
           ]
         }
       }
+    },
+    {
+      "name": "31 - Create Multi-Day All-Day Event",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('multi_day_event_id', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Synthetic time off\",\n  \"start_datetime\": \"2031-03-03T00:00:00\",\n  \"end_datetime\": \"2031-03-14T23:59:59\",\n  \"all_day\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/organizer/calendar-events",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "calendar-events"
+          ]
+        }
+      }
+    },
+    {
+      "name": "31a - List Events (Range Inside A Multi-Day Event)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Running event is listed', () => {",
+              "    const ids = pm.response.json().map(e => e.id);",
+              "    pm.expect(ids).to.include(Number(pm.collectionVariables.get('multi_day_event_id')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/organizer/calendar-events?start_from=2031-03-10T00:00:00&start_to=2031-03-10T23:59:59",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "calendar-events"
+          ],
+          "query": [
+            {
+              "key": "start_from",
+              "value": "2031-03-10T00:00:00"
+            },
+            {
+              "key": "start_to",
+              "value": "2031-03-10T23:59:59"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "31b - Delete Multi-Day Event",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/organizer/calendar-events/{{multi_day_event_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "calendar-events",
+            "{{multi_day_event_id}}"
+          ]
+        }
+      }
     }
   ]
 }

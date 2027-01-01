@@ -60,9 +60,11 @@ class CalendarEventRepository:
             # A recurring series' own start_datetime can predate the queried range while
             # still producing occurrences inside it, so it can't be filtered by start_datetime
             # alone — only bound it by start_to; occurrence expansion happens in the service.
+            # A one-off event matches by overlap, like an expanded occurrence: a multi-day one
+            # that started before the range and is still running belongs to it.
             non_recurring_range = [CalendarEvent.recurrence_rule.is_(None)]
             if start_from is not None:
-                non_recurring_range.append(CalendarEvent.start_datetime >= start_from)
+                non_recurring_range.append(CalendarEvent.end_datetime >= start_from)
             if start_to is not None:
                 non_recurring_range.append(CalendarEvent.start_datetime <= start_to)
 

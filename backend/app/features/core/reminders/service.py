@@ -282,6 +282,9 @@ class ReminderService:
         )
         lines: list[str] = []
         for event in events:
+            # The range also returns one-off events already running, which are not "starting soon".
+            if not event.recurrence_rule and event.start_datetime < now:
+                continue
             if await self._already_reminded("event", event.id, today):
                 continue
             start_time = "All day" if event.all_day else event.start_datetime.strftime("%H:%M")

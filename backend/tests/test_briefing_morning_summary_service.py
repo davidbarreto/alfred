@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -415,15 +415,12 @@ class TestBuild:
         running = _make_event_orm(
             id=1, title="Conference", start_datetime=datetime(2026, 6, 22, 9, 0), end_datetime=datetime(2026, 6, 24, 17, 0)
         )
-        finished = _make_event_orm(
-            id=2, title="Old trip", start_datetime=datetime(2026, 6, 15, 9, 0), end_datetime=datetime(2026, 6, 20, 17, 0)
-        )
         with (
             patch("app.features.briefing.morning_summary_service.TaskRepository") as MockTaskRepo,
             patch("app.features.briefing.morning_summary_service.CalendarEventService") as MockEventService,
         ):
             MockTaskRepo.return_value.get_tasks = AsyncMock(return_value=[])
-            MockEventService.return_value.get_events = AsyncMock(return_value=[finished, running])
+            MockEventService.return_value.get_events = AsyncMock(return_value=[running])
 
             result = await service.build()
 
@@ -432,7 +429,7 @@ class TestBuild:
         assert result.events[0].end_date == date(2026, 6, 24)
 
     @pytest.mark.asyncio
-    async def test_events_query_looks_back_for_running_events(self, service):
+    async def test_events_query_starts_today(self, service):
         with (
             patch("app.features.briefing.morning_summary_service.TaskRepository") as MockTaskRepo,
             patch("app.features.briefing.morning_summary_service.CalendarEventService") as MockEventService,
@@ -443,7 +440,7 @@ class TestBuild:
             await service.build()
 
         event_filter = MockEventService.return_value.get_events.await_args.args[0]
-        assert event_filter.start_from.date() < date(2026, 6, 23)
+        assert event_filter.start_from == datetime.combine(event_filter.start_from.date(), time.min)
 
     @pytest.mark.asyncio
     async def test_events_within_lookahead_marked_with_days_until(self, service):

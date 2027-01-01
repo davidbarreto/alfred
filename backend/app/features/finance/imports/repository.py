@@ -130,6 +130,12 @@ class ImportRepository:
         )
         return result.scalars().first()
 
+    async def list_account_providers(self, account_id: int) -> list[str]:
+        result = await self._session.execute(
+            select(ImportBatch.provider).where(ImportBatch.account_id == account_id).distinct()
+        )
+        return list(result.scalars().all())
+
     async def list_batches(self, filters: ImportBatchFilters) -> list[ImportBatch]:
         result = await self._session.execute(
             select(ImportBatch)

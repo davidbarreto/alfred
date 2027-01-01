@@ -21,6 +21,7 @@ from app.features.finance.imports.service import (
     InvalidGroupedImportError,
     _clean_description,
     _compute_dedup_hash,
+    _format_family,
     _extract_json,
     _rule_matches,
 )
@@ -129,6 +130,7 @@ def _service(statement: ParsedStatement | None = None, llm=None, files=None) -> 
     # into a coroutine-returning attribute that nothing awaits.
     service._session.add = MagicMock()
     service._repo.get_latest_closing_balance_batch.return_value = None
+    service._repo.list_account_providers.return_value = []
     service._txn_repo.get_existing_dedup_hashes.return_value = set()
     service._txn_repo.get_existing_keys.return_value = set()
     service._txn_repo.find_near_amount.return_value = []
@@ -2787,3 +2789,33 @@ class TestStartedAtBooking:
         assert created[0].date == datetime(2026, 6, 1)
         assert created[0].occurred_time == time(21, 5, 9)
         assert batches[0].period_start == date(2026, 6, 2)
+
+
+class TestAccountFormatMismatch:
+    """The preview warns when the account's earlier imports were all another kind of statement."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("earlier, expected", [
+        ([], []),
+        (["fakebank"], []),
+        (["otherbank_card", "fakebank_pdf"], []),
+        (["otherbank_card_pdf_full", "otherbank_card"], ["otherbank_card"]),
+    ])
+    async def test_preview_lists_the_other_formats(self, earlier, expected):
+        service = _service(_statement([]))
+        service._repo.list_account_providers.return_value = earlier
+
+        result = await service.preview(1, "x.csv", b"data")
+
+        service._repo.list_account_providers.assert_awaited_once_with(1)
+        assert result.other_formats == expected
+
+    @pytest.mark.parametrize("provider, family", [
+        ("activobank", "activobank"),
+        ("activobank_account_pdf", "activobank"),
+        ("activobank_card", "activobank_card"),
+        ("activobank_card_pdf_full", "activobank_card"),
+        ("banco_inter_card", "banco_inter_card"),
+    ])
+    def test_variants_of_one_statement_share_a_family(self, provider, family):
+        assert _format_family(provider) == family

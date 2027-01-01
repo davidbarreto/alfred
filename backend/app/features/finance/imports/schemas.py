@@ -290,6 +290,9 @@ class ImportPreviewResponse(BaseModel):
     duplicate_count: int
     needs_review_count: int
     installment_plan_actions: list[InstallmentPlanActionPreview] = Field(default_factory=list)
+    other_formats: list[str] = Field(default_factory=list)
+    """Filled only when every earlier import into this account was another kind of
+    statement: a sign the wrong account is selected."""
 
 
 class ImportCommitRow(_BankDates):
@@ -397,6 +400,8 @@ class ImportCurrencyGroup(BaseModel):
     new_count: int
     duplicate_count: int
     needs_review_count: int
+    other_formats: list[str] = Field(default_factory=list)
+    """See ImportPreviewResponse.other_formats."""
 
 
 class ImportPreviewGroupedResponse(BaseModel):

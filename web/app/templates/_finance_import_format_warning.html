@@ -1,0 +1,7 @@
+{% if other_formats %}
+<div class="bg-amber-50/60 border border-amber-100 rounded-xl p-3 mb-3 text-xs text-amber-700" role="alert">
+  <i class="ti ti-alert-triangle"></i>
+  <span class="font-medium">Check the account.</span>
+  Earlier imports into it were {{ other_formats | join(", ") }}, but this file is {{ preview.provider }}.
+</div>
+{% endif %}

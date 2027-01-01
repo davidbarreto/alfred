@@ -24,6 +24,8 @@
     </span>
   </div>
 
+  {% with other_formats = preview.other_formats %}{% include "_finance_import_format_warning.html" %}{% endwith %}
+
   <form id="import-commit-form" onsubmit="submitImportCommit(event)">
     <input type="hidden" name="account_id" value="{{ preview.account_id }}" />
     <input type="hidden" name="provider" value="{{ preview.provider }}" />

@@ -5832,6 +5832,7 @@
                   "    pm.expect(json.rows.length).to.be.at.least(1);",
                   "    pm.expect(json).to.have.property('new_count');",
                   "    pm.expect(json).to.have.property('duplicate_count');",
+                  "    pm.expect(json.other_formats).to.be.an('array');",
                   "    const first = json.rows[0];",
                   "    pm.expect(first).to.have.property('deduplication_hash');",
                   "    pm.environment.set('import_dedup_hash', first.deduplication_hash);",

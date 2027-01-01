@@ -180,6 +180,12 @@ def _is_tag_only(rule: ImportRule) -> bool:
     )
 
 
+def _format_family(provider: str) -> str:
+    """A provider without its export variant: the CSV and PDF of one account or card
+    are the same family."""
+    return re.sub(r"(_account)?(_pdf)?(_full)?$", "", provider)
+
+
 def _auto_match_account(matching: list[Account], provider: str) -> int | None:
     """Pick the account to pre-select for a detected currency. A single currency match
     is unambiguous; with several (e.g. an ActivoBank EUR account alongside a Revolut EUR
@@ -310,7 +316,14 @@ class ImportService:
             duplicate_count=sum(1 for r in rows if r.status == "duplicate"),
             needs_review_count=sum(1 for r in rows if r.needs_review),
             installment_plan_actions=installment_plan_actions,
+            other_formats=await self._other_formats(account_id, parser.provider),
         )
+
+    async def _other_formats(self, account_id: int, provider: str) -> list[str]:
+        earlier = {_format_family(p) for p in await self._repo.list_account_providers(account_id)}
+        if _format_family(provider) in earlier:
+            return []
+        return sorted(earlier)
 
     async def _build_installment_plan_actions(
         self, account_id: int, signals: list
@@ -1386,6 +1399,7 @@ class ImportService:
                     new_count=sum(1 for r in rows if r.status == "new"),
                     duplicate_count=sum(1 for r in rows if r.status == "duplicate"),
                     needs_review_count=sum(1 for r in rows if r.needs_review),
+                    other_formats=await self._other_formats(account_id, parser.provider),
                 )
             )
 

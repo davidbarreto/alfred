@@ -52,6 +52,7 @@
           ({{ group.new_count }} new{% if group.duplicate_count %}, {{ group.duplicate_count }} duplicates{% endif %}{% if group.period_start %} · {{ group.period_start }} → {{ group.period_end }}{% endif %})
         </span>
       </h3>
+      {% with other_formats = group.other_formats %}{% include "_finance_import_format_warning.html" %}{% endwith %}
       <div class="overflow-x-auto">
         <table class="table table-xs w-full">
           <thead>

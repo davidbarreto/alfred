@@ -1224,3 +1224,25 @@ class TestGroupedStartedAt:
         })
 
         assert mock_api["post"].call_args.kwargs["json"]["rows"][0]["started_at"] == "2026-06-01T21:05:09"
+
+
+class TestImportAccountWarning:
+    def _post(self, client, mock_api, preview):
+        mock_api["post_multipart"].return_value = preview
+        mock_api["get"].side_effect = [[_account()], [_category()], [_tag()], _currencies()]
+        return client.post(
+            "/finance/import/preview",
+            data={"account_id": "1"},
+            files={"file": ("mov.csv", b"data", "text/csv")},
+        )
+
+    def test_warns_when_the_account_only_held_other_formats(self, client, mock_api):
+        resp = self._post(client, mock_api, {**_preview(), "other_formats": ["coverflex_card"]})
+
+        assert "Check the account." in resp.text
+        assert "coverflex_card, but this file is activobank" in resp.text
+
+    def test_no_warning_when_formats_agree(self, client, mock_api):
+        resp = self._post(client, mock_api, {**_preview(), "other_formats": []})
+
+        assert "Check the account." not in resp.text

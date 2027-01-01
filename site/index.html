@@ -27,6 +27,18 @@
   pre { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; overflow-x:auto; font-size:13px; line-height:1.5; }
   footer { border-top:1px solid var(--line); margin-top:64px; padding-top:24px; padding-bottom:48px; }
   footer a { margin-right:16px; }
+  figure.shot { margin-bottom:28px; }
+  .shot img { width:100%; height:auto; border:1px solid var(--line); border-radius:12px; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  .chats { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  .chat { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:8px; font-size:14px; }
+  .chat figcaption { margin:0 0 4px; font-weight:600; color:var(--text); }
+  .msg { max-width:85%; padding:8px 12px; border-radius:14px; }
+  .me { align-self:flex-end; background:#2b6ca3; color:#fff; border-bottom-right-radius:4px; }
+  .bot { align-self:flex-start; background:var(--bg); border:1px solid var(--line); border-bottom-left-radius:4px; }
+  .voice { display:flex; align-items:center; gap:8px; }
+  .wave { letter-spacing:1px; font-size:11px; }
+  .said { font-size:12px; opacity:.85; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -37,6 +49,14 @@
     <a class="button" href="https://github.com/davidbarreto/alfred">Source on GitHub</a>
     <a class="button" href="https://github.com/davidbarreto/alfred/blob/main/docs/features.md">All features</a>
   </header>
+
+  <h2>Talk to it on Telegram</h2>
+  <p>Type or send a voice message, in plain language or with slash commands. Voice messages are transcribed and handled like text.</p><br>
+  <div class="chats"><figure class="chat"><figcaption>Talk instead of typing</figcaption><div class="msg me"><div class="voice"><span class="play">▶</span><span class="wave" aria-hidden="true">▂▅▇▃▆▂▇▅▃▆▂▄▇▃▂</span><span>0:06</span></div><div class="said">Voice message: “Remind me to send the proposal tomorrow at ten, it’s important”</div></div><div class="msg bot">Done. “Send the proposal” is on your list for tomorrow at 10:00, high priority.</div><div class="msg me"><div class="voice"><span class="play">▶</span><span class="wave" aria-hidden="true">▂▅▇▃▆▂▇▅▃▆▂▄▇▃▂</span><span>0:04</span></div><div class="said">Voice message: “And add coffee beans to the shopping list”</div></div><div class="msg bot">Added coffee beans. That makes three things on the list.</div></figure><figure class="chat"><figcaption>Calendar</figcaption><div class="msg me">Lunch with Sam on Friday at 1pm at the Corner Café</div><div class="msg bot">Booked: Lunch with Sam, Friday 13:00–14:00, Corner Café.</div><div class="msg me">What do I have on Friday?</div><div class="msg bot">Three things: stand-up at 09:30, lunch with Sam at 13:00 and the gym at 18:30.</div></figure><figure class="chat"><figcaption>Notes and recall</figcaption><div class="msg me">Note: balcony garden ideas: basil, mint, cherry tomatoes</div><div class="msg bot">Saved as “Balcony garden ideas”.</div><div class="msg me">What did I say about the bike?</div><div class="msg bot">You chose the steel commuter: easier to repair, and it has room for a rack.</div></figure><figure class="chat"><figcaption>Language review</figcaption><div class="msg me">/review es</div><div class="msg bot">Do you know: “echar de menos”?</div><div class="msg me">To miss someone</div><div class="msg bot">Yes, that’s it: <i>te echo de menos</i> means “I miss you”.</div></figure><figure class="chat"><figcaption>Speaking practice</figcaption><div class="msg me">Let’s practise ordering food in Spanish</div><div class="msg bot">¡Claro! Soy tu camarero. ¿Qué le pongo?</div><div class="msg me"><div class="voice"><span class="play">▶</span><span class="wave" aria-hidden="true">▂▅▇▃▆▂▇▅▃▆▂▄▇▃▂</span><span>0:05</span></div><div class="said">Voice message: “Quería una sopa de lentejas, por favor”</div></div><div class="msg bot"><div class="voice"><span class="play">▶</span><span class="wave" aria-hidden="true">▃▆▂▇▅▃▂▆▄▇▂▅</span><span>0:04</span></div>Muy bien. ¿Y para beber?</div></figure><figure class="chat"><figcaption>Morning briefing</figcaption><div class="msg bot">Good morning! Three events today, starting with the stand-up at 09:30.<br><br>One task is urgent: send the project proposal.<br><br>Partly cloudy, 9–17°. Take a light jacket.</div><div class="msg me">What should I focus on now?</div><div class="msg bot">The proposal. It is urgent, takes about 45 minutes, and you are free until lunch.</div></figure></div>
+  <p><small>Illustrative conversations with made-up data; exact wording varies.</small></p>
+
+  <h2>The web portal</h2>
+  <figure class="shot"><a href="img/dashboard.png"><img src="img/dashboard.png" alt="Dashboard page of the web portal" loading="lazy"></a><figcaption><b>Dashboard.</b> Today at a glance: tasks, events, budgets, birthdays, weather and study progress.</figcaption></figure><figure class="shot"><a href="img/tasks.png"><img src="img/tasks.png" alt="Tasks page of the web portal" loading="lazy"></a><figcaption><b>Tasks.</b> Grouped by when they are due, with urgency, recurrence, estimates and where they can be done.</figcaption></figure><figure class="shot"><a href="img/calendar.png"><img src="img/calendar.png" alt="Calendar page of the web portal" loading="lazy"></a><figcaption><b>Calendar.</b> A month view and what is coming up, synced with Google Calendar.</figcaption></figure><figure class="shot"><a href="img/language.png"><img src="img/language.png" alt="Language learning page of the web portal" loading="lazy"></a><figcaption><b>Language learning.</b> Spaced repetition, speaking and writing practice, and mastery per language.</figcaption></figure><figure class="shot"><a href="img/notes.png"><img src="img/notes.png" alt="Notes page of the web portal" loading="lazy"></a><figcaption><b>Notes.</b> Tagged and searchable, including by meaning from the chat.</figcaption></figure>
 
   <h2>What it does</h2>
   <div class="grid">

@@ -23,6 +23,7 @@ _GROUP_LABELS = {
     "help": "Help",
     "place": "Places",
     "favourite": "Culture: favourites",
+    "show": "Culture: shows",
     "travel_trip": "Travel: trips",
     "travel_leg": "Travel: legs",
     "travel_stay": "Travel: stays",

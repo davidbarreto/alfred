@@ -35,7 +35,7 @@ This file holds the rules that apply to every change. Reference material lives i
 | `docs/modules/planning.md` | Day plans, saved plans, routines, activities, recurring-event skip/move, Alfred-only task/event fields |
 | `docs/modules/finance-goals.md` | Loans, goals and plans, the emergency fund, cash flow, the planning settings and the financial advisor commands |
 | `docs/modules/memory.md` | Memories, notes, focus, working memory, recall: which store holds what, when to use each, what Claude may write (keep `mcp/app/instructions.py` in step) |
-| `docs/modules/culture.md` | Events advisor: favourites, `culture.*` settings, the Spotify import |
+| `docs/modules/culture.md` | Events advisor: favourites, shows and booking, the events budget, `culture.*` settings, the Spotify import |
 | `docs/modules/shopping.md` | Shopping list, products, wishlist, recurrence |
 | `docs/modules/places.md` | Places (everyday and trip): home, office, shops, opening hours, what they sell, travel times, the everyday role |
 

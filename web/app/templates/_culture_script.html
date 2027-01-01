@@ -1,0 +1,31 @@
+<script>
+(() => {
+  const report = (message) => { document.getElementById('show-error').textContent = message; };
+  const run = async (id, action, body, after) => {
+    report('');
+    const res = await fetch(`/culture/events/${id}/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { report(data.error || 'Something went wrong.'); return; }
+    if (data.clashes && data.clashes.length) alert('Clashes with: ' + data.clashes.join(', '));
+    (after || (() => location.reload()))(data);
+  };
+
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-show] button[data-action]');
+    if (!button) return;
+    const action = button.dataset.action;
+    if (button.hasAttribute('data-confirm') && !confirm(button.dataset.confirm)) return;
+    run(button.closest('[data-show]').dataset.show, action);
+  });
+  document.querySelectorAll('form[data-show][data-action]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      // Empty fields are left out, so the show's own values apply.
+      const body = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ''));
+      run(form.dataset.show, form.dataset.action, body);
+    });
+  });
+})();
+</script>

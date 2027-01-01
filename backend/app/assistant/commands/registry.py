@@ -1,7 +1,7 @@
 from typing import Any, Dict, List
 from app.assistant.commands.schemas import CommandMetadata
 from app.features.culture.constants import (
-    EVENT_CATEGORIES, FAVOURITE_KINDS, FAVOURITE_RATINGS, FAVOURITE_STATES,
+    EVENT_CATEGORIES, EVENT_STATUSES, FAVOURITE_KINDS, FAVOURITE_RATINGS, FAVOURITE_STATES,
 )
 from app.features.organizer.calendar_events.constants import EVENT_AVAILABILITIES, EVENT_PRESENCES
 from app.features.location.places.constants import DEFAULT_KIND, PLACE_EFFORTS, PLACE_EXPOSURES, PLACE_KINDS
@@ -15,6 +15,22 @@ _FAVOURITE_OVERVIEW = (
     "source=scout adds a suggestion for the user to confirm; love, avoid and family are only set when the user says so. "
     "Adding a name that exists updates it (the scout never does)."
 )
+
+_SHOW_OVERVIEW = (
+    "Shows are concerts, stage and cinema the user was offered or booked (calendar events are the `event` command). "
+    f"category: {'/'.join(EVENT_CATEGORIES)}. status: {'/'.join(EVENT_STATUSES)}; list also takes active (all but "
+    "dismissed, the default) and all. Dates are YYYY-MM-DD, times HH:MM, on_sale YYYY-MM-DDTHH:MM, prices in EUR. "
+    "Never invent a date or price. A show is the same when title, city and first day match: adding it again returns "
+    "the existing one. Booking makes a travel visit and a calendar entry and reports clashes; Alfred never buys "
+    "tickets. A run (until set) needs the date booked. The returned visit_id is the travel visit: when the trip is "
+    "registered later, set that visit's trip with travel_visit update, never add a second visit."
+)
+
+_SHOW_FLAGS = {
+    "--title": "title", "--category": "category", "--date": "date", "--time": "time", "--until": "until",
+    "--city": "city", "--country": "country", "--venue": "venue", "--on-sale": "on_sale", "--book-by": "book_by",
+    "--price": "price", "--seen": "seen", "--url": "url", "--reason": "reason", "--performers": "performers",
+}
 
 # --- Shared Flag Constants ---
 FLAG_TAGS = {"-t": "tags", "--tags": "tags"}
@@ -2147,6 +2163,84 @@ COMMAND_DEFINITIONS = {
             "flags": {},
             "requires_args": True,
             "arg_keys": ["id"],
+        },
+    },
+    "show": {
+        "list": {
+            "description": "List shows: --status, --category, --city, --from, --to, --outcome, --past",
+            "details": _SHOW_OVERVIEW + " outcome (booked ones): upcoming, ask (past, not answered), attended, missed.",
+            "aliases": ["/shows"],
+            "flags": {"--status": "status", "--category": "category", "--city": "city", "--from": "date_from",
+                      "--to": "date_to", "--outcome": "outcome", "--past": "past", **FLAG_LIMIT},
+        },
+        "get": {
+            "description": "Show one show by ID",
+            "details": _SHOW_OVERVIEW,
+            "aliases": ["/show"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "add": {
+            "description": "Save a show: a title, --category, --date, then --city, --venue, --price, --url and more",
+            "details": _SHOW_OVERVIEW + " source=scout for the scout's finds; status new (default), interested or "
+                       "dismissed (with --dismissed-reason). --performers is comma-separated. --city defaults to home.",
+            "aliases": ["/showadd"],
+            "flags": {**_SHOW_FLAGS, "--source": "source", "--status": "status",
+                      "--dismissed-reason": "dismissed_reason"},
+            "requires_args": True,
+            "arg_keys": ["title"],
+        },
+        "update": {
+            "description": "Update a show by ID (same flags as add, --grade 1-5 once attended)",
+            "details": _SHOW_OVERVIEW,
+            "aliases": ["/showupdate"],
+            "flags": {**_SHOW_FLAGS, "--grade": "grade"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "interested": {
+            "description": "Mark a show interesting, by ID; warns about calendar clashes",
+            "aliases": ["/showinterested"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "dismiss": {
+            "description": "Dismiss a show by ID (--reason); cancels its booking if it had one",
+            "aliases": ["/showdismiss"],
+            "flags": {"--reason": "reason"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "book": {
+            "description": "Record a ticket bought, by ID: --date (runs), --time, --venue, --price, --timezone",
+            "details": _SHOW_OVERVIEW + " --price is the total paid. --timezone (Europe/Madrid) when the venue is "
+                       "in another zone than the user's.",
+            "aliases": ["/showbook"],
+            "flags": {"--date": "date", "--time": "time", "--venue": "venue", "--price": "price",
+                      "--timezone": "timezone"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "attend": {
+            "description": "The user went, by ID: --grade for the show, --venue-grade for the venue (1-5)",
+            "aliases": ["/showattend"],
+            "flags": {"--grade": "grade", "--venue-grade": "venue_grade"},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "miss": {
+            "description": "The user did not go, by ID",
+            "aliases": ["/showmiss"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "budget": {
+            "description": "The year's events money: budget, spent, committed to booked shows and left: --year",
+            "aliases": ["/showbudget"],
+            "flags": {"--year": "year"},
         },
     },
     "travel_idea": {

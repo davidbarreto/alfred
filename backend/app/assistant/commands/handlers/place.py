@@ -10,8 +10,8 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.assistant.commands.handlers._city import city_id_from
 from app.assistant.commands.handlers._utils import build_model, optional_int, parse_bool, parse_int, parse_tags
-from app.features.location.cities.schemas import CityCreate, CityFilters
 from app.features.location.cities.service import CityService
 from app.features.location.errors import LocationConflictError, LocationNotFoundError, LocationValidationError
 from app.features.location.places.constants import DEFAULT_KIND, HOME_KIND
@@ -68,39 +68,12 @@ def _required(arguments: dict[str, Any], key: str) -> str:
 
 # ---- resolving references --------------------------------------------------
 
-async def _city_id(arguments: dict[str, Any], services: PlaceServices, create: bool) -> int | None:
-    """The city `--city` names (an id or a name, narrowed by `--country`); None when no city is given.
-
-    An unknown name is created in `--country` when `create`; a name in several countries is refused, never guessed.
-    """
-    ref, country = _text(arguments, "city"), _text(arguments, "country")
-    if ref is None:
-        if country is not None:
-            raise _bad_request("country only narrows --city: give the city too")
-        return None
-    if ref.isdigit():
-        return int(ref)
-    found = await services.cities.get_cities(CityFilters(country_id=None, q=ref))
-    matches = [c for c in found if c.name.lower() == ref.lower()]
-    if country:
-        matches = [c for c in matches if c.country.name.lower() == country.lower()]
-    if len(matches) > 1:
-        raise _bad_request(f"{ref} exists in several countries ({', '.join(c.country.name for c in matches)}): add --country")
-    if matches:
-        return matches[0].id
-    if not create:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"City {ref!r} not found")
-    if not country:
-        raise _bad_request(f"{ref} is a new city: add --country to create it")
-    return (await services.cities.create_city(build_model(CityCreate, name=ref, country=country))).id
-
-
 async def _resolve(arguments: dict[str, Any], services: PlaceServices, narrow: bool = True) -> EverydayPlaceRead:
     """The place `place` names: an id, or a name (everyday places first, then the places in `--city`, by default
     the home city). Several places of that name across cities is a 409 listing them. With `narrow` off (update,
     where `--city` is the new city) the lookup ignores `--city`."""
     ref = _required(arguments, "place")
-    city_id = await _city_id(arguments, services, create=False) if narrow and not ref.isdigit() else None
+    city_id = await city_id_from(arguments, services.cities, create=False) if narrow and not ref.isdigit() else None
     if city_id is None:
         found = await services.everyday.find(ref)
     else:
@@ -267,7 +240,7 @@ async def _add(arguments: dict[str, Any], services: PlaceServices) -> dict[str, 
     tags = parse_tags(arguments.get("tags"))
     fields = {k: v for k, v in (await _fields(arguments)).items() if v is not None}
     fields.update(name=name, kind=kind)
-    city_id = await _city_id(arguments, services, create=True)
+    city_id = await city_id_from(arguments, services.cities, create=True)
     if city_id is not None:
         fields["city_id"] = city_id
     if everyday:
@@ -284,7 +257,7 @@ async def _update(arguments: dict[str, Any], services: PlaceServices) -> dict[st
     place = await _resolve(arguments, services, narrow=False)
     fields = await _fields(arguments)
     if "city" in arguments:
-        fields["city_id"] = await _city_id(arguments, services, create=True)
+        fields["city_id"] = await city_id_from(arguments, services.cities, create=True)
         if fields["city_id"] is None:
             raise _bad_request("city cannot be empty: every place has one")
     everyday = _everyday_flag(arguments)

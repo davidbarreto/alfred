@@ -81,6 +81,8 @@ def trips():
     svc._traveler_repo.get_travelers.return_value = []
     svc._stay_repo = AsyncMock()
     svc._visit_repo = AsyncMock()
+    svc._show_repo = AsyncMock()
+    svc._show_repo.get_titles_by_visit.return_value = {}
     svc._visit_repo.get_trip_visits.return_value = []
     svc._link_repo = AsyncMock()
     svc._link_repo.get_linked_ids.return_value = set()

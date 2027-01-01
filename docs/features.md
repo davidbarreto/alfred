@@ -164,6 +164,9 @@ Taste for concerts, stage and cinema: [modules/culture.md](modules/culture.md).
 | Favourites (love / like / avoid, suggestions to confirm) | `/culture/favourites` | `favourite list/add/rate/confirm/remove` | `/culture/favourites` |
 | Spotify import (weekly, connect and disconnect) | `/culture/favourites` | | `/culture/import/spotify`, `/integration/spotify` |
 | Culture settings | `/settings#culture` | | `/culture/settings` |
+| Shows: save, interested, dismiss, book (calendar + visit), attended / missed, grades | `/culture`, `/culture/events/{id}` | `show list/get/add/update/interested/dismiss/book/attend/miss` | `/culture/events` |
+| Events budget | `/culture` | `show budget` | `/culture/budget` |
+| Ticket reminders (on sale, book by, did you go) | | | reminder digest |
 
 ## Planning, routines and activities
 

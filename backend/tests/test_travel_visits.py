@@ -192,8 +192,9 @@ class TestTripItineraryHiding:
     @pytest.fixture
     def trips(self):
         svc = TripService(AsyncMock())
-        for name in ("_repo", "_tag_repo", "_leg_repo", "_traveler_repo", "_weather_repo", "_stay_repo", "_visit_repo", "settings_service", "_city_repo"):
+        for name in ("_repo", "_tag_repo", "_leg_repo", "_traveler_repo", "_weather_repo", "_stay_repo", "_visit_repo", "_show_repo", "settings_service", "_city_repo"):
             setattr(svc, name, AsyncMock())
+        svc._show_repo.get_titles_by_visit.return_value = {}
         svc._traveler_repo.get_travelers.return_value = []
         svc._weather_repo.get_weather.return_value = []
         svc._city_repo.get_city.return_value = None
@@ -211,6 +212,13 @@ class TestTripItineraryHiding:
             checklist_note_id=None, notes=None, default_tag_names=None, tags=[], created_at=NOW, updated_at=NOW,
             home_city_id=None, home_address=None, airport_buffer_min=None, home_to_airport_min=None,
         )
+
+    @freeze_time("2026-06-10 12:00:00")
+    async def test_a_booked_show_is_named_on_its_visit(self, trips):
+        trips._repo.get_trip.return_value = self._trip(date(2026, 6, 1))
+        trips._show_repo.get_titles_by_visit.return_value = {1: "The Examples live"}
+        detail = await trips.get_trip_detail(1)
+        assert detail.visits[0].show_title == "The Examples live"
 
     @freeze_time("2026-06-10 12:00:00")
     async def test_ended_trip_hides_planned_and_missed(self, trips):

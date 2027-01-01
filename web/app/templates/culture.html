@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% set active_page = "culture" %}
+{% block title %}Culture{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-3xl mx-auto">
+  <div class="page-head">
+    <h1 class="text-base font-semibold text-gray-900">Culture</h1>
+    <div class="page-actions">
+      <a href="/culture/favourites" class="btn btn-sm btn-outline">Favourites</a>
+      <a href="/settings#culture" class="btn btn-sm btn-ghost">Settings</a>
+    </div>
+  </div>
+  <p id="show-error" class="text-xs text-red-600"></p>
+
+  {% if budget %}
+  {% set spent_url = "/finance/transactions?type=expense&tags=" ~ (budget.tag | urlencode) ~ "&from_date=" ~ budget.from_date ~ "&to_date=" ~ budget.to_date %}
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      <h2 class="text-sm font-semibold text-gray-900">Events money {{ budget.year }}</h2>
+      {% if budget.budget_eur is not none %}
+      <p class="text-sm text-gray-600">{{ budget.left_eur | money }} EUR left of {{ budget.budget_eur | money }}</p>
+      {% else %}
+      <p class="text-sm text-gray-400">No budget on the "{{ budget.tag }}" tag. <a href="/finance/budgets" class="text-blue-600">Set one</a></p>
+      {% endif %}
+      <p class="text-xs text-gray-500">
+        <a href="{{ spent_url }}" class="hover:underline">{{ budget.spent_eur | money }} spent</a> ·
+        <a href="/culture/shows?view=booked" class="hover:underline">{{ budget.committed_eur | money }} committed to booked shows</a>
+        {% if budget.unpriced_booked %} · {{ budget.unpriced_booked }} booked without a price{% endif %}
+      </p>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if not available %}<p class="text-sm text-gray-400">Shows are unavailable right now.</p>
+  {% elif not sections %}<p class="text-sm text-gray-400">No shows yet. The events scout saves what it finds here.</p>{% endif %}
+
+  {% for section in sections %}
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      <h2 class="text-sm font-semibold text-gray-900">{{ section.title }}</h2>
+      <div class="divide-y divide-gray-100">
+        {% with events = section.events %}{% include "_culture_show_rows.html" %}{% endwith %}
+      </div>
+      {% if section.total > section.events | length %}<a href="/culture/shows?view={{ section.view }}" class="text-xs text-blue-600">See all {{ section.total }}</a>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="scroll-row text-xs">
+    {% for view, label in history %}<a href="/culture/shows?view={{ view }}" class="text-blue-600 hover:underline">{{ label }}</a>{% endfor %}
+  </div>
+</div>
+{% include "_culture_script.html" %}
+{% endblock %}

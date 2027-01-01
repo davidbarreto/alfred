@@ -26,6 +26,7 @@ from app.features.organizer.tasks.schemas import TaskFilters, TaskUpdate
 from app.features.organizer.tasks.service import TaskService
 from app.features.study.today.service import StudyTodayService
 from app.features.travel.reminders import TravelReminderService
+from app.features.culture.reminders import CultureReminderService
 from app.shared.utils.timezone import local_now
 
 logger = logging.getLogger(__name__)
@@ -133,7 +134,10 @@ def _session_link() -> str:
 
 
 class ReminderService:
-    def __init__(self, session: AsyncSession, task_service: TaskService) -> None:
+    def __init__(
+        self, session: AsyncSession, task_service: TaskService, culture: CultureReminderService | None = None
+    ) -> None:
+        self._culture_reminder_service = culture
         self._session = session
         self._task_service = task_service
         self._event_service = CalendarEventService(provider=None, session=session)
@@ -171,6 +175,7 @@ class ReminderService:
         study_lines, study_items = await self._collect_study_lines(today)
         lines.extend(study_lines)
         lines.extend(await self._collect_travel_lines(today))
+        lines.extend(await self._collect_culture_lines(today))
 
         await self._overload_service.record_run(snapshot, listed=len(shown), omitted=len(omitted))
 
@@ -336,6 +341,19 @@ class ReminderService:
                 continue
             await self._mark_reminded(reminder.kind, reminder.entity_id, today, escalation.DAILY_DEDUP_TTL)
             lines.append(f"\u2708\ufe0f {reminder.text}")
+        return lines
+
+    async def _collect_culture_lines(self, today) -> list[str]:
+        if self._culture_reminder_service is None:
+            return []
+        lines: list[str] = []
+        for reminder in await self._culture_reminder_service.get_reminders():
+            recent = [today - timedelta(days=offset) for offset in range(reminder.dedup_days)]
+            if any([await self._already_reminded(reminder.kind, reminder.entity_id, day) for day in recent]):
+                continue
+            # The marker must live as long as the window it is looked up in.
+            await self._mark_reminded(reminder.kind, reminder.entity_id, today, timedelta(days=reminder.dedup_days))
+            lines.append(f"\U0001f3ad {reminder.text}")
         return lines
 
     async def _is_escalation_snoozed(self, task_id: int) -> bool:

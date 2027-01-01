@@ -17,7 +17,7 @@ PostgreSQL + pgvector, SQLAlchemy 2.0 `Mapped[]` models, Alembic migrations. Per
 | `planning` | saved day plans (`day_plans`) |
 | `travel` | trips, legs, stays, places, visits, tags, links |
 | `location` | geography shared by every domain: countries, cities |
-| `culture` | the events advisor: favourites ([modules/culture.md](modules/culture.md)) |
+| `culture` | the events advisor: favourites and events ([modules/culture.md](modules/culture.md)) |
 
 ## Conventions
 
@@ -38,7 +38,7 @@ Migrations, foreign keys, `created_at`/`updated_at`, boolean and timestamp namin
 
 | Module | Tables | Doc |
 |---|---|---|
-| Culture | `culture.favourites` (migration 119) | [modules/culture.md](modules/culture.md) |
+| Culture | `culture.favourites` (migration 119), `culture.events`, `culture.events_performers` (migration 120) | [modules/culture.md](modules/culture.md) |
 | Interviews | `interview_stories`, `interview_prep_questions`, `interview_story_questions`, `interview_candidate_questions`, `interview_tags` + link tables | [modules/interviews.md](modules/interviews.md) |
 | Metrics | `metrics.series`, `metrics.entries`, `metrics.tags`, `entries_tags` | [modules/metrics.md](modules/metrics.md) |
 | Reminders & overload | `core.overload_log`, `core.settings` | [modules/reminders-overload.md](modules/reminders-overload.md) |

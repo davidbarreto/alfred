@@ -140,6 +140,7 @@ from app.api.routes.travel.transactions import router as travel_transactions_rou
 from app.api.routes.travel.trips import router as travel_trips_router
 from app.api.routes.travel.visits import router as travel_visits_router
 from app.api.routes.travel.links import router as travel_links_router
+from app.api.routes.culture.events import router as culture_events_router
 from app.api.routes.culture.favourites import router as culture_favourites_router
 from app.api.routes.culture.imports import router as culture_imports_router
 from app.api.routes.culture.settings import router as culture_settings_router
@@ -319,6 +320,7 @@ app.include_router(study_today_router)
 app.include_router(study_settings_router)
 app.include_router(study_units_router)
 app.include_router(music_theory_router)
+app.include_router(culture_events_router)
 app.include_router(culture_favourites_router)
 app.include_router(culture_imports_router)
 app.include_router(culture_settings_router)

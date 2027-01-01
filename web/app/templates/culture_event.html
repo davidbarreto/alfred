@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% set active_page = "culture" %}
+{% block title %}{{ event.title if event else 'Show' }}{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-2xl mx-auto">
+  <a href="/culture" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> Culture</a>
+  {% if not event %}<p class="text-sm text-gray-400">This show was not found.</p>
+  {% else %}
+  <div class="page-head">
+    <h1 class="text-base font-semibold text-gray-900">{{ event.title }}</h1>
+    <div class="page-actions" data-show="{{ event.id }}">
+      {% if event.status in ('new', 'dismissed') %}<button type="button" class="btn btn-sm btn-outline" data-action="interested">Interested</button>{% endif %}
+      {% if event.status in ('new', 'interested') %}<button type="button" class="btn btn-sm btn-ghost" data-action="dismiss">Dismiss</button>{% endif %}
+      {% if event.status == 'booked' and event.outcome != 'attended' %}<button type="button" class="btn btn-sm btn-ghost" data-action="dismiss" data-confirm="Cancel this booking? The visit and its calendar entry are removed.">Cancel booking</button>{% endif %}
+      {% if event.outcome == 'ask' %}<button type="button" class="btn btn-sm btn-ghost" data-action="miss">Did not go</button>{% endif %}
+    </div>
+  </div>
+  <p id="show-error" class="text-xs text-red-600"></p>
+
+  <div class="card bg-white">
+    <div class="card-body p-5 space-y-1 text-sm text-gray-600">
+      <p>{{ event.category }} · {{ event.outcome if event.outcome in ('attended', 'missed') else event.status }}</p>
+      <p>{{ event.starts_on | short_date }}{% if event.ends_on %} to {{ event.ends_on | short_date }}{% endif %}{% if event.start_time %} {{ event.start_time[:5] }}{% endif %}</p>
+      {% if event.visit_date %}<p>Booked for {{ event.visit_date | short_date }}{% if event.visit_time %} {{ event.visit_time[:5] }}{% endif %}</p>{% endif %}
+      <p>
+        {% if event.venue_place_id %}<a href="/places/{{ event.venue_place_id }}" class="text-blue-600 hover:underline">{{ event.venue_name }}</a>
+        {% elif event.venue_name %}{{ event.venue_name }}{% endif %}
+        <a href="/places/cities/{{ event.city.id }}" class="text-blue-600 hover:underline">{{ event.city.name }}</a>
+        {% if event.trip_id %} · <a href="/travel/{{ event.trip_id }}" class="text-blue-600 hover:underline">{{ event.trip_name }}</a>{% endif %}
+      </p>
+      {% if event.performers %}<p>{{ event.performers | map(attribute='name') | join(', ') }}</p>{% endif %}
+      {% if event.on_sale_at %}<p>On sale {{ event.on_sale_at | short_date }} {{ event.on_sale_at[11:16] }}</p>{% endif %}
+      {% if event.book_by %}<p>Book by {{ event.book_by | short_date }}</p>{% endif %}
+      {% if event.price_eur %}<p>{{ event.price_eur | money }} EUR{% if event.price_seen_on %} <span class="text-xs text-gray-400">seen {{ event.price_seen_on | short_date }}</span>{% endif %}</p>{% endif %}
+      {% if event.url %}<p><a href="{{ event.url }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ event.url | url_domain }}</a></p>{% endif %}
+      {% if event.reason %}<p class="text-gray-500">{{ event.reason }}</p>{% endif %}
+      {% if event.dismissed_reason %}<p class="text-gray-500">Dismissed: {{ event.dismissed_reason }}</p>{% endif %}
+      {% if event.show_grade %}<p>Show {{ event.show_grade }}/5{% if event.venue_grade %} · venue {{ event.venue_grade }}/5{% endif %}</p>{% endif %}
+    </div>
+  </div>
+
+  {% if budget %}
+  <p class="text-xs text-gray-500">
+    {% if budget.left_eur is not none %}{{ budget.left_eur | money }} EUR left in the {{ budget.year }} events budget.{% endif %}
+    {% if event.trip_id and budget.travel and budget.travel.budget_set %} Travel money left: {{ budget.travel.left_eur | money }} EUR.{% endif %}
+  </p>
+  {% endif %}
+
+  {% if event.status != 'booked' %}
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      <h2 class="text-sm font-semibold text-gray-900">I bought a ticket</h2>
+      <form class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-show="{{ event.id }}" data-action="book">
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Date{{ '' if event.ends_on else ' (the show\'s if empty)' }}</span>
+          <input type="date" name="date" class="input input-sm input-bordered w-full" {{ 'required' if event.ends_on }} min="{{ event.starts_on }}" max="{{ event.ends_on or event.starts_on }}"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Time</span>
+          <input type="time" name="start_time" value="{{ (event.start_time or '')[:5] }}" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Venue</span>
+          <input name="venue_name" value="{{ event.venue_name or '' }}" {{ 'required' if not event.venue_name }} class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Total paid (EUR)</span>
+          <input type="number" name="price_eur" min="0" step="0.01" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Venue timezone, if not yours (Europe/Madrid)</span>
+          <input name="timezone" class="input input-sm input-bordered w-full"></label>
+        <div class="sm:col-span-2"><button type="submit" class="btn btn-sm btn-outline">Save booking</button></div>
+      </form>
+    </div>
+  </div>
+  {% elif event.outcome in ('ask', 'attended') or (event.outcome == 'upcoming' and event.visit_date == today) %}
+  <div class="card bg-white" id="attend">
+    <div class="card-body p-5">
+      <h2 class="text-sm font-semibold text-gray-900">{{ 'Grades' if event.outcome == 'attended' else 'I went' }}</h2>
+      <form class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-show="{{ event.id }}" data-action="attend">
+        {% for name, label, current in [('show_grade', 'Show', event.show_grade), ('venue_grade', 'Venue', event.venue_grade)] %}
+        <label class="space-y-1"><span class="block text-xs text-gray-500">{{ label }}</span>
+          <select name="{{ name }}" class="select select-sm select-bordered w-full"><option value="">No grade</option>
+            {% for g in range(1, 6) %}<option value="{{ g }}" {{ 'selected' if current == g }}>{{ g }}</option>{% endfor %}</select></label>
+        {% endfor %}
+        <div class="sm:col-span-2"><button type="submit" class="btn btn-sm btn-outline">Save</button></div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% include "_culture_script.html" %}
+{% endblock %}

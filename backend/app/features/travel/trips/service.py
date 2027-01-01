@@ -24,6 +24,7 @@ from app.features.travel.trips.repository import TripRepository
 from app.features.travel.trips.schemas import (
     TripCreate, TripDetail, TripFilters, TripHome, TripListItem, TripLocations, TripRead, TripUpdate,
 )
+from app.features.culture.events.repository import EventRepository
 from app.features.travel.visits.repository import VisitRepository
 from app.features.travel.links.repository import WebLinkRepository
 from app.features.travel.visits.schemas import VisitRead
@@ -59,6 +60,7 @@ class TripService:
         self._stay_repo = StayRepository(session)
         self._weather_repo = TripWeatherRepository(session)
         self._visit_repo = VisitRepository(session)
+        self._show_repo = EventRepository(session)
         self._link_repo = TransactionLinkRepository(session)
         self._costs = TransactionLinkService(session)
         self._web_link_repo = WebLinkRepository(session)
@@ -101,6 +103,8 @@ class TripService:
         for person in people:
             person.age_on_trip = age_on_trip(person.age, person.birth_year, trip.start_date)
         visits = [VisitRead.model_validate(v) for v in await self._visit_repo.get_trip_visits(trip_id)]
+        titles = await self._show_repo.get_titles_by_visit([v.id for v in visits])
+        visits = [v.model_copy(update={"show_title": titles.get(v.id)}) for v in visits]
         all_visits = visits
         # Once the trip is over, what stayed planned or missed is noise unless the user asks to see it.
         hidden = 0

@@ -46,6 +46,8 @@ _READ_INTENTS: frozenset[str] = frozenset({
     "contact.search",
     "contact.list",
     "favourite.list",
+    "show.list",
+    "show.budget",
 })
 
 

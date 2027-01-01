@@ -13,6 +13,7 @@
       {% if entity_costs is defined %}{{ cost_chip(entity_costs.visits.get(v.id), 'visit', v.id, v.place.name, request.url.path) }}{% endif %}
       {% if v.notes %}<i class="ti ti-notes text-gray-400 text-xs" title="{{ v.notes | e }}"></i>{% endif %}
     </p>
+    {% if v.show_title %}<p class="text-xs text-gray-700"><i class="ti ti-ticket text-gray-400"></i> {{ v.show_title }}</p>{% endif %}
     <p class="text-xs text-gray-500">
       {% if show_place %}{{ v.visit_date | short_date if v.visit_date else 'No day yet' }}{% endif %}{% if v.visit_time %} {{ v.visit_time[:5] }}{% endif %}
       {% if show_place %} · <a class="hover:underline" href="/places/cities/{{ v.place.city.id }}">{{ v.place.city.name }}</a>{% endif %}

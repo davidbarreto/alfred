@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.prompts import DATE_CONTEXT_TEMPLATE, INTENT_EXTRACTION_PROMPT_TEMPLATE
-from app.features.culture.constants import FavouriteKind, FavouriteRating
+from app.features.culture.constants import EventCategory, FavouriteKind, FavouriteRating
 from app.features.location.places.constants import PlaceKind
 from app.integrations.llm_calls.repository import create_llm_call
 from app.shared.protocols.llm import LlmProvider
@@ -279,6 +279,13 @@ class FavouriteListArgs(BaseModel):
     kind: FavouriteKind | None = Field(default=None, description="Only when the user limits it to one kind. Omit otherwise.")
 
 
+class ShowListArgs(BaseModel):
+    status: Literal["new", "interested", "booked"] | None = Field(
+        default=None, description="booked for tickets the user has, interested or new if they say so. Omit otherwise."
+    )
+    category: EventCategory | None = Field(default=None, description="Only when the user names one kind of show.")
+
+
 _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "task.add": CreateTaskArgs,
     "task.list": GetTasksArgs,
@@ -316,6 +323,7 @@ _INTENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "contact.list": ContactListArgs,
     "favourite.add": FavouriteAddArgs,
     "favourite.list": FavouriteListArgs,
+    "show.list": ShowListArgs,
 }
 
 _INTENTS_WITH_DATES = {"task.add", "task.update", "event.add", "event.list", "finance.transaction_add", "weather.current", "reminder.set", "place.grade"}

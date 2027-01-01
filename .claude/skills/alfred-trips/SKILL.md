@@ -53,6 +53,7 @@ The preferred start for a backlog of past trips, and the cheapest one for an upc
    1. `alfred_travel_trip add` (`start`, `end`, `travelers`, `tags`, `finance_tags`).
    2. `alfred_travel_leg add` for each leg (`trip_id`, both zones).
    3. `alfred_travel_stay add` with `hotel` + `city` + `country` (an existing hotel with that name in that city is reused) and `trip`.
+   - A concert or show ticket already recorded with `alfred_show` has its visit (`alfred_show list` with `status` = `booked` over the trip days): put that `visit_id` on the trip with `alfred_travel_visit update --trip`, never add a second visit.
    4. `alfred_travel_visit add` with `status` (`visited` for a past trip, `planned` for an upcoming one), `kind`, `city` and `country`, `trip`, and `date`/`time` when known.
    5. `link` each transaction to its leg, stay or visit (`transaction_id`). Transfers can't be linked: skip them, and don't link a currency top-up as a cost.
    6. Trip tags, only where you are sure: `alfred_travel_trip apply_tags <trip id> --ids <ids>` for charges that are clearly trip expenses (in the trip country's currency, or linked; linking already tags them). Never guess: add `trip-review` with `alfred_finance transaction_tag --add trip-review` to every charge in the trip dates you are not sure of (an airport ride, fuel or cash on a departure day, a home-currency shop), and tell the user to settle them in the portal's *Apply trip tags*, where they tick, untick and pick each charge's city.

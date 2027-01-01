@@ -143,7 +143,7 @@ def _enrich_arguments(arguments: Dict[str, Any], cmd_type: str = "") -> Dict[str
         return _enrich_finance(arguments)
     if cmd_type == "event":
         return _enrich_event(arguments)
-    if cmd_type in ("memory", "focus"):
+    if cmd_type in ("memory", "focus", "show"):
         return arguments  # stored as written: no dates or priorities pulled out of it
 
     today = local_today()

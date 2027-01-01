@@ -9,12 +9,16 @@ EventCategory = Literal["concert", "orchestra", "opera", "musical", "theatre", "
 FavouriteRating = Literal["love", "like", "avoid"]
 FavouriteState = Literal["suggested", "confirmed", "removed"]
 FavouriteSource = Literal["manual", "spotify", "lastfm", "export", "scout"]
+EventStatus = Literal["new", "interested", "booked", "dismissed"]
+EventSource = Literal["manual", "scout"]
 
 FAVOURITE_KINDS: tuple[str, ...] = get_args(FavouriteKind)
 EVENT_CATEGORIES: tuple[str, ...] = get_args(EventCategory)
 FAVOURITE_RATINGS: tuple[str, ...] = get_args(FavouriteRating)
 FAVOURITE_STATES: tuple[str, ...] = get_args(FavouriteState)
 FAVOURITE_SOURCES: tuple[str, ...] = get_args(FavouriteSource)
+EVENT_STATUSES: tuple[str, ...] = get_args(EventStatus)
+EVENT_SOURCES: tuple[str, ...] = get_args(EventSource)
 
 
 def normalize_name(name: str) -> str:

@@ -74,6 +74,8 @@ class VisitRead(BaseModel):
     notes: str | None
     grade: int | None
     calendar_event_id: int | None = None
+    # The culture event booked for this visit, on the trip page.
+    show_title: str | None = None
     created_at: datetime
     updated_at: datetime
 

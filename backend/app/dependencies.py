@@ -163,7 +163,12 @@ from app.features.location.residences.service import ResidenceService
 from app.features.travel.cities.hooks import TravelLocationHooks
 from app.features.travel.cities.service import TravelCityService
 from app.features.travel.ideas.service import IdeaService
+from app.assistant.commands.handlers.show import ShowServices
+from app.features.culture.budget.service import CultureBudgetService
+from app.features.culture.events.calendar import ShowCalendar
+from app.features.culture.events.service import EventService as CultureEventService
 from app.features.culture.favourites.service import FavouriteService
+from app.features.culture.reminders import CultureReminderService
 from app.features.culture.imports.service import SpotifyImportService
 from app.features.culture.settings.service import CultureSettingsService
 from app.integrations.spotify.client import SpotifyClient
@@ -586,7 +591,10 @@ def get_metrics_settings_service(session: AsyncSession = Depends(get_session)) -
     return MetricsSettingsService(session)
 
 def get_reminder_service(session: AsyncSession = Depends(get_session)) -> ReminderService:
-    return ReminderService(session=session, task_service=get_task_service(session))
+    return ReminderService(
+        session=session, task_service=get_task_service(session),
+        culture=CultureReminderService(session, get_culture_event_service(session)),
+    )
 
 def get_global_pause_service(session: AsyncSession = Depends(get_session)) -> GlobalPauseService:
     return GlobalPauseService(session=session, task_service=get_task_service(session))
@@ -911,6 +919,26 @@ def get_idea_service(session: AsyncSession = Depends(get_session)) -> IdeaServic
 def get_favourite_service(session: AsyncSession = Depends(get_session)) -> FavouriteService:
     return FavouriteService(session)
 
+def _culture_calendar(session: AsyncSession) -> ShowCalendar:
+    return ShowCalendar(lambda: get_calendar_event_service(session))
+
+def get_culture_event_service(session: AsyncSession = Depends(get_session)) -> CultureEventService:
+    return CultureEventService(
+        session, places=get_place_service(session), visits=get_visit_service(session),
+        calendar=_culture_calendar(session),
+        zones=VisitCalendarSync(session, lambda: get_calendar_event_service(session)),
+        activities=get_activity_service(session),
+    )
+
+def get_culture_budget_service(session: AsyncSession = Depends(get_session)) -> CultureBudgetService:
+    return CultureBudgetService(session, get_travel_profile_service(session))
+
+def get_show_services(session: AsyncSession = Depends(get_session)) -> ShowServices:
+    return ShowServices(
+        events=get_culture_event_service(session), budget=get_culture_budget_service(session),
+        cities=get_city_service(session),
+    )
+
 def get_culture_settings_service(session: AsyncSession = Depends(get_session)) -> CultureSettingsService:
     return CultureSettingsService(session)
 
@@ -1144,6 +1172,9 @@ TravelCityServiceDep = Annotated[TravelCityService, Depends(get_travel_city_serv
 TravelSettingsServiceDep = Annotated[TravelSettingsService, Depends(get_travel_settings_service)]
 IdeaServiceDep = Annotated[IdeaService, Depends(get_idea_service)]
 FavouriteServiceDep = Annotated[FavouriteService, Depends(get_favourite_service)]
+CultureEventServiceDep = Annotated[CultureEventService, Depends(get_culture_event_service)]
+CultureBudgetServiceDep = Annotated[CultureBudgetService, Depends(get_culture_budget_service)]
+ShowServicesDep = Annotated[ShowServices, Depends(get_show_services)]
 CultureSettingsServiceDep = Annotated[CultureSettingsService, Depends(get_culture_settings_service)]
 SpotifyImportServiceDep = Annotated[SpotifyImportService, Depends(get_spotify_import_service)]
 TravelProfileServiceDep = Annotated[TravelProfileService, Depends(get_travel_profile_service)]

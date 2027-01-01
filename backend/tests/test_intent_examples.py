@@ -64,6 +64,8 @@ _KNOWN_INTENTS = {
     "contact.list",
     "favourite.add",
     "favourite.list",
+    "show.list",
+    "show.budget",
     "unknown",
 }
 

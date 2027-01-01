@@ -54,14 +54,17 @@ class VisitCalendarSync:
             self._events = await self._events_factory()
         return self._events
 
-    async def _zone(self, visit: Visit) -> str:
-        """The zone of the stay covering the visit's day, else the local zone."""
-        for stay in await self._stays.get_stays(visit.trip_id) if visit.trip_id else []:
+    def local_zone(self) -> str:
+        return local_timezone_name()
+
+    async def zone_on(self, trip_id: int | None, day: date) -> str:
+        """The zone of the trip's stay covering the day, else the local zone."""
+        for stay in await self._stays.get_stays(trip_id) if trip_id else []:
             local_in = stay.check_in_at.astimezone(ZoneInfo(stay.timezone)).date()
             local_out = stay.check_out_at.astimezone(ZoneInfo(stay.timezone)).date()
-            if local_in <= visit.visit_date <= local_out:
+            if local_in <= day <= local_out:
                 return stay.timezone
-        return local_timezone_name()
+        return self.local_zone()
 
     async def _duration(self) -> timedelta:
         raw = await self._settings.get_value(DURATION_KEY)
@@ -80,7 +83,7 @@ class VisitCalendarSync:
             start = datetime.combine(visit.visit_date, visit.visit_time)
             event = await (await self._calendar()).create_event(EventCreate(
                 title=visit.place.name, description=event_description(visit), location=event_location(visit),
-                start_datetime=start, end_datetime=start + await self._duration(), timezone=await self._zone(visit),
+                start_datetime=start, end_datetime=start + await self._duration(), timezone=await self.zone_on(visit.trip_id, visit.visit_date),
                 tags=parse_default_tag_names(trip.default_tag_names if trip else None),
                 notification_profile=EVENT_PROFILE,
             ))

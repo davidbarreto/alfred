@@ -1,8 +1,9 @@
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.culture.events.tables import Event
 from app.features.location.cities.tables import City
 from app.features.location.places.tables import Place
 from app.features.travel.visits.schemas import VisitFilters
@@ -10,6 +11,8 @@ from app.features.travel.visits.tables import Visit
 
 # Undated visits come last, and within a day those without a time come last, in creation order.
 _ORDER = (Visit.visit_date.asc().nulls_last(), Visit.visit_time.asc().nulls_last(), Visit.id.asc())
+# A booked show's visit with no trip is a ticket for a date, not a wish: the wishlist leaves it out.
+_NOT_A_SHOW = ~Visit.id.in_(select(Event.visit_id).where(Event.visit_id.is_not(None)))
 
 
 class VisitRepository:
@@ -25,6 +28,7 @@ class VisitRepository:
             stmt = stmt.where(Visit.trip_id == filters.trip_id)
         if filters.no_trip:
             stmt = stmt.where(Visit.trip_id.is_(None))
+            stmt = stmt.where(or_(Visit.status != "planned", _NOT_A_SHOW))
         if filters.place_id is not None:
             stmt = stmt.where(Visit.place_id == filters.place_id)
         if filters.status:
@@ -57,7 +61,7 @@ class VisitRepository:
             return []
         stmt = (
             select(Visit).join(Place, Visit.place_id == Place.id).join(City, City.id == Place.city_id)
-            .where(Visit.trip_id.is_(None), Visit.status == "planned", func.lower(City.name).in_(lowered))
+            .where(Visit.trip_id.is_(None), Visit.status == "planned", func.lower(City.name).in_(lowered), _NOT_A_SHOW)
             .order_by(*_ORDER)
         )
         return list((await self._session.scalars(stmt)).all())

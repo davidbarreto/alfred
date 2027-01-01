@@ -30,6 +30,7 @@ from app.assistant.commands.handlers.metric import handle_metric
 from app.assistant.commands.handlers.place import PlaceServices, handle_place
 from app.assistant.commands.handlers.travel import TravelServices, handle_travel
 from app.assistant.commands.handlers.favourite import handle_favourite
+from app.assistant.commands.handlers.show import ShowServices, handle_show
 from app.assistant.commands.handlers.memory import handle_memory
 from app.assistant.commands.handlers.note import handle_note
 from app.assistant.commands.handlers.pause import handle_pause
@@ -114,6 +115,7 @@ async def execute(
     contact_service: ContactService | None = None,
     memory_service: MemoryService | None = None,
     favourite_service: FavouriteService | None = None,
+    show_services: ShowServices | None = None,
     interview_process_service: InterviewProcessService | None = None,
     interview_story_service: InterviewStoryService | None = None,
     interview_prep_service: InterviewPrepQuestionService | None = None,
@@ -300,6 +302,14 @@ async def execute(
                 detail="Favourite service not available",
             )
         return await handle_favourite(command, arguments, favourite_service)
+
+    if cmd_type == "show":
+        if show_services is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Culture service not available",
+            )
+        return await handle_show(command, arguments, show_services)
 
     if cmd_type == "memory":
         if memory_service is None:

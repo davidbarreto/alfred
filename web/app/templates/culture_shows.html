@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set active_page = "culture" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-3xl mx-auto">
+  <a href="/culture" class="text-xs text-gray-500 hover:text-gray-700"><i class="ti ti-arrow-left"></i> Culture</a>
+  <h1 class="text-base font-semibold text-gray-900">{{ title }}</h1>
+  <p id="show-error" class="text-xs text-red-600"></p>
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      {% if not available %}<p class="text-sm text-gray-400">Shows are unavailable right now.</p>
+      {% elif not events %}<p class="text-sm text-gray-400">Nothing here.</p>
+      {% else %}<div class="divide-y divide-gray-100">{% include "_culture_show_rows.html" %}</div>{% endif %}
+      {% if has_prev or has_next %}
+      <div class="flex justify-between pt-2">
+        {% if has_prev %}<a href="{{ prev_url }}" class="btn btn-xs btn-ghost">Previous</a>{% else %}<span></span>{% endif %}
+        {% if has_next %}<a href="{{ next_url }}" class="btn btn-xs btn-ghost">Next</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% include "_culture_script.html" %}
+{% endblock %}

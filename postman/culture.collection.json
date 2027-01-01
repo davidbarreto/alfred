@@ -2,7 +2,7 @@
   "info": {
     "name": "Alfred - Culture API",
     "_postman_id": "alfred-culture-v1",
-    "description": "Favourites, culture settings and the Spotify connection. Run in order. Safe without Spotify credentials.",
+    "description": "Favourites, culture settings, the Spotify connection, shows and the events budget. Run in order. Safe without Spotify or Google credentials.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -567,6 +567,994 @@
         },
         "auth": {
           "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "16 - Create a city for shows",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
+              "pm.environment.set('culture_past', day(-3));",
+              "pm.environment.set('culture_future', day(60));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.environment.set('culture_city_id', pm.response.json().id);",
+              "pm.environment.set('culture_country_id', pm.response.json().country.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/location/cities",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "location",
+            "cities"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman show city {{culture_run}}\",\n  \"country\": \"Postman show land {{culture_run}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "17 - Save a show",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "const j = pm.response.json();",
+              "pm.test('New', () => { pm.expect(j.created).to.be.true; pm.expect(j.event.status).to.eql('new'); });",
+              "pm.environment.set('culture_event_id', j.event.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category\": \"concert\",\n  \"title\": \"Postman show {{culture_run}}\",\n  \"city_id\": {{culture_city_id}},\n  \"starts_on\": \"{{culture_past}}\",\n  \"start_time\": \"21:00\",\n  \"venue_name\": \"Postman Hall {{culture_run}}\",\n  \"price_eur\": 25,\n  \"url\": \"https://example.com/show\",\n  \"performers\": [\"Postman Act\"],\n  \"source\": \"scout\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "18 - The same show is not saved twice",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Not created', () => pm.expect(pm.response.json().created).to.be.false);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category\": \"concert\",\n  \"title\": \"Postman show {{culture_run}}\",\n  \"city_id\": {{culture_city_id}},\n  \"starts_on\": \"{{culture_past}}\",\n  \"start_time\": \"21:00\",\n  \"venue_name\": \"Postman Hall {{culture_run}}\",\n  \"price_eur\": 25,\n  \"url\": \"https://example.com/show\",\n  \"performers\": [\"Postman Act\"],\n  \"source\": \"scout\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "19 - Interested",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Interested with clashes listed', () => { const j = pm.response.json(); pm.expect(j.event.status).to.eql('interested'); pm.expect(j.clashes).to.be.an('array'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}/interested",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}",
+            "interested"
+          ]
+        }
+      }
+    },
+    {
+      "name": "20 - Update",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Reason saved', () => pm.expect(pm.response.json().reason).to.eql('Because'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Because\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "21 - Grade before attending",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"show_grade\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "22 - Book",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json().event;",
+              "pm.test('Booked with a visit', () => { pm.expect(j.status).to.eql('booked'); pm.expect(j.visit_id).to.be.a('number'); pm.expect(j.outcome).to.eql('ask'); });",
+              "pm.environment.set('culture_visit_id', j.visit_id);",
+              "pm.environment.set('culture_place_id', j.venue_place_id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}/book",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}",
+            "book"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "23 - Book twice",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}/book",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}",
+            "book"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "24 - Attend",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Attended and graded', () => { const j = pm.response.json(); pm.expect(j.outcome).to.eql('attended'); pm.expect(j.show_grade).to.eql(5); pm.expect(j.venue_grade).to.eql(4); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}/attend",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}",
+            "attend"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"show_grade\": 5,\n  \"venue_grade\": 4\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "25 - Dismiss an attended show",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}/dismiss",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}",
+            "dismiss"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "26 - List attended",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Listed', () => pm.expect(pm.response.json().map(e => e.id)).to.include(Number(pm.environment.get('culture_event_id'))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events?outcome=attended&city_id={{culture_city_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events"
+          ],
+          "query": [
+            {
+              "key": "outcome",
+              "value": "attended"
+            },
+            {
+              "key": "city_id",
+              "value": "{{culture_city_id}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "27 - Get",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "28 - Budget",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has the figures', () => pm.expect(pm.response.json()).to.include.keys('spent_eur', 'committed_eur', 'budget_eur', 'left_eur'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/budget",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "budget"
+          ]
+        }
+      }
+    },
+    {
+      "name": "29 - A future show",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.environment.set('culture_future_id', pm.response.json().event.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category\": \"theatre\",\n  \"title\": \"Postman future show {{culture_run}}\",\n  \"city_id\": {{culture_city_id}},\n  \"starts_on\": \"{{culture_future}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "30 - Book it",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.environment.set('culture_future_visit_id', pm.response.json().event.visit_id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_future_id}}/book",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_future_id}}",
+            "book"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"venue_name\": \"Postman Hall {{culture_run}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "31 - Not attended yet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_future_id}}/attend",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_future_id}}",
+            "attend"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "32 - A booked date is not a wish",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Not in the wishlist', () => pm.expect(pm.response.json().map(v => v.id)).to.not.include(Number(pm.environment.get('culture_future_visit_id'))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/travel/visits?no_trip=true&limit=500",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "visits"
+          ],
+          "query": [
+            {
+              "key": "no_trip",
+              "value": "true"
+            },
+            {
+              "key": "limit",
+              "value": "500"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "33 - Cancel the booking",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Dismissed, visit gone', () => { const j = pm.response.json(); pm.expect(j.status).to.eql('dismissed'); pm.expect(j.visit_id).to.be.null; });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_future_id}}/dismiss",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_future_id}}",
+            "dismiss"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Postman\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "34 - Miss without a booking",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_future_id}}/miss",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_future_id}}",
+            "miss"
+          ]
+        }
+      }
+    },
+    {
+      "name": "35 - Delete the future show",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_future_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_future_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "36 - Delete the attended show",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "37 - Unknown show",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/events/{{culture_event_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "events",
+            "{{culture_event_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "38 - Delete its visit",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/travel/visits/{{culture_visit_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "travel",
+            "visits",
+            "{{culture_visit_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "39 - Delete the venue",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/location/places/{{culture_place_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "location",
+            "places",
+            "{{culture_place_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "40 - Delete the city",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/location/cities/{{culture_city_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "location",
+            "cities",
+            "{{culture_city_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "41 - Delete the country",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/location/countries/{{culture_country_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "location",
+            "countries",
+            "{{culture_country_id}}"
+          ]
         }
       }
     }

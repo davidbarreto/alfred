@@ -22,7 +22,7 @@ Everything you read stays in the conversation and is paid for again on every lat
 1. **Load the trip.** `alfred_travel_trip get` (by id or name; `list` with `status` = `current` when the user didn't say which). From it, take:
    - **days and their fixed points**: arrival and departure times of each leg (a flight landing at 14:00 leaves an afternoon, not a day), check-in and check-out of each stay;
    - **where they sleep each night**: the stay's hotel and city is the starting point of each day; a trip with several stays has a base per stretch;
-   - **what is already planned**: existing visits (reservations, tickets). These are fixed; plan around them and never add them twice;
+   - **what is already planned**: existing visits (reservations, tickets). These are fixed; plan around them and never add them twice. Booked shows too: `alfred_show list` with `status` = `booked` over the trip days; one whose `trip_id` is empty already has a visit, so move it onto the trip with `alfred_travel_visit update --trip` (its `visit_id`);
    - **who is going** (`people`: one record per traveller with age and needs; kids and their ages change everything; see *Who is going*) and the trip's `preferences` and `notes`;
    - **`warnings`**: Alfred already checks every visit, the user's own included, against the people and the saved weather (see *Who is going*). Start from them.
 2. **Learn the user's taste**, cheapest first:

@@ -100,6 +100,10 @@ class TravelProfileService:
             public_holidays_available=holidays_ok, notes_for_skill=notes,
         )
 
+    async def get_budget(self) -> TravelBudgetFacts:
+        """The year's travel money on its own (the profile computes much more)."""
+        return await self._budget(local_today())
+
     async def pto_needed(self, start: date, end: date) -> PtoNeed:
         """The days off a trip from `start` to `end` takes: its workdays minus public holidays and planned days off."""
         today = local_today()

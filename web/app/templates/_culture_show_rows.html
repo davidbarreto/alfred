@@ -1,0 +1,24 @@
+{# Show rows. Buttons (interested / dismiss / missed) are handled by _culture_script.html. #}
+{% for e in events %}
+<div class="action-row py-2" data-show="{{ e.id }}">
+  <div class="min-w-0">
+    <p class="text-sm text-gray-900 truncate"><a href="/culture/events/{{ e.id }}" class="hover:underline">{{ e.title }}</a></p>
+    <p class="text-xs text-gray-400">
+      {{ (e.visit_date or e.starts_on) | short_date }}{% if e.ends_on and not e.visit_date %} to {{ e.ends_on | short_date }}{% endif %}{% if e.visit_time or e.start_time %} {{ (e.visit_time or e.start_time)[:5] }}{% endif %}
+      · {{ e.city.name }}{% if e.venue_name %} · {{ e.venue_name }}{% endif %} · {{ e.category }}
+      {% if e.price_eur %} · {{ e.price_eur | money }} EUR{% endif %}
+      {% if e.status in ('new', 'interested') and e.on_sale_at %} · on sale {{ e.on_sale_at | short_date }}{% endif %}
+      {% if e.status in ('new', 'interested') and e.book_by %} · book by {{ e.book_by | short_date }}{% endif %}
+    </p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    {% if e.status == 'new' %}<button type="button" class="btn btn-xs btn-outline" data-action="interested">Interested</button>{% endif %}
+    {% if e.status in ('new', 'interested') %}<button type="button" class="btn btn-xs btn-ghost" data-action="dismiss">Dismiss</button>{% endif %}
+    {% if e.outcome == 'ask' %}
+      <a href="/culture/events/{{ e.id }}#attend" class="btn btn-xs btn-outline">I went</a>
+      <button type="button" class="btn btn-xs btn-ghost" data-action="miss">Did not go</button>
+    {% endif %}
+    {% if e.outcome == 'attended' and e.show_grade %}<span class="text-xs text-amber-600">{{ e.show_grade }}/5</span>{% endif %}
+  </div>
+</div>
+{% endfor %}

@@ -569,4 +569,13 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=442, text="What are my favourites?", intent="favourite.list"),
     IntentExample(id=443, text="List my favourite bands", intent="favourite.list"),
     IntentExample(id=444, text="Which composers are on my favourites list?", intent="favourite.list"),
+    # --- show (culture: concerts, stage and cinema found or booked) ---
+    IntentExample(id=445, text="What concerts do I have tickets for?", intent="show.list"),
+    IntentExample(id=446, text="Which shows have I booked?", intent="show.list"),
+    IntentExample(id=447, text="Show me the concerts I'm interested in", intent="show.list"),
+    IntentExample(id=448, text="Any new theatre suggestions for me?", intent="show.list"),
+    IntentExample(id=449, text="What operas are on my list to see?", intent="show.list"),
+    IntentExample(id=450, text="How much is left in my events budget?", intent="show.budget"),
+    IntentExample(id=451, text="What have I spent on tickets for shows this year?", intent="show.budget"),
+    IntentExample(id=452, text="Can I afford more concert tickets this year?", intent="show.budget"),
 ]

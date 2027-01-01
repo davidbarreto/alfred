@@ -1,12 +1,13 @@
-"""Culture (events advisor): the favourites and the Spotify connection (docs/modules/culture.md)."""
+"""Culture (events advisor): shows, favourites and the Spotify connection (docs/modules/culture.md)."""
 import asyncio
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import app.client as api
 from app.shared.forward import forward, safe_get
+from app.shared.timezone import local_today
 from app.templates_config import templates
 
 router = APIRouter(prefix="/culture")
@@ -32,9 +33,77 @@ def _context(**extra) -> dict:
     return {"kinds": _KINDS, "categories": _CATEGORIES, "ratings": _RATINGS, **extra}
 
 
-@router.get("")
-async def culture_home():
-    return RedirectResponse("/culture/favourites", status_code=302)
+# What the overview shows of each list, and the full list behind "See all".
+_PREVIEW = 5
+_VIEWS: dict[str, tuple[str, dict]] = {
+    "ask": ("Did you go?", {"outcome": "ask"}),
+    "upcoming": ("Booked", {"outcome": "upcoming"}),
+    "on_sale": ("On sale soon", {"status": "active", "on_sale_soon": True}),
+    "interested": ("Interested", {"status": "interested", "past": False}),
+    "new": ("New", {"status": "new", "past": False}),
+    "attended": ("Attended", {"outcome": "attended", "newest_first": True}),
+    "missed": ("Missed", {"outcome": "missed", "newest_first": True}),
+    "booked": ("All bookings", {"status": "booked", "newest_first": True}),
+    "dismissed": ("Dismissed", {"status": "dismissed", "newest_first": True}),
+}
+_OVERVIEW = ("ask", "upcoming", "on_sale", "interested", "new")
+_HISTORY = ("attended", "missed", "booked", "dismissed")
+_EVENT_ACTIONS = ("interested", "dismiss", "book", "attend", "miss")
+
+
+@router.get("", response_class=HTMLResponse)
+async def culture_home(request: Request):
+    budget, *lists = await asyncio.gather(
+        safe_get("/culture/budget"),
+        *(safe_get("/culture/events", params={**_VIEWS[view][1], "limit": _ALL}) for view in _OVERVIEW),
+    )
+    sections = [
+        {"view": view, "title": _VIEWS[view][0], "events": found[:_PREVIEW], "total": len(found)}
+        for view, found in zip(_OVERVIEW, lists) if found
+    ]
+    return templates.TemplateResponse(request, "culture.html", {
+        "sections": sections, "budget": budget, "available": any(found is not None for found in lists),
+        "history": [(view, _VIEWS[view][0]) for view in _HISTORY],
+    })
+
+
+@router.get("/shows", response_class=HTMLResponse)
+async def shows_page(request: Request, view: str = "upcoming", offset: int = 0):
+    view = view if view in _VIEWS else "upcoming"
+    offset = max(offset, 0)
+    title, params = _VIEWS[view]
+    found = await safe_get("/culture/events", params={**params, "limit": _PAGE_SIZE + 1, "offset": offset})
+    items, has_next, has_prev = _pagination(found or [], offset)
+    return templates.TemplateResponse(request, "culture_shows.html", {
+        "title": title, "view": view, "events": items, "available": found is not None,
+        "has_next": has_next, "has_prev": has_prev,
+        "next_url": f"/culture/shows?view={view}&offset={offset + _PAGE_SIZE}",
+        "prev_url": f"/culture/shows?view={view}&offset={max(offset - _PAGE_SIZE, 0)}",
+    })
+
+
+@router.get("/events/{event_id}", response_class=HTMLResponse)
+async def event_page(request: Request, event_id: int):
+    event = await safe_get(f"/culture/events/{event_id}")
+    budget = None
+    if event:
+        budget = await safe_get(
+            "/culture/budget", params={"year": (event["visit_date"] or event["starts_on"])[:4], "include_travel": True}
+        )
+    return templates.TemplateResponse(
+        request, "culture_event.html", {"event": event, "budget": budget, "today": local_today().isoformat()},
+        status_code=200 if event else 404
+    )
+
+
+@router.post("/events/{event_id}/{action}")
+async def event_action(event_id: int, action: str, request: Request):
+    if action not in _EVENT_ACTIONS:
+        return JSONResponse({"error": "Unknown action."}, status_code=404)
+    body = await request.json()
+    return await forward(
+        api.post(f"/culture/events/{event_id}/{action}", json=body), "Could not update the show."
+    )
 
 
 @router.get("/favourites", response_class=HTMLResponse)

@@ -67,6 +67,10 @@ Which store to use, with examples: [modules/memory.md](modules/memory.md).
 
 `favourite` (`list`, `add`, `rate`, `confirm`, `remove`; MCP `alfred_favourite`) is the user's taste for concerts, stage and cinema ([modules/culture.md](modules/culture.md)). `add` is an upsert by name and kind; `--source scout` only suggests. Not in the Telegram menu. Handler: `handlers/favourite.py`.
 
+## Shows
+
+`show` (`list`, `get`, `add`, `update`, `interested`, `dismiss`, `book`, `attend`, `miss`, `budget`; MCP `alfred_show`) is the concerts, stage and cinema found or booked ([modules/culture.md](modules/culture.md#events-cultureevents-cultureevents_performers-migration-120)); `event` stays the calendar. The resolver leaves titles as written (no date extraction). `--city`/`--country` resolve like `place`'s (`handlers/_city.py`). Not in the Telegram menu. Handler: `handlers/show.py`.
+
 ## Travel links
 
 The financial advisor's `alfred_finance` commands (`cash_flow`, `emergency_fund`, `loan_*`, `goal_*`, `goal_plan_*`, `projection`, `upcoming`, `wishlist_affordability`, `health*`, and the read-only trend commands) live in `handlers/finance_planning.py`, `handlers/finance_health.py` and `handlers/finance_trends.py`; they are not in the Telegram menu, and the executor routes them straight from `execute` (they build their own services from the session). Writes are for the `alfred-financial-advisor` skill after the user agrees ([modules/finance-goals.md](modules/finance-goals.md)).

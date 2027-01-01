@@ -21,6 +21,7 @@ KIND_ICONS = {
     "playground": "ti-horse-toy",
     "venue": "ti-ticket",
     "hotel": "ti-bed",
+    "transport": "ti-plane",
     "activity": "ti-route",
     "museum": "ti-building-bank",
     "attraction": "ti-camera",

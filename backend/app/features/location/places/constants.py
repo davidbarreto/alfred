@@ -24,6 +24,7 @@ PlaceKind = Literal[
     "playground",  # also indoor play centres for kids
     "venue",  # concerts, theatre, cinema
     "hotel",  # any stay: hotel, flat, hostel
+    "transport",  # airport, train, bus or metro station, ferry terminal
     "activity",  # a tour, a class, an experience
     "museum",
     "attraction",  # a sight, a viewpoint, a monument

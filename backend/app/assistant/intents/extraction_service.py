@@ -201,7 +201,7 @@ class PlaceAddArgs(BaseModel):
         description=(
             "What kind of place it is: an office or workplace is work, a shopping centre mall, a bazaar-style shop "
             "with a bit of everything variety_store, a doctor or dentist health, concerts or cinema venue, a sight "
-            "attraction; other when none fits"
+            "attraction, an airport or station transport; other when none fits"
         ),
     )
     everyday: bool | None = Field(

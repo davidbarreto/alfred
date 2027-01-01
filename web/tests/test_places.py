@@ -87,7 +87,8 @@ def monday(monkeypatch):
 
 class TestKinds:
     def test_every_kind_has_its_own_icon(self):
-        assert len(set(KIND_ICONS.values())) == len(KINDS) == 24
+        assert len(set(KIND_ICONS.values())) == len(KINDS) == 25
+        assert location_icon("transport") == "ti-plane"
         assert location_icon("work") == "ti-briefcase" and location_icon("hotel") == "ti-bed"
 
     def test_unknown_kind_falls_back_to_the_pin(self):

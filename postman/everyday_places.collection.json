@@ -321,6 +321,79 @@
    }
   },
   {
+   "name": "06b - Create Transport Place (201)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "exec": [
+       "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+       "pm.test('Kind is transport', () => pm.expect(pm.response.json().kind).to.eql('transport'));",
+       "pm.environment.set('transport_location_id', pm.response.json().id);"
+      ],
+      "type": "text/javascript"
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base_url}}/organizer/places",
+     "host": [
+      "{{base_url}}"
+     ],
+     "path": [
+      "organizer",
+      "places"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\n  \"name\": \"Postman airport {{location_run}}\",\n  \"kind\": \"Transport\"\n}",
+     "options": {
+      "raw": {
+       "language": "json"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "06c - Delete Transport Place (cleanup)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "exec": [
+       "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+      ],
+      "type": "text/javascript"
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [],
+    "url": {
+     "raw": "{{base_url}}/location/places/{{transport_location_id}}",
+     "host": [
+      "{{base_url}}"
+     ],
+     "path": [
+      "location",
+      "places",
+      "{{transport_location_id}}"
+     ]
+    }
+   }
+  },
+  {
    "name": "07 - Get Location",
    "event": [
     {

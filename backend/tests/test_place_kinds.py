@@ -11,9 +11,9 @@ from app.features.location.places.schemas import PlaceCreate, PlaceFilters, Plac
 from app.features.location.places.tables import Place
 
 
-def _migration_101():
-    path = Path(__file__).parents[1] / "alembic" / "versions" / "101_location_places.py"
-    spec = importlib.util.spec_from_file_location("migration_101", path)
+def _migration(name):
+    path = Path(__file__).parents[1] / "alembic" / "versions" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"migration_{name}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -45,10 +45,17 @@ class TestPlaceKinds:
         (constraint,) = [c for c in Place.__table__.constraints if c.name == "ck_places_kind"]
         assert str(constraint.sqltext) == "kind IN ({})".format(", ".join(f"'{k}'" for k in PLACE_KINDS))
 
-    def test_migration_uses_the_same_kinds_and_the_union_of_the_old_ones(self):
-        module = _migration_101()
+    def test_transport_is_a_kind(self):
+        assert PlaceCreate(name="Example Airport", kind="transport").kind == "transport"
+
+    def test_unified_table_started_with_the_union_of_the_old_kinds(self):
+        module = _migration("101_location_places")
+        assert set(module.LOCATION_KINDS) | set(module.TRAVEL_KINDS) == set(module.PLACE_KINDS)
+
+    def test_latest_kind_migration_uses_the_same_kinds(self):
+        module = _migration("118_transport_place_kind")
         assert module.PLACE_KINDS == PLACE_KINDS
-        assert set(module.LOCATION_KINDS) | set(module.TRAVEL_KINDS) == set(PLACE_KINDS)
+        assert module.OLD_KINDS == _migration("101_location_places").PLACE_KINDS
 
     def test_place_commands_list_the_kinds_and_point_to_work(self):
         details = COMMAND_DEFINITIONS["place"]["add"]["details"]

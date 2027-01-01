@@ -420,7 +420,7 @@ _PROFILE_OVERVIEW = (
     "limit), direct flights only, likes, dislikes and notes. get also returns the year's travel money (the monthly "
     "budget on the finance tag 'travel' times 12, minus this year's spend and what upcoming trips still cost), trips and "
     "nights per year, the season split of the last three years and the free windows of the next 12 months: school "
-    "breaks (calendar events tagged 'school holidays'), days off (all-day events tagged 'pto') and long weekends from "
+    "breaks (calendar events tagged 'school holidays'), days off (all-day events tagged 'pto', or 'pto <name>' for someone else's) and long weekends from "
     "public holidays, each with the days off it would take. Values to set are text; an empty value clears one; "
     "a literal \\n in a one-line value separates lines. pto takes start and end (YYYY-MM-DD)."
 )
@@ -675,6 +675,9 @@ COMMAND_DEFINITIONS = {
         "list": {
             "description": "List calendar events in a date range (default: the next 14 days)",
             "details": (
+                "Recurring events tagged work are left out on the user's days off (an all-day event tagged exactly 'pto') "
+                "and public holidays, and those tagged school during an all-day 'school holidays' event and on public "
+                "holidays; one-off events are always listed. To keep one meeting while off, add it as a one-off event. "
                 "start and end are ISO datetimes (an offset such as +01:00 is allowed; a date-only end means the end of "
                 "that day). Recurring events are expanded into one entry per occurrence. Datetimes in the result carry "
                 "their UTC offset and the result states the display `timezone`. Each event includes its tags and "

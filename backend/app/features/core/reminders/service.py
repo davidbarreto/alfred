@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.features.core.overload.schemas import OverloadSnapshot
 from app.features.core.overload.service import OverloadService
 from app.features.core.reminders import escalation
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.core.reminders.schemas import ReminderDigest, ReminderSettingsRead, StudyReminderItem
 from app.features.core.reminders.settings_service import ReminderSettingsService
 from app.features.core.working_memory.keys import REMINDER_MARKER, TASK_SNOOZE_MARKER
@@ -137,6 +138,7 @@ class ReminderService:
         self._task_service = task_service
         self._event_service = CalendarEventService(provider=None, session=session)
         self._shopping_repo = ShoppingRepository(session)
+        self._time_off = TimeOffService(session)
         self._working_memory_repo = WorkingMemoryRepository(session)
         self._travel_reminder_service = TravelReminderService(session)
         self._settings_service = ReminderSettingsService(session)
@@ -196,8 +198,11 @@ class ReminderService:
         tasks = await self._task_service.get_tasks(
             TaskFilters(status="ACTIVE", deadline_to=now + lookahead, limit=100)
         )
+        off = await self._time_off.get(today, today)
         entries: list[_TaskReminder] = []
         for task in tasks:
+            if off.reason_for(task.tags, today):
+                continue  # on time off: no reminder and no escalation
             if task.deadline is None:
                 continue
             if task.recurrence_rule is not None and (
@@ -232,7 +237,8 @@ class ReminderService:
         self, today, settings: ReminderSettingsRead
     ) -> tuple[list[_TaskReminder], list[str]]:
         tasks = await self._task_service.get_tasks(TaskFilters(status="ACTIVE", limit=100))
-        undated = [task for task in tasks if task.deadline is None]
+        off = await self._time_off.get(today, today)
+        undated = [task for task in tasks if task.deadline is None and not off.reason_for(task.tags, today)]
 
         now = local_now()
         escalated = []

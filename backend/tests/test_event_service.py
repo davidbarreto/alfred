@@ -45,6 +45,7 @@ def _make_event_orm(**kwargs):
     event.presence = kwargs.get("presence", "in_person")
     event.travel_minutes = kwargs.get("travel_minutes", 0)
     event.routine_id = kwargs.get("routine_id", None)
+    event.time_off = None
     event.provider_id = kwargs.get("provider_id", "gc-event-1")
     return event
 

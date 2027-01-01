@@ -6,6 +6,8 @@ import pytest
 
 from app.config import get_settings
 
+from app.features.organizer.time_off.rules import TimeOff
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.core.overload.schemas import OverloadSnapshot
 from app.features.core.reminders import escalation
 from app.features.core.reminders.schemas import ReminderSettingsRead
@@ -872,6 +874,31 @@ class TestUndatedTaskEscalationConfigAndSnooze:
 
         assert "Call plumber" not in digest.text
         assert "1 other task(s) without a due date" in digest.text
+
+
+class TestBuildDueDigestOnTimeOff:
+    async def test_work_tasks_are_neither_reminded_nor_escalated(self, mock_session, mock_task_service):
+        task = _make_task(deadline=NOW - timedelta(days=30))
+        task.tags = ["work"]
+        mock_task_service.get_tasks.return_value = [task]
+        off = TimeOff(work_tag="work", work={NOW.date(): "Leave"})
+
+        with (
+            patch("app.features.core.reminders.service.CalendarEventService") as MockEventService,
+            patch("app.features.core.reminders.service.ShoppingRepository") as MockShoppingRepo,
+            patch("app.features.core.reminders.service.WorkingMemoryRepository") as MockWMRepo,
+            patch("app.features.core.reminders.service.local_now", return_value=NOW),
+            patch.object(TimeOffService, "get", AsyncMock(return_value=off)),
+        ):
+            MockEventService.return_value.get_events = AsyncMock(return_value=[])
+            MockShoppingRepo.return_value.list = AsyncMock(return_value=[])
+            MockWMRepo.return_value.list = AsyncMock(return_value=[])
+            MockWMRepo.return_value.upsert = AsyncMock()
+
+            digest = await _service(mock_session, mock_task_service).build_due_digest()
+
+        assert task.title not in digest.text
+        mock_task_service.update_task.assert_not_awaited()
 
 
 class TestBuildDueDigestEventsAndShopping:

@@ -25,6 +25,7 @@ from app.features.organizer.calendar_events.recurrence import (
 )
 from app.features.location.places.service import PlaceService
 from app.features.organizer.everyday_places.service import EverydayPlaceService
+from app.features.organizer.time_off.service import TimeOffService
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +111,7 @@ class CalendarEventService:
         self._repo = CalendarEventRepository(session)
         # Read-only use of places: no hooks, no holiday calendar.
         self._places = PlaceService(session)
+        self._time_off = TimeOffService(session)
 
     async def find_place_id(self, ref: str) -> int:
         """The id of a place given by id or name (an everyday place first, then any in the home city); unknown is a 422."""
@@ -190,8 +192,28 @@ class CalendarEventService:
             occurrences.extend(
                 event_read.model_copy(update={"start_datetime": start, "end_datetime": end}) for start, end in spans
             )
+        occurrences = await self._apply_time_off(occurrences, filters.include_time_off)
         occurrences.sort(key=lambda e: e.start_datetime)
         return occurrences
+
+    async def _apply_time_off(self, events: list[EventRead], include: bool) -> list[EventRead]:
+        """Leave out (or mark) the recurring occurrences that fall on a day off for their tags.
+
+        Worked out on every read and never stored, so removing the time off brings them back. One-off events
+        stay: one put on a day off was put there on purpose.
+        """
+        days = [e.start_datetime.date() for e in events if e.recurrence_rule and e.tags]
+        if not days:
+            return events
+        off = await self._time_off.get(min(days), max(days))
+        result = []
+        for event in events:
+            reason = off.reason_for(event.tags, event.start_datetime.date()) if event.recurrence_rule else None
+            if reason is None:
+                result.append(event)
+            elif include:
+                result.append(event.model_copy(update={"time_off": reason}))
+        return result
 
     async def sync(self, start: date | None = None, end: date | None = None) -> CalendarSyncResult:
         if self._provider is None:

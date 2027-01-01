@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.briefing.schemas import EveningDigest, EveningEventItem, EveningNoteItem, EveningTaskItem, TripMarkBrief, WinItem
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.calendar_events.service import CalendarEventService
 from app.features.organizer.notes.repository import NoteRepository
@@ -64,6 +65,7 @@ class EveningDigestSummaryService:
         done_today = await repo.get_tasks_completed_on(today)
         wins.extend(WinItem(title=t.title) for t in done_today)
 
+        off = await TimeOffService(self._session).get(today, today)
         tasks = [
             EveningTaskItem(
                 id=t.id,
@@ -75,11 +77,14 @@ class EveningDigestSummaryService:
                 is_overdue=t.deadline is not None and t.deadline < now,
             )
             for t in active_orm
-            if t.recurrence_rule is None
-            or (
-                is_due_today(t.recurrence_rule, today, t.deadline, t.available_from)
-                and not is_done_in_cycle(
-                    t.recurrence_rule, completions_map.get(t.id, []), today, t.deadline, t.available_from
+            if not off.reason_for([tag.name for tag in t.tags], today)
+            and (
+                t.recurrence_rule is None
+                or (
+                    is_due_today(t.recurrence_rule, today, t.deadline, t.available_from)
+                    and not is_done_in_cycle(
+                        t.recurrence_rule, completions_map.get(t.id, []), today, t.deadline, t.available_from
+                    )
                 )
             )
         ]

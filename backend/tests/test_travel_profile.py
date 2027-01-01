@@ -93,6 +93,7 @@ def _service(**overrides) -> TravelProfileService:
         SimpleNamespace(start_date=date(2025, 7, 1)), SimpleNamespace(start_date=date(2025, 8, 1)), SimpleNamespace(start_date=date(2026, 12, 1)),
     ]
     service._events = AsyncMock()
+    service._events.get_distinct_tags.return_value = ["pto", "pto sam", "ptolemy", "school holidays", "work"]
     for key, value in overrides.items():
         setattr(service, key, value)
     return service
@@ -163,6 +164,9 @@ class TestProfileFacts:
         # Ten workdays Mon 29 March to Fri 9 April: minus Good Friday (2 April) and the planned day off (6 April).
         assert window.pto_days_needed == 8
         assert profile.public_holidays_available
+        # Everyone's days off count, tagged `pto` or `pto <name>`.
+        asked = [c.args[0].tags for c in service._events.get_events.await_args_list]
+        assert ["pto", "pto sam"] in asked
 
     @pytest.mark.asyncio
     async def test_the_notes_say_what_is_missing(self):

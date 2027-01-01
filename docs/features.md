@@ -42,6 +42,7 @@ Events mirrored from and written through to Google Calendar (OAuth, one-time con
 - **Notifications:** events notify at configurable offsets per profile (`/organizer/calendar-notification-settings`, edited on `/settings#organizer`); the n8n workflow polls `/organizer/calendar-notifications/due`.
 - **Sync:** `POST /integration/google-calendar/sync?start=&end=` pulls changes from Google, including moved instances (defaults: today to 3 months later). The *Sync* button on `/calendar` runs it, with an optional date range.
 - **Portal:** `/calendar` and `/calendar/day/{date}` (day view with skip/move/end actions). Public holidays of the first `HOLIDAY_CALENDARS` calendar get an amber day cell with the holiday's name, and a banner in the day view. The event form picks tags in the [tag chip input](portal.md#tag-inputs) over the event tags in use (`GET /organizer/calendar-events/tags`).
+- **Time off:** `pto` days and public holidays silence recurring `work` events and `work` tasks; `school holidays` and public holidays silence recurring `school` events and tasks ([modules/planning.md](modules/planning.md#time-off)).
 - **Commands:** `event` add / list / update / skip / unskip / reschedule / unreschedule / endseries / delete. **API:** `/organizer/calendar-events`; `/organizer/holidays?from=&to=` (the first calendar's holidays, at most 366 days).
 
 ## Contacts

@@ -11,6 +11,7 @@ from app.integrations.google_calendar.provider import GoogleCalendarProvider
 from app.integrations.frankfurter.client import FrankfurterClient
 from app.integrations.frankfurter.provider import FrankfurterProvider
 from app.integrations.oauth_tokens.repository import get_oauth_token
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.organizer.tasks.service import TaskService
 from app.features.organizer.notes.service import NoteService
 from app.features.organizer.calendar_events.service import CalendarEventService
@@ -84,7 +85,7 @@ from app.features.core.pause.service import GlobalPauseService
 from app.features.core.urgency_reset.service import UrgencyResetService
 from app.integrations.open_meteo.client import OpenMeteoClient
 from app.integrations.open_meteo.provider import OpenMeteoProvider
-from app.integrations.google_public_holidays.client import GooglePublicHolidayClient
+from app.integrations.google_public_holidays.factory import get_holiday_client, get_planning_holiday_provider
 from app.integrations.google_public_holidays.provider import GooglePublicHolidayProvider
 from app.features.language.tracks.service import TrackService
 from app.features.language.grammar_scope.service import GrammarScopeService
@@ -478,12 +479,6 @@ def get_weather_provider() -> WeatherProvider:
         return NullWeatherProvider()
     return OpenMeteoProvider(get_weather_client())
 
-def get_holiday_client() -> GooglePublicHolidayClient | None:
-    s = get_settings()
-    if not s.gcp_api_key:
-        return None
-    return GooglePublicHolidayClient(api_key=s.gcp_api_key)
-
 def get_holiday_provider() -> HolidayProvider | None:
     if get_settings().disable_integrations:
         return NullHolidayProvider()
@@ -491,16 +486,6 @@ def get_holiday_provider() -> HolidayProvider | None:
     if client is None:
         return None
     return GooglePublicHolidayProvider(client, get_settings().holiday_calendar_map)
-
-def get_planning_holiday_provider() -> HolidayProvider | None:
-    """Only the first HOLIDAY_CALENDARS entry: the country whose holidays close the user's shops and plans."""
-    if get_settings().disable_integrations:
-        return NullHolidayProvider()
-    client = get_holiday_client()
-    if client is None:
-        return None
-    code, calendar_id = next(iter(get_settings().holiday_calendar_map.items()))
-    return GooglePublicHolidayProvider(client, {code: calendar_id})
 
 def get_holiday_service() -> HolidayService:
     return HolidayService(get_planning_holiday_provider())
@@ -822,6 +807,7 @@ def get_day_plan_service(session: AsyncSession = Depends(get_session)) -> DayPla
         activity_service=ActivityService(session),
         trip_service=TripService(session),
         holiday_provider=get_planning_holiday_provider(),
+        time_off_service=TimeOffService(session),
         travel_time_service=TravelTimeService(session, PlaceService(session)),
     )
 

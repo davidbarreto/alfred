@@ -81,6 +81,7 @@ class EventRead(EventBase):
     id: int
     skips: list[date] = []
     overrides: list[OccurrenceOverrideRead] = []
+    time_off: str | None = None  # why an occurrence is silent; only listed with include_time_off
 
     model_config = {"from_attributes": True}
 
@@ -123,6 +124,9 @@ class EventFilters:
         tags: Annotated[Optional[List[str]], Query()] = None,
         q: Annotated[Optional[str], Query(description="Case-insensitive substring match on title")] = None,
         place_id: Annotated[Optional[int], Query(description="Only events at this place")] = None,
+        include_time_off: Annotated[
+            bool, Query(description="Also list occurrences silenced by time off, with the reason in time_off")
+        ] = False,
     ) -> None:
         self.limit = limit
         self.start_from = _to_local_naive(start_from)
@@ -130,6 +134,8 @@ class EventFilters:
         self.tags = tags
         self.q = q
         self.place_id = place_id
+        # Through Query() defaults when built in code, so only a real True counts.
+        self.include_time_off = include_time_off is True
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, EventFilters) and vars(self) == vars(other)
@@ -137,7 +143,8 @@ class EventFilters:
     def __repr__(self) -> str:
         return (
             f"EventFilters(limit={self.limit}, start_from={self.start_from!r}, "
-            f"start_to={self.start_to!r}, tags={self.tags!r}, q={self.q!r}, place_id={self.place_id!r})"
+            f"start_to={self.start_to!r}, tags={self.tags!r}, q={self.q!r}, place_id={self.place_id!r}, "
+            f"include_time_off={self.include_time_off!r})"
         )
 
 

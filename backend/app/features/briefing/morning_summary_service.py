@@ -13,6 +13,7 @@ from app.features.language.chunks.repository import ChunkRepository
 from app.features.language.sessions.repository import SessionRepository as LanguageSessionRepository
 from app.features.language.tracks.repository import TrackRepository as LanguageTrackRepository
 from app.features.language.tracks.schemas import TrackFilters as LanguageTrackFilters
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.calendar_events.service import CalendarEventService
 from app.features.organizer.contacts.service import ContactService
@@ -110,9 +111,10 @@ class MorningBriefingSummaryService:
             await repo.get_completions_by_task(recurring_ids) if recurring_ids else {}
         )
 
+        off = await TimeOffService(self._session).get(today, today)
         items = []
         for task in raw_tasks:
-            if task.status not in _ACTIVE_STATUSES:
+            if task.status not in _ACTIVE_STATUSES or off.reason_for([t.name for t in task.tags], today):
                 continue
             if task.recurrence_rule is not None:
                 dates = completions_map.get(task.id, [])

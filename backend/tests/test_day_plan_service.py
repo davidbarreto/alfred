@@ -1,10 +1,12 @@
 from datetime import date, datetime, time, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from freezegun import freeze_time
 
+from app.features.organizer.time_off.rules import TimeOff
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.organizer.calendar_events.schemas import EventRead
 from app.features.organizer.travel_times.service import TravelNetwork
 from app.features.organizer.routines.schemas import RoutineRead, RoutineStepRead
@@ -95,7 +97,7 @@ def service(parts):
         event_service=parts.events, routine_service=parts.routines, task_service=parts.tasks,
         study_service=parts.study, study_today_service=parts.study_today, language_service=parts.language, shopping_service=parts.shopping,
         settings_service=parts.settings, saved_plan_service=parts.saved, activity_service=parts.activities,
-        trip_service=parts.trips, holiday_provider=parts.holidays, travel_time_service=parts.travel_times,
+        trip_service=parts.trips, holiday_provider=parts.holidays, travel_time_service=parts.travel_times, time_off_service=TimeOffService(AsyncMock()),
     )
 
 
@@ -591,6 +593,19 @@ class TestWorkTaskBlocks:
         assert plan["work"]["committed_minutes"] == 150
         assert plan["work"]["remaining_minutes"] == 330
 
+    async def test_a_day_off_has_no_work_target_and_no_work_tasks(self, service, parts):
+        parts.tasks.get_tasks.return_value = [_task(4, "Report", tags=["work"]), _task(5, "Garden")]
+        off = TimeOff(work_tag="work", work={date(2026, 10, 21): "Leave"})
+
+        with patch.object(TimeOffService, "get", AsyncMock(return_value=off)):
+            plan = _dump(await service.get_plan(date(2026, 10, 21)))
+            week = _dump(await service.get_plan(date(2026, 10, 21), days=2))
+
+        assert plan["work"]["target_minutes"] == 0
+        assert [t["id"] for t in plan["backlog_tasks"]] == [5]
+        # With a working day in the range the task can still be placed on it.
+        assert [t["id"] for t in week["backlog_tasks"]] == [4, 5]
+
     async def test_work_blocks_count_without_a_task(self, service, parts):
         parts.saved.get_saved.return_value = [_saved_day([
             _block("2026-10-21T09:00:00+01:00", "2026-10-21T11:00:00+01:00", kind="work", ref_id=None),
@@ -716,7 +731,7 @@ class TestHolidays:
             event_service=parts.events, routine_service=parts.routines, task_service=parts.tasks,
             study_service=parts.study, study_today_service=parts.study_today, language_service=parts.language, shopping_service=parts.shopping,
             settings_service=parts.settings, saved_plan_service=parts.saved, activity_service=parts.activities,
-            trip_service=parts.trips, holiday_provider=None, travel_time_service=parts.travel_times,
+            trip_service=parts.trips, holiday_provider=None, travel_time_service=parts.travel_times, time_off_service=TimeOffService(AsyncMock()),
         )
         plan = _dump(await service.get_plan(date(2026, 12, 25)))
         assert "holidays" not in plan and plan["warnings"] == []

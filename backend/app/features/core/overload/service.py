@@ -14,6 +14,7 @@ from app.features.core.overload.schemas import (
 from app.features.core.overload.tables import OverloadLog
 from app.features.core.reminders.schemas import ReminderSettingsRead
 from app.features.core.reminders.settings_service import ReminderSettingsService
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.organizer.tasks.recurrence import is_pending_today
 from app.features.organizer.tasks.schemas import TaskFilters
 from app.features.organizer.tasks.service import TaskService
@@ -43,6 +44,7 @@ class OverloadService:
 
     def __init__(self, session: AsyncSession, task_service: TaskService) -> None:
         self._task_service = task_service
+        self._time_off = TimeOffService(session)
         self._settings = ReminderSettingsService(session)
         self._repo = OverloadLogRepository(session)
 
@@ -51,8 +53,11 @@ class OverloadService:
         now = local_now().replace(tzinfo=None)
         tasks = await self._task_service.get_tasks(TaskFilters(status="ACTIVE", limit=_MAX_TASKS))
 
+        off = await self._time_off.get(now.date(), now.date())
         overdue = urgent = active = 0
         for task in tasks:
+            if off.reason_for(task.tags, now.date()):
+                continue
             if not is_pending_today(
                 task.recurrence_rule, task.is_done_in_cycle, now.date(), task.deadline, task.available_from
             ):

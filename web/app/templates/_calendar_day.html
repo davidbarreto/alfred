@@ -110,3 +110,15 @@
     <i class="ti ti-plus text-sm"></i>New event
   </button>
 </div>
+
+{% if silenced %}
+<p class="text-[10px] text-gray-400 uppercase tracking-wide mt-4 mb-2">Off</p>
+<ul class="space-y-1">
+  {% for ev in silenced %}
+  <li class="flex items-baseline justify-between gap-3 text-sm text-gray-400">
+    <span class="min-w-0 break-words line-through">{{ ev.title }}</span>
+    <span class="text-[11px] flex-shrink-0">{{ ev.time_off }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

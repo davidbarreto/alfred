@@ -27,6 +27,24 @@ Enum value sets are defined once (`TASK_CONTEXTS`, `EVENT_AVAILABILITIES`, `EVEN
 
 `get_events` returns what overlaps the range, not only what starts in it: a multi-day event (time off, school break) is listed on every day it runs, so it can be opened and edited from any of them. A consumer that wants only upcoming starts filters on `start_datetime` itself (the reminder digest does).
 
+## Time off
+
+An all-day event tagged `pto` (the user's own days off; someone else's is `pto <name>`) or `school holidays`, and
+the planning calendar's public holidays, silence things by tag (`organizer/time_off/`):
+
+| Days off | Silences |
+|---|---|
+| `pto`, public holiday | tagged the `planning.work_tag` setting (`work`) |
+| `school holidays`, public holiday | tagged `school` |
+
+- Worked out on every read, never stored: removing or shortening the time off brings everything back.
+- **Events:** recurring occurrences only, in `CalendarEventService.get_events` (`include_time_off` lists them with
+  the reason in `time_off`; the portal day view shows them under "Off"). One-off events stay. Google is not told.
+- **Tasks:** no reminder, no escalation, not counted by overload, left out of the briefings and of a day plan whose
+  days are all off. Nothing is written to the task and deadlines stay. Recurring ones are not counted as missed and
+  keep their streak (a weekly task with no weekday needs the whole working week off).
+- The day plan's work target is 0 on a day off from work.
+
 ## Skipping, moving and ending recurring events
 
 Alfred stores one master row with an RRULE and expands it in `CalendarEventService.get_events`.
@@ -64,7 +82,7 @@ Rule of thumb: if skipping it counts as a miss it is a recurring task, otherwise
 `DayPlanService`, MCP `alfred_day_plan get`, 1-7 days. Aggregates events, event-routine steps, travel blocks of unlocated events, scheduled-routine windows, work and office totals, overdue/due/recurring/backlog tasks, study (today's practice session with each item's minutes, when the plan starts today, plus open items per active plan), language quota, shopping, public holidays, trip days, activity suggestions and the saved plan.
 
 - Free slots are intentionally not returned.
-- `holidays` (per day, or top level for one day; omitted when none): public holidays from the **first** `HOLIDAY_CALENDARS` calendar only, the planning calendar (`get_planning_holiday_provider`, also used for location holiday hours and the portal calendar's holiday days via `GET /organizer/holidays`), one line per name with its code, `"Natal (PT)"`. The other calendars still show on the dashboard and in the briefing. These calls are not logged in `provider_calls` (the request never commits). A provider failure adds one warning and never fails the plan; with integrations disabled the list is empty. Alfred does not decide which holidays are days off (no change to the work target): that is a `conventions` rule.
+- `holidays` (per day, or top level for one day; omitted when none): public holidays from the **first** `HOLIDAY_CALENDARS` calendar only, the planning calendar (`get_planning_holiday_provider`, also used for location holiday hours and the portal calendar's holiday days via `GET /organizer/holidays`), one line per name with its code, `"Natal (PT)"`. The other calendars still show on the dashboard and in the briefing. These calls are not logged in `provider_calls` (the request never commits). A provider failure adds one warning and never fails the plan; with integrations disabled the list is empty. A public holiday there is a day off (see [Time off](#time-off)).
 - `trips` (per day, or top level for one day; omitted when none): every trip (any status) whose dates include that day, as `{trip_id, name, day, days, agenda, leave_home_at}`. `agenda` is the briefing's `build_agenda` (legs, check-ins/outs and visits that day, times in the zone where they happen); `leave_home_at` (local ISO with offset) only on the local date of the trip's leave-home time. Each trip's detail is loaded once per request.
 - `shopping` (omitted when nothing is pending or due) gives counts only: `pending_items`, `due_recurring`, a `suggested_run` and `by_category` (pending items per category name, largest first, unknown as `other`). Enough to tell a pharmacy stop from a supermarket run; the planner fetches item names with `alfred_shopping` only when it places a stop.
 - Travel blocks are derived on every request, never stored, and only for events with no location: see [Travel](#travel).

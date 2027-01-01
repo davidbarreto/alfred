@@ -11,6 +11,7 @@ from app.features.finance.transactions.repository import TransactionRepository
 from app.features.finance.upcoming.service import UpcomingService
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.calendar_events.service import CalendarEventService
+from app.features.organizer.time_off.rules import PTO_TAG, SCHOOL_TAG, is_pto_tag
 from app.features.travel.ideas.repository import IdeaRepository
 from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.profile import free_time
@@ -31,8 +32,6 @@ from app.shared.utils.timezone import local_today
 logger = logging.getLogger(__name__)
 
 TRAVEL_TAG = "travel"
-SCHOOL_TAG = "school holidays"
-PTO_TAG = "pto"
 HORIZON_DAYS = 365
 _CENT = Decimal("0.01")
 _SEASON_YEARS = 3
@@ -74,8 +73,8 @@ class TravelProfileService:
         today = local_today()
         settings = await self._settings.get()
         notes: list[str] = []
-        school = await self._events_with_tag(SCHOOL_TAG, today)
-        days_off = await self._events_with_tag(PTO_TAG, today)
+        school = await self._events_with_tags([SCHOOL_TAG], today)
+        days_off = await self._days_off(today)
         holidays, holidays_ok = await self._public_holidays(today)
         if not holidays_ok:
             notes.append("Public holidays are not available (no holiday calendar): free windows come from events only.")
@@ -105,7 +104,7 @@ class TravelProfileService:
         """The days off a trip from `start` to `end` takes: its workdays minus public holidays and planned days off."""
         today = local_today()
         holidays, holidays_ok = await self._public_holidays(today, start, end)
-        pto = self._pto_days(await self._events_with_tag(PTO_TAG, today, start, end))
+        pto = self._pto_days(await self._days_off(today, start, end))
         needed = free_time.pto_days_needed(start, end, holidays, pto)
         days = free_time.days_between(start, end)
         return PtoNeed(
@@ -117,14 +116,19 @@ class TravelProfileService:
 
     # ---- free time ----------------------------------------------------------------
 
-    async def _events_with_tag(
-        self, tag: str, today: date, start: date | None = None, end: date | None = None
+    async def _days_off(self, today: date, start: date | None = None, end: date | None = None) -> list[FreeEvent]:
+        """Everyone's days off: events tagged `pto` or `pto <name>`."""
+        tags = [t for t in await self._events.get_distinct_tags() if is_pto_tag(t)]
+        return await self._events_with_tags(tags, today, start, end) if tags else []
+
+    async def _events_with_tags(
+        self, tags: list[str], today: date, start: date | None = None, end: date | None = None
     ) -> list[FreeEvent]:
         first = start or today
         last = end or today + timedelta(days=HORIZON_DAYS)
         events = await self._events.get_events(EventFilters(
             limit=500, start_from=datetime.combine(first, time.min), start_to=datetime.combine(last, time.max),
-            tags=[tag], q=None, place_id=None,
+            tags=tags, q=None, place_id=None,
         ))
         spans = []
         for event in events:

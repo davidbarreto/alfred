@@ -5,6 +5,7 @@ from datetime import date, datetime, time
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.organizer.time_off.service import TimeOffService, excused_by_time_off
 from app.features.organizer.calendar_events.repository import CalendarEventRepository
 from app.features.organizer.calendar_events.schemas import EventFilters
 from app.features.organizer.tasks.recurrence import is_done_in_cycle, is_due_today, missed_count
@@ -43,6 +44,13 @@ async def _build(session: AsyncSession) -> str:
         completions_map = await task_repo.get_completions_by_task(recurring_ids)
     skipped_map = await task_repo.get_skipped_dates(recurring_ids) if recurring_ids else {}
 
+    excused = await excused_by_time_off(
+        TimeOffService(session),
+        [(t.id, t.recurrence_rule, [tag.name for tag in t.tags]) for t in active_tasks],
+        completions_map,
+        today,
+    )
+
     overdue_lines: list[str] = []
     due_today_lines: list[str] = []
     habit_lines: list[str] = []
@@ -53,7 +61,7 @@ async def _build(session: AsyncSession) -> str:
                 continue
             dates = completions_map.get(t.id, [])
             done = is_done_in_cycle(t.recurrence_rule, dates, today, t.deadline, t.available_from)
-            mc = missed_count(t.recurrence_rule, dates, today)
+            mc = missed_count(t.recurrence_rule, [*dates, *excused.get(t.id, set())], today)
             skipped = skipped_map.get(t.id, set())
             done_dates = [d for d in dates if d not in skipped]
             if done and not is_done_in_cycle(t.recurrence_rule, done_dates, today, t.deadline, t.available_from):

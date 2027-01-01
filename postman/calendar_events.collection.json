@@ -2725,6 +2725,56 @@
       }
     },
     {
+      "name": "31c - List Events Including Time Off",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Every event says whether time off silenced it', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.response.json().forEach(e => pm.expect(e).to.have.property('time_off'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/organizer/calendar-events?start_from=2031-03-10T00:00:00&start_to=2031-03-10T23:59:59&include_time_off=true",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "calendar-events"
+          ],
+          "query": [
+            {
+              "key": "start_from",
+              "value": "2031-03-10T00:00:00"
+            },
+            {
+              "key": "start_to",
+              "value": "2031-03-10T23:59:59"
+            },
+            {
+              "key": "include_time_off",
+              "value": "true"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "31b - Delete Multi-Day Event",
       "event": [
         {

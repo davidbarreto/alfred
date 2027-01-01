@@ -58,6 +58,11 @@ def _key(field: str) -> str:
     return f"{_KEY_PREFIX}{field}"
 
 
+async def work_tag(settings: SettingService) -> str:
+    """The event and task tag that counts as work (the `planning.work_tag` setting)."""
+    return await settings.get_value(_key("work_tag")) or DEFAULTS["work_tag"]
+
+
 class PlanningSettingsService:
 
     def __init__(self, session: AsyncSession) -> None:

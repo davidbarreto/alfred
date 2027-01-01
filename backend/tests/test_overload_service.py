@@ -7,6 +7,7 @@ from app.features.core.overload.schemas import OverloadSnapshot
 from app.features.core.overload.service import OverloadService, classify_level
 from app.features.core.overload.tables import OverloadLog
 from app.features.core.reminders.schemas import ReminderSettingsRead
+from app.features.organizer.time_off.service import TimeOffService
 
 NOW = datetime(2026, 10, 23, 10, 0)
 TODAY = NOW.date()
@@ -50,6 +51,7 @@ def _snapshot(level="ok", overdue=0, urgent=0, active=0) -> OverloadSnapshot:
 @pytest.fixture
 def service():
     svc = OverloadService.__new__(OverloadService)
+    svc._time_off = TimeOffService(AsyncMock())
     svc._task_service = AsyncMock()
     svc._task_service.get_tasks.return_value = []
     svc._settings = AsyncMock()

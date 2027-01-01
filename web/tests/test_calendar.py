@@ -183,6 +183,19 @@ class TestCalendarPage:
 
 
 class TestCalendarDay:
+    def test_occurrences_silenced_by_time_off_are_listed_apart(self, client, mock_api):
+        mock_api["get"].return_value = [{
+            "id": 1, "title": "Standup", "start_datetime": "2026-07-14T10:00:00+01:00",
+            "end_datetime": "2026-07-14T10:30:00+01:00", "all_day": False, "location": None,
+            "recurrence_rule": None, "time_off": "My leave",
+        }]
+
+        text = client.get("/calendar/day/2026-07-14").text
+
+        assert "Standup" in text and "My leave" in text and "line-through" in text
+        params = next(c.kwargs["params"] for c in mock_api["get"].await_args_list if c.args[0] == "/organizer/calendar-events")
+        assert params["include_time_off"] == "true"
+
     def test_first_three_tags_show_under_the_title_and_the_rest_in_a_hint(self, client, mock_api):
         mock_api["get"].return_value = [
             _event(id=2, title="A very long meeting title", start="2026-07-14T09:00:00", end="2026-07-14T09:30:00", tags=["a", "b", "c", "d"]),
@@ -220,7 +233,7 @@ class TestCalendarDay:
         mock_api["get"].assert_any_await("/organizer/calendar-events", params={
             "start_from": "2026-07-13T00:00:00",
             "start_to": "2026-07-15T23:59:59",
-            "limit": 200,
+            "limit": 200, "include_time_off": "true",
         })
 
     def test_renders_multi_day_all_day_event_on_middle_and_last_day(self, client, mock_api):

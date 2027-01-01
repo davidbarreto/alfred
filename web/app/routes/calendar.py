@@ -268,6 +268,8 @@ async def calendar_day(date_str: str, request: Request):
             "start_from": fetch_start.isoformat(),
             "start_to": fetch_end.isoformat(),
             "limit": 200,
+            # The day view says what time off silenced, so nothing disappears without a word.
+            "include_time_off": "true",
         })
     except httpx.HTTPError:
         return HTMLResponse('<p class="text-sm text-gray-400 p-4">Could not load events.</p>')
@@ -285,6 +287,8 @@ async def calendar_day(date_str: str, request: Request):
 
     events = [e for e in events if _covers_day(e)]
     events.sort(key=lambda e: (not e["all_day"], e["display_start"]))
+    silenced = [e for e in events if e.get("time_off")]
+    events = [e for e in events if not e.get("time_off")]
 
     holidays = await _holidays_by_date(day, day)
 
@@ -292,6 +296,7 @@ async def calendar_day(date_str: str, request: Request):
         "day": day,
         "day_str": date_str,
         "events": events,
+        "silenced": silenced,
         "holidays": holidays.get(date_str, []),
     })
 

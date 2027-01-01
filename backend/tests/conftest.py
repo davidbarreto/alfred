@@ -28,6 +28,8 @@ from unittest.mock import AsyncMock
 # Pre-load all ORM models so SQLAlchemy's mapper can resolve cross-module
 # string references (e.g. Tag.notes → "Note") before any test instantiates a model.
 from app.main import app as _app  # noqa: F401
+from app.features.organizer.time_off.rules import TimeOff
+from app.features.organizer.time_off.service import TimeOffService
 
 TEST_TOKEN = "test-api-token"
 AUTH_HEADERS = {"Authorization": f"Bearer {TEST_TOKEN}"}
@@ -38,6 +40,12 @@ def _no_api_request_db_writes(monkeypatch):
     """The app-level request-logging middleware would otherwise try to reach a real DB
     on every TestClient call."""
     monkeypatch.setattr("app.api.request_logging._record_to_db", AsyncMock())
+
+
+@pytest.fixture(autouse=True)
+def _no_time_off(monkeypatch):
+    """No day is time off unless a test says so (tests of the lookup itself keep their own reference to it)."""
+    monkeypatch.setattr(TimeOffService, "get", AsyncMock(return_value=TimeOff(work_tag="work")))
 
 
 @pytest.fixture(scope="session")

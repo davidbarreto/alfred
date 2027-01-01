@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.shared.protocols.storage import StorageProvider
+from app.features.organizer.time_off.service import TimeOffService, excused_by_time_off
 from app.features.organizer.tasks.tables import Task
 from app.features.organizer.tasks.board import build_board
 from app.features.organizer.tasks.schemas import (
@@ -68,6 +69,7 @@ class TaskService:
         self._provider = provider
         self._session = session
         self._repo = TaskRepository(session)
+        self._time_off = TimeOffService(session)
         self._embedding_service = embedding_service
         self._saved_plans = saved_plan_service
 
@@ -102,6 +104,7 @@ class TaskService:
         completed_today = await self._repo.get_completed_task_ids_for_date(recurring_ids, today)
         completions_map = await self._repo.get_completions_by_task(recurring_ids)
         skipped_map = await self._repo.get_skipped_dates(recurring_ids)
+        excused = await self._excused_by_time_off(task_reads, completions_map, today)
         for task in task_reads:
             rule = task.recurrence_rule
             if rule is None:
@@ -111,13 +114,21 @@ class TaskService:
             skipped = skipped_map.get(task.id, set())
             done = [d for d in dates if d not in skipped]
             task.total_completions = len(done)
-            task.streak = compute_streak(dates, rule, today, skipped)
-            task.missed_count = missed_count(rule, dates, today)
+            off = excused.get(task.id, set()) - set(dates)
+            task.streak = compute_streak([*dates, *off], rule, today, skipped | off)
+            task.missed_count = missed_count(rule, [*dates, *off], today)
             task.is_done_in_cycle = is_done_in_cycle(rule, dates, today, task.deadline, task.available_from)
             task.is_skipped_in_cycle = task.is_done_in_cycle and not is_done_in_cycle(
                 rule, done, today, task.deadline, task.available_from
             )
         return completions_map, skipped_map
+
+    async def _excused_by_time_off(
+        self, task_reads: list[TaskRead], completions: dict[int, list[date]], today: date
+    ) -> dict[int, set[date]]:
+        return await excused_by_time_off(
+            self._time_off, [(t.id, t.recurrence_rule, t.tags) for t in task_reads], completions, today
+        )
 
     async def get_board(self) -> TaskBoardRead:
         today = local_today()

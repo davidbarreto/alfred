@@ -4,6 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from app.features.language.sessions.service import SessionService as LanguageSessionService
+from app.features.organizer.time_off.rules import TimeOff
+from app.features.organizer.time_off.service import TimeOffService
 from app.features.organizer.activities.service import ActivityService
 from app.features.organizer.calendar_events.schemas import EventFilters, EventRead
 from app.features.organizer.calendar_events.service import CalendarEventService
@@ -75,6 +77,7 @@ class DayPlanService:
         trip_service: TripService,
         holiday_provider: HolidayProvider | None,
         travel_time_service: TravelTimeService,
+        time_off_service: TimeOffService,
     ) -> None:
         self._events = event_service
         self._routines = routine_service
@@ -89,6 +92,7 @@ class DayPlanService:
         self._trips = trip_service
         self._holidays = holiday_provider
         self._travel_times = travel_time_service
+        self._time_off = time_off_service
 
     async def get_plan(
         self, start: date | None = None, days: int = 1, work_minutes: int | None = None
@@ -104,9 +108,11 @@ class DayPlanService:
         routines_by_id, scheduled_routines, note_titles = await self._load_routines(events)
         graph = await self._travel_graph(settings)
         assumed_events: list[tuple[int, str]] = []
+        off = await self._time_off.get(dates[0], dates[-1])
         day_reads = [
             self._build_day(
-                d, events, routines_by_id, scheduled_routines, note_titles, settings, work_minutes, warnings,
+                d, events, routines_by_id, scheduled_routines, note_titles, settings,
+                0 if work_minutes is None and d in off.work else work_minutes, warnings,
                 work_task_blocks.get(d, []), graph, assumed_events,
             )
             for d in dates
@@ -120,7 +126,7 @@ class DayPlanService:
             day.holidays = holidays.get(day.date)
             day.trips = trip_days.get(day.date)
         office = await self._office_summary(first, settings)
-        tasks = await self._task_sections(dates, warnings, settings)
+        tasks = await self._task_sections(dates, warnings, settings, off)
 
         plan = DayPlanRead(
             date=first.isoformat(),
@@ -296,7 +302,9 @@ class DayPlanService:
 
     # --- tasks -----------------------------------------------------------------------------
 
-    async def _task_sections(self, dates: list[date], warnings: list[str], settings: Any) -> dict[str, list]:
+    async def _task_sections(
+        self, dates: list[date], warnings: list[str], settings: Any, off: TimeOff
+    ) -> dict[str, list]:
         tasks = await self._tasks.get_tasks(TaskFilters(status="ACTIVE", limit=_EVENT_LIMIT))
         range_start, _ = timeline.day_bounds(dates[0])
         _, range_end = timeline.day_bounds(dates[-1])
@@ -314,8 +322,11 @@ class DayPlanService:
             available = localize(task.available_from).astimezone(_UTC) if task.available_from else None
             if available is not None and available >= range_end_utc:
                 continue  # cannot be placed yet; it shows up in a later plan
+            working_days = [d for d in dates if not off.reason_for(task.tags, d)]
+            if not working_days:
+                continue  # time off on every day of the plan
             if task.recurrence_rule:
-                item = _recurring_item(task, dates, today)
+                item = _recurring_item(task, working_days, today)
                 if item is not None:
                     recurring.append(item)
                 continue

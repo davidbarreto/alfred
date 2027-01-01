@@ -1,0 +1,574 @@
+{
+  "info": {
+    "name": "Alfred - Culture API",
+    "_postman_id": "alfred-culture-v1",
+    "description": "Favourites, culture settings and the Spotify connection. Run in order. Safe without Spotify credentials.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{api_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Add favourite",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('culture_run', Date.now().toString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Created and confirmed', () => { const j = pm.response.json(); pm.expect(j.created).to.be.true; pm.expect(j.favourite.state).to.eql('confirmed'); pm.environment.set('culture_favourite_id', j.favourite.id); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"kind\": \"company\",\n  \"name\": \"Postman Company {{culture_run}}\",\n  \"categories\": [\n    \"theatre\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "02 - Add again updates it",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Not created', () => { const j = pm.response.json(); pm.expect(j.created).to.be.false; pm.expect(j.favourite.rating).to.eql('love'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"kind\": \"company\",\n  \"name\": \"postman company {{culture_run}}\",\n  \"rating\": \"love\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "03 - Scout cannot judge",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"kind\": \"company\",\n  \"name\": \"Other {{culture_run}}\",\n  \"rating\": \"love\",\n  \"source\": \"scout\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "04 - List",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Lists it', () => { pm.expect(pm.response.json().map(f => f.id)).to.include(Number(pm.environment.get('culture_favourite_id'))); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites?kind=company&q=postman",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites"
+          ],
+          "query": [
+            {
+              "key": "kind",
+              "value": "company"
+            },
+            {
+              "key": "q",
+              "value": "postman"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "05 - Get",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites/{{culture_favourite_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites",
+            "{{culture_favourite_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "06 - Update",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Family set', () => { pm.expect(pm.response.json().family).to.be.true; });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites/{{culture_favourite_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites",
+            "{{culture_favourite_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"family\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "07 - Remove",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Removed', () => { pm.expect(pm.response.json().state).to.eql('removed'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites/{{culture_favourite_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites",
+            "{{culture_favourite_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "08 - Unknown favourite",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/favourites/999999999",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "favourites",
+            "999999999"
+          ]
+        }
+      }
+    },
+    {
+      "name": "09 - Settings",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has the budget tag', () => { pm.expect(pm.response.json()).to.have.property('budget_tag'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/settings",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "settings"
+          ]
+        }
+      }
+    },
+    {
+      "name": "10 - Update settings",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Stored', () => { pm.expect(pm.response.json().book_by_reminder_days).to.eql(7); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/settings",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "settings"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"book_by_reminder_days\": 7\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "11 - Bad settings",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/culture/settings",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "settings"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"usual_countries\": \"Portugal\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "12 - Spotify status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Reports both flags', () => { pm.expect(pm.response.json()).to.have.keys('configured', 'authorized'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/integration/spotify/status",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "integration",
+            "spotify",
+            "status"
+          ]
+        }
+      }
+    },
+    {
+      "name": "13 - Import without a connection",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Says why it skipped or imports', () => { pm.expect(pm.response.json()).to.have.property('skipped'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/import/spotify",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "import",
+            "spotify"
+          ]
+        }
+      }
+    },
+    {
+      "name": "14 - Unknown source",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/culture/import/nothing",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "culture",
+            "import",
+            "nothing"
+          ]
+        }
+      }
+    },
+    {
+      "name": "15 - Callback refuses a foreign state",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Refused', () => { pm.expect(pm.response.code).to.be.oneOf([400, 503]); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/integration/spotify/oauth/callback?code=x&state=nope",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "integration",
+            "spotify",
+            "oauth",
+            "callback"
+          ],
+          "query": [
+            {
+              "key": "code",
+              "value": "x"
+            },
+            {
+              "key": "state",
+              "value": "nope"
+            }
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    }
+  ]
+}

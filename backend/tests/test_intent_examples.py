@@ -62,6 +62,8 @@ _KNOWN_INTENTS = {
     "contact.birthdays",
     "contact.search",
     "contact.list",
+    "favourite.add",
+    "favourite.list",
     "unknown",
 }
 

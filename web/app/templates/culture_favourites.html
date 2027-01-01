@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% set active_page = "culture" %}
+{% block title %}Favourites{% endblock %}
+
+{% block content %}
+<div class="page space-y-4 max-w-3xl mx-auto">
+  <div class="page-head">
+    <h1 class="text-base font-semibold text-gray-900">Favourites</h1>
+    <div class="page-actions">
+      <button type="button" class="btn btn-sm btn-outline gap-1" onclick="document.getElementById('new-favourite-card').classList.toggle('hidden')"><i class="ti ti-plus"></i>New favourite</button>
+      <a href="/settings#culture" class="btn btn-sm btn-ghost">Settings</a>
+    </div>
+  </div>
+  <p id="favourite-error" class="text-xs text-red-600"></p>
+
+  <div id="new-favourite-card" class="card bg-white hidden">
+    <div class="card-body p-5">
+      <form id="new-favourite" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="space-y-1 sm:col-span-2"><span class="block text-xs text-gray-500">Name</span>
+          <input name="name" required maxlength="200" class="input input-sm input-bordered w-full"></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Kind</span>
+          <select name="kind" class="select select-sm select-bordered w-full">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Rating</span>
+          <select name="rating" class="select select-sm select-bordered w-full">{% for r in ratings %}<option value="{{ r }}" {{ 'selected' if r == 'like' }}>{{ r }}</option>{% endfor %}</select></label>
+        <label class="space-y-1"><span class="block text-xs text-gray-500">Applies to</span>
+          <select name="category" class="select select-sm select-bordered w-full"><option value="">anything</option>{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+        <label class="flex items-center gap-2 text-sm text-gray-600 self-end"><input type="checkbox" name="family" class="checkbox checkbox-sm"> Family or children's taste</label>
+        <div class="sm:col-span-2"><button type="submit" class="btn btn-sm btn-outline">Add</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card bg-white">
+    <div class="card-body p-5 space-y-2">
+      <h2 class="text-sm font-semibold text-gray-900"><i class="ti ti-brand-spotify"></i> Spotify</h2>
+      {% if not spotify %}<p class="text-sm text-gray-400">The connection status is unavailable right now.</p>
+      {% elif not spotify.configured %}<p class="text-sm text-gray-400">Not set up on the server.</p>
+      {% else %}
+        <div class="flex flex-wrap items-center gap-2">
+          {% if spotify.authorized %}
+            <span class="text-sm text-gray-600">Connected.</span>
+            <button type="button" id="spotify-import" class="btn btn-sm btn-outline">Import now</button>
+            <button type="button" id="spotify-disconnect" class="btn btn-sm btn-ghost">Disconnect</button>
+          {% else %}
+            <span class="text-sm text-gray-600">Not connected.</span>
+            <a href="/culture/spotify/connect" class="btn btn-sm btn-outline">Connect Spotify</a>
+          {% endif %}
+        </div>
+        <p id="spotify-note" class="text-xs text-gray-500"></p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if suggestions %}
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      <h2 class="text-sm font-semibold text-gray-900">To confirm</h2>
+      <div class="divide-y divide-gray-100">
+        {% with favourites = suggestions %}{% include "_favourite_rows.html" %}{% endwith %}
+      </div>
+      {% if suggestions_total > suggestions | length %}<a href="/culture/favourites/suggestions" class="text-xs text-blue-600">See all {{ suggestions_total }}</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="get" class="filter-bar">
+    <label class="space-y-1"><span class="block text-xs text-gray-500">Kind</span>
+      <select name="kind" class="select select-sm select-bordered" onchange="this.form.submit()"><option value="">All</option>
+        {% for k in kinds %}<option value="{{ k }}" {{ 'selected' if filters.kind == k }}>{{ k }}</option>{% endfor %}</select></label>
+    <label class="space-y-1"><span class="block text-xs text-gray-500">Rating</span>
+      <select name="rating" class="select select-sm select-bordered" onchange="this.form.submit()"><option value="">All</option>
+        {% for r in ratings %}<option value="{{ r }}" {{ 'selected' if filters.rating == r }}>{{ r }}</option>{% endfor %}</select></label>
+    <label class="space-y-1"><span class="block text-xs text-gray-500">Show</span>
+      <select name="state" class="select select-sm select-bordered" onchange="this.form.submit()">
+        {% for key, label in states.items() %}<option value="{{ key }}" {{ 'selected' if filters.state == key }}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="space-y-1 filter-wide"><span class="block text-xs text-gray-500">Name</span>
+      <input name="q" value="{{ filters.q }}" class="input input-sm input-bordered"></label>
+  </form>
+
+  <div class="card bg-white">
+    <div class="card-body p-5">
+      {% if not available %}<p class="text-sm text-gray-400">Favourites are unavailable right now.</p>
+      {% elif not favourites %}<p class="text-sm text-gray-400">Nothing here yet.</p>
+      {% else %}<div class="divide-y divide-gray-100">{% include "_favourite_rows.html" %}</div>{% endif %}
+      {% if has_prev or has_next %}
+      <div class="flex justify-between pt-2">
+        {% if has_prev %}<a href="{{ prev_url }}" class="btn btn-xs btn-ghost">Previous</a>{% else %}<span></span>{% endif %}
+        {% if has_next %}<a href="{{ next_url }}" class="btn btn-xs btn-ghost">Next</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% include "_favourite_script.html" %}
+{% endblock %}

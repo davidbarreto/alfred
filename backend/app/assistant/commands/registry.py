@@ -1,8 +1,20 @@
 from typing import Any, Dict, List
 from app.assistant.commands.schemas import CommandMetadata
+from app.features.culture.constants import (
+    EVENT_CATEGORIES, FAVOURITE_KINDS, FAVOURITE_RATINGS, FAVOURITE_STATES,
+)
 from app.features.organizer.calendar_events.constants import EVENT_AVAILABILITIES, EVENT_PRESENCES
 from app.features.location.places.constants import DEFAULT_KIND, PLACE_EFFORTS, PLACE_EXPOSURES, PLACE_KINDS
 from app.features.organizer.tasks.schemas import TASK_CONTEXTS
+
+_FAVOURITE_OVERVIEW = (
+    "Favourites are the user's taste for concerts, stage and cinema. "
+    f"kind: {'/'.join(FAVOURITE_KINDS)}. rating: {'/'.join(FAVOURITE_RATINGS)}. "
+    f"state: {'/'.join(FAVOURITE_STATES)} (list default: everything not removed). "
+    f"category (comma-separated, unset = any): {'/'.join(EVENT_CATEGORIES)}. family = true for children's or family taste. "
+    "source=scout adds a suggestion for the user to confirm; love, avoid and family are only set when the user says so. "
+    "Adding a name that exists updates it (the scout never does)."
+)
 
 # --- Shared Flag Constants ---
 FLAG_TAGS = {"-t": "tags", "--tags": "tags"}
@@ -2092,6 +2104,46 @@ COMMAND_DEFINITIONS = {
         "delete": {
             "description": "Delete a traveller by ID",
             "aliases": ["/travelerdelete"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+    },
+    "favourite": {
+        "list": {
+            "description": "List favourites (artists, works, venues...): --kind, --rating, --state, --category, --family, --source, --q",
+            "details": _FAVOURITE_OVERVIEW,
+            "aliases": ["/favourites"],
+            "flags": {"--kind": "kind", "--rating": "rating", "--state": "state", "--category": "category",
+                      "--family": "family", "--source": "source", "--q": "q", **FLAG_LIMIT},
+        },
+        "add": {
+            "description": "Add a favourite by name: --kind (default artist), --rating love/like/avoid, --family, --category",
+            "details": _FAVOURITE_OVERVIEW,
+            "aliases": ["/favouriteadd"],
+            "flags": {"--kind": "kind", "--rating": "rating", "--family": "family", "--category": "category",
+                      "--source": "source"},
+            "requires_args": True,
+            "arg_keys": ["name"],
+        },
+        "rate": {
+            "description": "Rate a favourite by ID: love, like or avoid (also --family, --category); confirms a suggestion",
+            "details": _FAVOURITE_OVERVIEW,
+            "aliases": ["/favouriterate"],
+            "flags": {"--rating": "rating", "--family": "family", "--category": "category"},
+            "requires_args": True,
+            "arg_keys": ["id", "rating"],
+        },
+        "confirm": {
+            "description": "Confirm a suggested favourite by ID",
+            "aliases": ["/favouriteconfirm"],
+            "flags": {},
+            "requires_args": True,
+            "arg_keys": ["id"],
+        },
+        "remove": {
+            "description": "Remove a favourite by ID; it is never suggested or imported again",
+            "aliases": ["/favouriteremove"],
             "flags": {},
             "requires_args": True,
             "arg_keys": ["id"],

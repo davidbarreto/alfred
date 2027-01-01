@@ -29,6 +29,7 @@ from app.assistant.commands.handlers.language import handle_language
 from app.assistant.commands.handlers.metric import handle_metric
 from app.assistant.commands.handlers.place import PlaceServices, handle_place
 from app.assistant.commands.handlers.travel import TravelServices, handle_travel
+from app.assistant.commands.handlers.favourite import handle_favourite
 from app.assistant.commands.handlers.memory import handle_memory
 from app.assistant.commands.handlers.note import handle_note
 from app.assistant.commands.handlers.pause import handle_pause
@@ -51,6 +52,7 @@ from app.features.finance.transactions.bulk_edit_service import TransactionBulkE
 from app.features.core.embeddings.service import EmbeddingService
 from app.features.core.memories.service import MemoryService
 from app.features.core.working_memory.service import WorkingMemoryService
+from app.features.culture.favourites.service import FavouriteService
 from app.features.cs.stats.service import StatsService as CsStatsService
 from app.features.finance.accounts.service import AccountService
 from app.features.finance.budgets.service import BudgetTargetService
@@ -111,6 +113,7 @@ async def execute(
     catchup_service: CatchupService | None = None,
     contact_service: ContactService | None = None,
     memory_service: MemoryService | None = None,
+    favourite_service: FavouriteService | None = None,
     interview_process_service: InterviewProcessService | None = None,
     interview_story_service: InterviewStoryService | None = None,
     interview_prep_service: InterviewPrepQuestionService | None = None,
@@ -289,6 +292,14 @@ async def execute(
                 detail="Interview service not available",
             )
         return await handle_interview(command, arguments, interview_process_service)
+
+    if cmd_type == "favourite":
+        if favourite_service is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Favourite service not available",
+            )
+        return await handle_favourite(command, arguments, favourite_service)
 
     if cmd_type == "memory":
         if memory_service is None:

@@ -114,7 +114,7 @@ class TestRoute:
         assert response.status_code == 200
         body = response.json()
         assert [ns["namespace"] for ns in body["namespaces"]] == [
-            "planning", "reminders", "travel", "briefing", "finance", "study", "cs", "metrics", "language", "organizer",
+            "planning", "reminders", "travel", "culture", "briefing", "finance", "study", "cs", "metrics", "language", "organizer",
             "weather", "chat", "assistant",
         ]
         assert set(body) == {"namespaces"}

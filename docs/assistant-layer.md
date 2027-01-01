@@ -63,6 +63,10 @@ Which store to use, with examples: [modules/memory.md](modules/memory.md).
 
 `focus` (`set`, `list`, `clear`; MCP `alfred_focus`) writes `focus:<name>` items to working memory, with a required end. It is the only way a client writes working memory. Not to be confused with `assistant focus` (`/focus`), which recommends what to do next. Handler: `handlers/focus.py`.
 
+## Favourites
+
+`favourite` (`list`, `add`, `rate`, `confirm`, `remove`; MCP `alfred_favourite`) is the user's taste for concerts, stage and cinema ([modules/culture.md](modules/culture.md)). `add` is an upsert by name and kind; `--source scout` only suggests. Not in the Telegram menu. Handler: `handlers/favourite.py`.
+
 ## Travel links
 
 The financial advisor's `alfred_finance` commands (`cash_flow`, `emergency_fund`, `loan_*`, `goal_*`, `goal_plan_*`, `projection`, `upcoming`, `wishlist_affordability`, `health*`, and the read-only trend commands) live in `handlers/finance_planning.py`, `handlers/finance_health.py` and `handlers/finance_trends.py`; they are not in the Telegram menu, and the executor routes them straight from `execute` (they build their own services from the session). Writes are for the `alfred-financial-advisor` skill after the user agrees ([modules/finance-goals.md](modules/finance-goals.md)).

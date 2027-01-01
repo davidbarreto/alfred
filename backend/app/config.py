@@ -102,6 +102,11 @@ class Settings(BaseSettings):
     # Media storage — city and country cover photos
     media_storage_dir: str = Field(default="/data/media", validation_alias="MEDIA_STORAGE_DIR")
 
+    # Spotify favourites import (events advisor); all three empty = not set up.
+    spotify_client_id: str | None = Field(default=None, validation_alias="SPOTIFY_CLIENT_ID")
+    spotify_client_secret: str | None = Field(default=None, validation_alias="SPOTIFY_CLIENT_SECRET")
+    spotify_redirect_uri: str | None = Field(default=None, validation_alias="SPOTIFY_REDIRECT_URI")
+
     # CORS — comma-separated list of allowed origins for browser clients
     # e.g. "https://portal.example.com,http://localhost:8080". The first is also the portal's
     # public address, used for links in Telegram messages (see portal_url).

@@ -155,6 +155,16 @@ Trips with their legs (flights, trains, ...), stays (hotels), a list of planned/
 
 - **Portal:** `/travel` (filterable trips list, *Current trip* button), `/travel/current`, `/travel/current/today`, `/travel/current/timeline` (the ongoing or next trip, at an address that stays the same: bookmark it), `/travel/{id}/timeline` (travel and visits together, by city and day), `/travel/insights`, `/travel/{id}`, `/travel/{id}/links` (places are on `/places`). **Commands:** `travel_trip` (including `forecast`, `/tripweather`: the trip's weather per city and day) / `travel_profile` (get, set, pto) / `travel_idea` / `travel_traveler` (who is on a trip: age and needs) / `travel_leg` / `travel_stay` / `travel_visit` (places are the `place` command; `/trips`, `/trip`, `/visited` are in the Telegram menu); "what trips do I have coming up" and "show my Rome trip" work in natural language; notes are searchable with `recall`. **API:** `/travel/*`. Places belong to a city and a city to a country (shared geography: `/location/cities`, `/location/countries`); a leg's ends are matched to cities by name, or picked in the leg form (*New city…* creates one). City and country pages (`/places/cities/{id}`, `/places/countries/{id}`) show grade, trips and places, and carry their own links and default-tag spend. A home city (the Home place's city, overridable per trip) marks where trips start from and is remembered per trip when Home moves.
 
+## Culture
+
+Taste for concerts, stage and cinema: [modules/culture.md](modules/culture.md).
+
+| Feature | Portal | Commands / MCP | API |
+|---|---|---|---|
+| Favourites (love / like / avoid, suggestions to confirm) | `/culture/favourites` | `favourite list/add/rate/confirm/remove` | `/culture/favourites` |
+| Spotify import (weekly, connect and disconnect) | `/culture/favourites` | | `/culture/import/spotify`, `/integration/spotify` |
+| Culture settings | `/settings#culture` | | `/culture/settings` |
+
 ## Planning, routines and activities
 
 Claude plans a day or week from Alfred's data; Alfred stores what was agreed. See [modules/planning.md](modules/planning.md).

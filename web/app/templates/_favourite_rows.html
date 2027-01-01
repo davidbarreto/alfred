@@ -1,0 +1,21 @@
+{% for f in favourites %}
+<div class="action-row py-2" data-favourite="{{ f.id }}">
+  <div class="min-w-0">
+    <p class="text-sm text-gray-900 truncate">{{ f.name }}</p>
+    <p class="text-xs text-gray-400">{{ f.kind }}{% if f.categories %} · {{ f.categories | join(', ') }}{% endif %}{% if f.source != 'manual' %} · from {{ f.source }}{% endif %}</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    {% if f.state == 'removed' %}
+      <button type="button" class="btn btn-xs btn-outline" data-patch='{"state": "confirmed"}'>Restore</button>
+    {% else %}
+      <select class="select select-xs select-bordered" data-field="rating" aria-label="Rating of {{ f.name }}">
+        {% for r in ratings %}<option value="{{ r }}" {{ 'selected' if f.rating == r }}>{{ r }}</option>{% endfor %}
+      </select>
+      <label class="flex items-center gap-1 text-xs text-gray-500">
+        <input type="checkbox" class="checkbox checkbox-xs" data-field="family" {{ 'checked' if f.family }}> family</label>
+      {% if f.state == 'suggested' %}<button type="button" class="btn btn-xs btn-outline" data-patch='{"state": "confirmed"}'>Confirm</button>{% endif %}
+      <button type="button" class="btn btn-xs btn-ghost text-gray-400" data-remove title="Remove: never imported again"><i class="ti ti-x"></i></button>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}

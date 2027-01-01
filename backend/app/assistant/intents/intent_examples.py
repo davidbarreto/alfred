@@ -558,4 +558,15 @@ INTENT_EXAMPLES: list[IntentExample] = [
     IntentExample(id=419, text="When is Soraya's birthday?", intent="contact.birthday"),
     IntentExample(id=421, text="Do you know when {person}'s birthday is?", intent="contact.birthday"),
     IntentExample(id=422, text="What is {person}'s birthday?", intent="contact.birthday"),
+    # --- favourite (culture: artists, works, venues the user likes) ---
+    IntentExample(id=435, text="Add Radiohead to my favourites", intent="favourite.add"),
+    IntentExample(id=436, text="Add Dulce Pontes to my favourite artists", intent="favourite.add"),
+    IntentExample(id=437, text="I love Arcade Fire, save them as a favourite band", intent="favourite.add"),
+    IntentExample(id=438, text="Save Carmen as one of my favourite operas", intent="favourite.add"),
+    IntentExample(id=439, text="I don't want to see stand-up by that company again, mark it as avoid", intent="favourite.add"),
+    IntentExample(id=440, text="Add Wes Anderson to my favourite directors", intent="favourite.add"),
+    IntentExample(id=441, text="Show me my favourite artists", intent="favourite.list"),
+    IntentExample(id=442, text="What are my favourites?", intent="favourite.list"),
+    IntentExample(id=443, text="List my favourite bands", intent="favourite.list"),
+    IntentExample(id=444, text="Which composers are on my favourites list?", intent="favourite.list"),
 ]

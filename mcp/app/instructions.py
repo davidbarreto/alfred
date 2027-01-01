@@ -11,6 +11,7 @@ alfred_note.
 - What matters right now, for days and not months: alfred_focus. At most about three short items, always with an end.
 - Something to do is a task, something at a time is an event. Money, trips, places, contacts, shopping and practice \
 have their own tools: never copy them into a memory or a note.
+- An artist, band, work, director or venue the user likes or wants to avoid: alfred_favourite.
 
 Reading:
 - Before planning or advising, call alfred_focus list. Its items are not sent to you automatically.

@@ -35,6 +35,7 @@ This file holds the rules that apply to every change. Reference material lives i
 | `docs/modules/planning.md` | Day plans, saved plans, routines, activities, recurring-event skip/move, Alfred-only task/event fields |
 | `docs/modules/finance-goals.md` | Loans, goals and plans, the emergency fund, cash flow, the planning settings and the financial advisor commands |
 | `docs/modules/memory.md` | Memories, notes, focus, working memory, recall: which store holds what, when to use each, what Claude may write (keep `mcp/app/instructions.py` in step) |
+| `docs/modules/culture.md` | Events advisor: favourites, `culture.*` settings, the Spotify import |
 | `docs/modules/shopping.md` | Shopping list, products, wishlist, recurrence |
 | `docs/modules/places.md` | Places (everyday and trip): home, office, shops, opening hours, what they sell, travel times, the everyday role |
 
@@ -77,7 +78,7 @@ Full tree: `docs/architecture.md`.
 - Environment config via `pydantic-settings`; never hardcode secrets or URLs
 
 ### Database (PostgreSQL + pgvector)
-- Schemas: `core`, `organizer`, `monitoring`, `finance`, `language`, `cs`, `study`, `metrics`, `planning`, `travel`, `location` (what each holds: `docs/data-model.md`)
+- Schemas: `core`, `organizer`, `monitoring`, `finance`, `language`, `cs`, `study`, `metrics`, `planning`, `travel`, `location`, `culture` (what each holds: `docs/data-model.md`)
 - Write-through cache pattern for external integrations (Notion, Google Calendar, Google Contacts)
 - Alfred-only columns (e.g. task `estimate_minutes`, event `availability`) never go to the provider: the service strips them before every provider call and skips the call when an update touches only those fields
 - Embeddings live in a generic `core.embeddings` table; treat as a derived index, not source of truth

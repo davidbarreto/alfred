@@ -127,6 +127,7 @@ Cron-triggered n8n workflows call backend endpoints:
 |---|---|---|
 | `AlfredReminders` | hourly, 08:00-22:00 | `GET /core/reminders/due`, one digest message ([modules/reminders-overload.md](modules/reminders-overload.md)) |
 | Morning briefing / evening digest | daily | briefing endpoints (`app/api/routes/briefing.py`) |
+| `AlfredCultureImport` | Mondays 09:00 | `POST /culture/import/spotify`; a message only when Spotify must be reconnected ([modules/culture.md](modules/culture.md)) |
 | Watchers | cron | monitoring executions and alerts |
 
 A global pause skips reminder runs (they are not logged as overload days); `POST /core/urgency-reset` is also used by Resume.

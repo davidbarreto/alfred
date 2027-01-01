@@ -1,0 +1,56 @@
+<script>
+(() => {
+  const send = async (url, method, body) => {
+    const res = await fetch(url, {
+      method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+    return data;
+  };
+  const report = (message) => { document.getElementById('favourite-error').textContent = message; };
+  const save = async (url, method, body) => {
+    report('');
+    try { await send(url, method, body); location.reload(); } catch (error) { report(error.message); }
+  };
+  const urlOf = (element) => `/culture/favourites/${element.closest('[data-favourite]').dataset.favourite}`;
+
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-favourite] button');
+    if (!button) return;
+    if (button.dataset.patch) save(urlOf(button), 'PATCH', JSON.parse(button.dataset.patch));
+    else if (button.hasAttribute('data-remove')) save(urlOf(button), 'DELETE');
+  });
+  document.addEventListener('change', (event) => {
+    const field = event.target.closest('[data-favourite] [data-field]');
+    if (!field) return;
+    save(urlOf(field), 'PATCH', { [field.dataset.field]: field.type === 'checkbox' ? field.checked : field.value });
+  });
+
+  document.getElementById('new-favourite')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const body = { kind: form.get('kind'), name: form.get('name'), rating: form.get('rating'), family: form.has('family') };
+    if (form.get('category')) body.categories = [form.get('category')];
+    save('/culture/favourites', 'POST', body);
+  });
+
+  document.getElementById('spotify-import')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const note = document.getElementById('spotify-note');
+    button.disabled = true;
+    note.textContent = 'Importing…';
+    try {
+      const result = await send('/culture/spotify/import', 'POST');
+      note.textContent = result.message;
+      if (!result.skipped) location.reload();
+    } catch (error) { note.textContent = error.message; }
+    button.disabled = false;
+  });
+  document.getElementById('spotify-disconnect')?.addEventListener('click', () => {
+    if (confirm('Disconnect Spotify and delete what was imported? Favourites you rated or confirmed stay.')) {
+      save('/culture/spotify', 'DELETE');
+    }
+  });
+})();
+</script>

@@ -160,6 +160,7 @@ jobs:
             core.collection.json
             calendar_events.collection.json
             contacts.collection.json
+            culture.collection.json
             finance.collection.json
             interview_prep.collection.json
             interviews.collection.json

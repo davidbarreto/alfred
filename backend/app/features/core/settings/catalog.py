@@ -28,6 +28,8 @@ from app.features.core.settings.catalog_schemas import (
     SettingsLinkRead,
     SettingsNamespaceRead,
 )
+from app.features.culture.settings.schemas import CultureSettingsRead, CultureSettingsUpdate
+from app.features.culture.settings.service import DEFAULTS as CULTURE_DEFAULTS
 from app.features.cs.settings.schemas import CsSettingsRead, CsSettingsUpdate
 from app.features.cs.settings.service import DEFAULTS as CS_DEFAULTS
 from app.features.finance.settings.schemas import FinanceSettingsRead, FinanceSettingsUpdate
@@ -115,6 +117,14 @@ NAMESPACES: tuple[CatalogNamespace, ...] = (
                 "/travel/checklist-template", lambda: {},
             ),
         ),
+    ),
+    CatalogNamespace(
+        "culture", "Culture", "Events: where to look, what it may cost and the Spotify import.",
+        (CatalogSource(
+            CultureSettingsUpdate, CultureSettingsRead, "/culture/settings", "/culture/settings",
+            lambda: CULTURE_DEFAULTS,
+        ),),
+        (SettingsLinkRead(label="Favourites", href="/culture/favourites", description="What you like, and Spotify."),),
     ),
     CatalogNamespace(
         "briefing", "Briefing", "What the morning briefing covers and how much of each list it spells out.",

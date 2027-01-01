@@ -163,6 +163,10 @@ from app.features.location.residences.service import ResidenceService
 from app.features.travel.cities.hooks import TravelLocationHooks
 from app.features.travel.cities.service import TravelCityService
 from app.features.travel.ideas.service import IdeaService
+from app.features.culture.favourites.service import FavouriteService
+from app.features.culture.imports.service import SpotifyImportService
+from app.features.culture.settings.service import CultureSettingsService
+from app.integrations.spotify.client import SpotifyClient
 from app.features.travel.insights.service import TravelInsightsService
 from app.features.travel.profile.service import TravelProfileService
 from app.features.travel.legs.service import LegService
@@ -904,6 +908,19 @@ def get_travel_settings_service(session: AsyncSession = Depends(get_session)) ->
 def get_idea_service(session: AsyncSession = Depends(get_session)) -> IdeaService:
     return IdeaService(session)
 
+def get_favourite_service(session: AsyncSession = Depends(get_session)) -> FavouriteService:
+    return FavouriteService(session)
+
+def get_culture_settings_service(session: AsyncSession = Depends(get_session)) -> CultureSettingsService:
+    return CultureSettingsService(session)
+
+def get_spotify_import_service(session: AsyncSession = Depends(get_session)) -> SpotifyImportService:
+    settings = get_settings()
+    client = None
+    if settings.spotify_client_id and settings.spotify_client_secret:
+        client = SpotifyClient(settings.spotify_client_id, settings.spotify_client_secret)
+    return SpotifyImportService(session, client, settings.spotify_redirect_uri, settings.alfred_api_token)
+
 def get_travel_profile_service(session: AsyncSession = Depends(get_session)) -> TravelProfileService:
     return TravelProfileService(session, get_planning_holiday_provider())
 
@@ -1126,6 +1143,9 @@ CoverServiceDep = Annotated[CoverService, Depends(get_cover_service)]
 TravelCityServiceDep = Annotated[TravelCityService, Depends(get_travel_city_service)]
 TravelSettingsServiceDep = Annotated[TravelSettingsService, Depends(get_travel_settings_service)]
 IdeaServiceDep = Annotated[IdeaService, Depends(get_idea_service)]
+FavouriteServiceDep = Annotated[FavouriteService, Depends(get_favourite_service)]
+CultureSettingsServiceDep = Annotated[CultureSettingsService, Depends(get_culture_settings_service)]
+SpotifyImportServiceDep = Annotated[SpotifyImportService, Depends(get_spotify_import_service)]
 TravelProfileServiceDep = Annotated[TravelProfileService, Depends(get_travel_profile_service)]
 VisitServiceDep = Annotated[VisitService, Depends(get_visit_service)]
 TransactionLinkServiceDep = Annotated[TransactionLinkService, Depends(get_transaction_link_service)]

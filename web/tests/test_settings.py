@@ -54,7 +54,8 @@ VALUES = {
         "normal": ["1h", "10m", "0"], "light": ["10m", "0"], "aware": ["3d", "1d"],
     }},
     "/organizer/contact-birthday-settings": {"relationships": {
-        "family": ["1mo", "15d", "7d", "5d", "1d"], "relative": ["15d", "7d", "1d"], "friend": ["7d", "1d"], "other": ["3d"],
+        "family": ["1mo", "15d", "7d", "5d", "1d"], "relative": ["15d", "7d", "1d"],
+        "close_friend": ["7d", "1d"], "friend": ["1d"], "kid": ["7d", "1d"], "other": ["3d"],
     }, "birthday_lookahead_days": 7, "birthday_dashboard_days": 30},
     "/core/weather-settings": {
         "place_id": None, "city_id": 3, "place_label": "Lisbon, Portugal",

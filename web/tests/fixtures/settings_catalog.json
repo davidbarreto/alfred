@@ -2309,7 +2309,9 @@
      "options": [
       "family",
       "relative",
+      "close_friend",
       "friend",
+      "kid",
       "other"
      ],
      "min": null,
@@ -2331,7 +2333,14 @@
        "7d",
        "1d"
       ],
+      "close_friend": [
+       "7d",
+       "1d"
+      ],
       "friend": [
+       "1d"
+      ],
+      "kid": [
        "7d",
        "1d"
       ],

@@ -59,7 +59,7 @@ class ContactFilters:
         email: str | None = Query(None, description="Case-insensitive substring match on email"),
         letter: str | None = Query(None, max_length=1, description="Filter by first letter of name"),
         has_birthday: bool | None = Query(None, description="Filter to contacts with (true) or without (false) a birthday"),
-        relationship: str | None = Query(None, description="Filter by relationship: family, relative, friend, other"),
+        relationship: str | None = Query(None, description="Filter by relationship: family, relative, close_friend, friend, kid, other"),
     ) -> None:
         self.limit = limit
         self.offset = offset

@@ -1,17 +1,18 @@
 import logging
-from typing import Any
+from typing import Any, get_args
 
 from fastapi import HTTPException, status
 
 from app.assistant.commands.handlers._utils import require_int
+from app.features.organizer.contacts.notification_settings.schemas import BirthdayRelationship
 from app.features.organizer.contacts.schemas import ContactFilters
 from app.features.organizer.contacts.service import BIRTHDAY_PERIODS, ContactService, to_card
 from app.shared.utils.timezone import local_today
 
 logger = logging.getLogger(__name__)
 
-_RELATIONSHIPS = ("family", "relative", "friend", "other")
-_PLURALS = {"relatives": "relative", "friends": "friend"}
+_RELATIONSHIPS = get_args(BirthdayRelationship)
+_ALIASES = {"relatives": "relative", "close friends": "close_friend", "friends": "friend", "kids": "kid"}
 
 
 async def handle_contact(command: str, arguments: dict[str, Any], service: ContactService) -> Any:
@@ -63,7 +64,7 @@ def _relationship(arguments: dict[str, Any]) -> str | None:
     value = str(arguments.get("relationship") or "").strip().lower()
     if not value:
         return None
-    value = _PLURALS.get(value, value)
+    value = _ALIASES.get(value, value)
     if value not in _RELATIONSHIPS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

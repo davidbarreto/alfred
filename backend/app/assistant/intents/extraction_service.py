@@ -255,14 +255,14 @@ class ContactBirthdaysArgs(BaseModel):
     period: Literal["today", "tomorrow", "week", "month"] | None = Field(
         default=None, description="'week' for this or next few days, 'month' for this month. Omit if not said."
     )
-    relationship: Literal["family", "relative", "friend"] | None = Field(
-        default=None, description="Only when the user limits it to family, relatives or friends. Omit otherwise."
+    relationship: Literal["family", "relative", "close_friend", "friend", "kid"] | None = Field(
+        default=None, description="Only when the user limits it to family, relatives, close friends, friends or kids. Omit otherwise."
     )
 
 
 class ContactListArgs(BaseModel):
-    relationship: Literal["family", "relative", "friend"] | None = Field(
-        default=None, description="family, relative or friend, if the user names one. Omit otherwise."
+    relationship: Literal["family", "relative", "close_friend", "friend", "kid"] | None = Field(
+        default=None, description="family, relative, close_friend, friend or kid, if the user names one. Omit otherwise."
     )
 
 

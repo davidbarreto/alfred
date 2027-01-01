@@ -72,7 +72,7 @@ class TestFieldShape:
 
     def test_birthday_cascades_key(self):
         field = _fields(build_catalog())["organizer.contact_birthday_cascades"]
-        assert field.options == ["family", "relative", "friend", "other"]
+        assert field.options == ["family", "relative", "close_friend", "friend", "kid", "other"]
 
     def test_env_backed_defaults_come_from_env(self):
         fields = _fields(build_catalog())

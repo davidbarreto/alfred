@@ -27,9 +27,12 @@ _BIRTHDAY_LOOKAHEAD_DAYS_BY_RELATIONSHIP = {
     "family": 30,
     "relative": 30,
 }
+# Google label -> relationship, closest first: a contact carrying several labels takes the first one listed here.
 _RELATIONSHIP_LABEL_MAP = {
     "family": "family",
     "relatives": "relative",
+    "close friends": "close_friend",
+    "kids": "kid",
     "friends": "friend",
 }
 _PLACEHOLDER_YEAR = 2000
@@ -242,16 +245,11 @@ def _to_row(raw: dict, group_names: dict[str, str] | None = None) -> dict:
 
 
 def _relationship_from_memberships(memberships: list[dict], group_names: dict[str, str]) -> str:
-    for membership in memberships:
-        contact_group = membership.get("contactGroupMembership")
-        if not contact_group:
-            continue
-        resource_name = contact_group.get("contactGroupResourceName")
-        label = group_names.get(resource_name, "")
-        mapped = _RELATIONSHIP_LABEL_MAP.get(label.strip().lower())
-        if mapped:
-            return mapped
-    return "other"
+    labels = {
+        group_names.get((m.get("contactGroupMembership") or {}).get("contactGroupResourceName"), "").strip().lower()
+        for m in memberships
+    }
+    return next((value for label, value in _RELATIONSHIP_LABEL_MAP.items() if label in labels), "other")
 
 
 _BIRTHDAY_TEXT_FORMATS = [

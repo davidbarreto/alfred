@@ -1552,7 +1552,7 @@ COMMAND_DEFINITIONS = {
     },
     "contact": {
         "list": {
-            "description": "List contacts, optionally filtered by relationship (family, relative, friend, other)",
+            "description": "List contacts, optionally filtered by relationship (family, relative, close_friend, friend, kid, other)",
             "aliases": ["/contactlist", "/contacts"],
             "flags": {"--relationship": "relationship"},
         },
@@ -1562,6 +1562,20 @@ COMMAND_DEFINITIONS = {
             "aliases": ["/friends"],
             "flags": {},
             "implicit_flags": {"relationship": "friend"},
+        },
+        "list_close_friends": {
+            "description": "List your close friends with their phones",
+            "action": "list",
+            "aliases": ["/closefriends"],
+            "flags": {},
+            "implicit_flags": {"relationship": "close_friend"},
+        },
+        "list_kids": {
+            "description": "List the kids in your contacts",
+            "action": "list",
+            "aliases": ["/kids"],
+            "flags": {},
+            "implicit_flags": {"relationship": "kid"},
         },
         "list_family": {
             "description": "List your family with their phones",
@@ -1595,7 +1609,7 @@ COMMAND_DEFINITIONS = {
         },
         "birthdays": {
             "description": "Who has a birthday today, tomorrow, this week or month",
-            "details": "period: today, tomorrow, week (default, 7 days) or month (30 days). relationship: family, relative, friend or other.",
+            "details": "period: today, tomorrow, week (default, 7 days) or month (30 days). relationship: family, relative, close_friend, friend, kid or other.",
             "aliases": ["/birthdays"],
             "flags": {"--period": "period", "--relationship": "relationship"},
             "arg_keys": ["period"],

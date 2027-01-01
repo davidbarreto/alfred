@@ -93,6 +93,8 @@ class TestHandleContactBirthdays:
             ({"period": None, "relationship": None}, ("week", None)),
             ({"period": "Today", "relationship": "friends"}, ("today", "friend")),
             ({"period": "month", "relationship": "relatives"}, ("month", "relative")),
+            ({"period": "month", "relationship": "Close Friends"}, ("month", "close_friend")),
+            ({"period": "month", "relationship": "kids"}, ("month", "kid")),
         ],
     )
     async def test_passes_period_and_relationship(self, mock_service, arguments, expected):

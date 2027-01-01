@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.features.core.settings.metadata import setting
 from app.features.organizer.calendar_events.notification_settings.schemas import check_offsets
 
-BirthdayRelationship = Literal["family", "relative", "friend", "other"]
+BirthdayRelationship = Literal["family", "relative", "close_friend", "friend", "kid", "other"]
 
 # The constants used before they became settings: the briefing lists birthdays a week ahead, the dashboard a month.
 DEFAULT_BIRTHDAY_LOOKAHEAD_DAYS = 7

@@ -62,7 +62,9 @@
       <option value="" {% if not query_relationship %}selected{% endif %}>Any relationship</option>
       <option value="family" {% if query_relationship == 'family' %}selected{% endif %}>Family</option>
       <option value="relative" {% if query_relationship == 'relative' %}selected{% endif %}>Relative</option>
+      <option value="close_friend" {% if query_relationship == 'close_friend' %}selected{% endif %}>Close friend</option>
       <option value="friend" {% if query_relationship == 'friend' %}selected{% endif %}>Friend</option>
+      <option value="kid" {% if query_relationship == 'kid' %}selected{% endif %}>Kid</option>
       <option value="other" {% if query_relationship == 'other' %}selected{% endif %}>Other</option>
     </select>
   </div>

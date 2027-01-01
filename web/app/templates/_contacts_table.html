@@ -29,7 +29,7 @@
       </td>
       <td class="py-2.5 pr-4 hidden sm:table-cell">
         {% if c.relationship and c.relationship != "other" %}
-        <span class="badge badge-ghost badge-sm capitalize">{{ c.relationship }}</span>
+        <span class="badge badge-ghost badge-sm capitalize">{{ c.relationship | replace("_", " ") }}</span>
         {% else %}
         <span class="text-gray-400">—</span>
         {% endif %}

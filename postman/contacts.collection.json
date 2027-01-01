@@ -583,6 +583,46 @@
       }
     },
     {
+      "name": "13a - List Contacts (Filter by close friends)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('All contacts have relationship close_friend', () => {",
+              "    pm.response.json().forEach(c => {",
+              "        pm.expect(c.relationship).to.eql('close_friend');",
+              "    });",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/organizer/contacts/?relationship=close_friend",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "organizer",
+            "contacts",
+            ""
+          ],
+          "query": [
+            {
+              "key": "relationship",
+              "value": "close_friend"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "14 - Birthday Notification Settings - Get Defaults",
       "event": [
         {

@@ -115,6 +115,18 @@ class TestRelationshipFromMemberships:
         group_names = {"contactGroups/g2": "Relatives"}
         assert _relationship_from_memberships(memberships, group_names) == "relative"
 
+    @pytest.mark.parametrize("label,expected", [("Close Friends", "close_friend"), ("Kids", "kid")])
+    def test_new_labels_are_mapped(self, label, expected):
+        memberships = [{"contactGroupMembership": {"contactGroupResourceName": "contactGroups/g9"}}]
+        assert _relationship_from_memberships(memberships, {"contactGroups/g9": label}) == expected
+
+    def test_closest_label_wins_whatever_google_returns_first(self):
+        memberships = [
+            {"contactGroupMembership": {"contactGroupResourceName": f"contactGroups/{g}"}} for g in ("g1", "g2")
+        ]
+        group_names = {"contactGroups/g1": "Friends", "contactGroups/g2": "Close Friends"}
+        assert _relationship_from_memberships(memberships, group_names) == "close_friend"
+
     def test_friends_label_maps_to_friend(self):
         memberships = [{"contactGroupMembership": {"contactGroupResourceName": "contactGroups/g3"}}]
         group_names = {"contactGroups/g3": "Friends"}

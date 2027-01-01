@@ -28,7 +28,9 @@ def _key(field: str) -> str:
 DEFAULT_CASCADES: dict[str, list[str]] = {
     "family": ["1mo", "15d", "7d", "5d", "1d"],
     "relative": ["15d", "7d", "1d"],
-    "friend": ["7d", "1d"],
+    "close_friend": ["7d", "1d"],
+    "friend": ["1d"],
+    "kid": ["7d", "1d"],
     "other": ["3d"],
 }
 

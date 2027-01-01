@@ -49,11 +49,11 @@ Events mirrored from and written through to Google Calendar (OAuth, one-time con
 
 Write-through cache of Google Contacts with full CRUD. When the Google link expires, `/contacts` shows a warning with a sign-in link; the *Sync* button there pulls the contacts from Google and shows "Synced N contacts" under the header (the table refreshes in place).
 
-- List, search, get, create, update, delete; relationship filter (family, relative, friend, other).
+- List, search, get, create, update, delete; relationship filter (family, relative, close_friend, friend, kid, other).
 - **Birthdays:** notifications and the morning briefing use contact birthdays; timing is set in `/organizer/contact-birthday-settings` (edited on `/settings#organizer`).
 - **Name search:** Latin and Cyrillic spellings match each other, accents are ignored and a close spelling is tried when nothing else matches. Applies to the portal, API and commands. Nicknames and diminutives are not linked.
-- **Questions:** by text or voice, "when is X's birthday", "who has a birthday today / this week", "what is X's number", "list my friends / family / relatives". Friends, family and relatives come from the Google Contacts labels.
-- **Portal:** `/contacts`. **Commands:** `contact` list / search / get / birthday / birthdays (`/birthday`, `/birthdays`, `/friends`, `/family`, `/relatives`). **API:** `/organizer/contacts`; sync with `POST /integration/google-contacts/sync`.
+- **Questions:** by text or voice, "when is X's birthday", "who has a birthday today / this week", "what is X's number", "list my friends / close friends / kids / family / relatives". These come from the Google Contacts labels `Family`, `Relatives`, `Close Friends`, `Kids` and `Friends`; a contact with several takes the first in that order.
+- **Portal:** `/contacts`. **Commands:** `contact` list / search / get / birthday / birthdays (`/birthday`, `/birthdays`, `/friends`, `/closefriends`, `/kids`, `/family`, `/relatives`). **API:** `/organizer/contacts`; sync with `POST /integration/google-contacts/sync`.
 
 ## Shopping and wishlist
 

@@ -48,7 +48,7 @@ def _lines(execution: CommandExecutionRead) -> list[str]:
     if not result:
         if command == "list" and args.get("relationship"):
             return [
-                f"No contacts are labelled {args['relationship']}. "
+                f"No contacts are labelled {args['relationship'].replace('_', ' ')}. "
                 "Add the label in Google Contacts, then sync."
             ]
         return [f'No contact matches "{args.get("query")}".' if command == "search" else "No contacts found."]

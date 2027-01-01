@@ -962,10 +962,13 @@ class ImportService:
             if matched is not None and matched.amount != 0 and matched.installment_plan_id is None:
                 original_amount = matched.amount
                 matched.amount = Decimal("0.00")
-                matched.note = (
+                # Reports in EUR read this column, so it has to go to zero too.
+                matched.amount_eur = Decimal("0.00")
+                split_note = (
                     f"Original amount {original_amount} {matched.currency}. "
                     f"Split into {action.total_installments} installments ({action.description})."
                 )
+                matched.note = f"{split_note} {matched.note}" if matched.note else split_note
                 matched.installment_plan_id = plan.id
                 await self._session.commit()
                 logger.info(
@@ -1083,6 +1086,8 @@ class ImportService:
                 # parsed.
                 amount = Decimal("0.00")
                 note = f"Original amount {row.amount} {request.currency}. Split into installments."
+                if row.note:
+                    note = f"{note} {row.note}"
             else:
                 amount = row.amount if row.type == "transfer" else abs(row.amount)
                 note = row.note

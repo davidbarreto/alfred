@@ -2351,6 +2351,22 @@ class TestApplyInstallmentPlanActions:
         assert original.installment_plan_id == 55
 
     @pytest.mark.asyncio
+    async def test_superseded_transaction_zeroes_its_eur_value_and_keeps_its_note(self):
+        service = _service()
+        self._prepare(service)
+        original = MagicMock(
+            id=200, amount=Decimal("248.46"), amount_eur=Decimal("248.46"), currency="EUR",
+            note="Winter clothes", installment_plan_id=None,
+        )
+        service._txn_repo.get.return_value = original
+
+        await service.commit(_commit_request([], installment_plan_actions=[_plan_action(matched_transaction_id=200)]))
+
+        assert original.amount_eur == Decimal("0.00")
+        assert original.note.startswith("Original amount 248.46")
+        assert original.note.endswith("Winter clothes")
+
+    @pytest.mark.asyncio
     async def test_no_match_creates_placeholder(self):
         service = _service()
         self._prepare(service)
